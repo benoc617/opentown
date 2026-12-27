@@ -57,6 +57,12 @@ namespace OpenTown
                 void Strip(Vector3 offset, float height, float width, Color color) =>
                     Build.Part(town, PrimitiveType.Cube, (a + b) / 2 + offset + Vector3.up * height, new Vector3(width, 0.04f, length), color).transform.localRotation = turn;
                 Strip(Vector3.zero, Town.RoadHeight, RoadGraph.HalfWidth * 2, asphalt);
+                // The centre line stops short of each end, further at the plaza, whose junction is twice the size.
+                float near = a == Plaza ? 14 : Town.CenterLineGap, far = b == Plaza ? 14 : Town.CenterLineGap;
+                if (length > near + far + 2)
+                    foreach (var side in new[] { -0.17f, 0.17f })
+                        Build.Part(town, PrimitiveType.Cube, a + turn * new Vector3(side, Town.MarkingHeight, (near + length - far) / 2),
+                            new Vector3(0.14f, 0.04f, length - near - far), Town.CenterLine).transform.localRotation = turn;
                 Strip(aside, Town.PavingHeight, 2.5f, paving);
                 Strip(-aside, Town.PavingHeight, 2.5f, paving);
             }

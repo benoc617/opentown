@@ -6,7 +6,7 @@ namespace OpenTown
     /// The ground floor of one tower: buys fish and sells fishing poles.
     public class FishMarket
     {
-        public const int FishPrice = 5, PolePrice = 1;
+        public const int FishPrice = 20, PolePrice = 1;
 
         public Vector3 SellSpot { get; private set; }
         public Vector3 PoleSpot { get; private set; }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenTown
@@ -18,6 +19,9 @@ namespace OpenTown
         public const float ShopHalf = 9, DoorWidth = 3;
         /// Heights of the thin slabs on the ground: paving lowest, asphalt over it, painted markings on top.
         public const float PavingHeight = 0.02f, RoadHeight = 0.03f, MarkingHeight = 0.04f;
+        /// How far short of a junction's middle the centre line stops, leaving the crossing clear.
+        public const float CenterLineGap = 9;
+        public static readonly Color CenterLine = new(0.95f, 0.78f, 0.15f);
         public static readonly float[] RoadLines = { -120, -60, 0, 60, 120 };
         public static readonly Vector3 ParkCenter = new(-30, 0, -30), HomesCenter = new(-90, 0, -30), StoreCenter = new(-30, 0, -90);
 
@@ -61,6 +65,21 @@ namespace OpenTown
                 {
                     Build.Part(town, PrimitiveType.Cube, new Vector3(line + side, PavingHeight, 0), new Vector3(2.5f, 0.04f, RoadReach * 2), paving);
                     Build.Part(town, PrimitiveType.Cube, new Vector3(0, PavingHeight, line + side), new Vector3(RoadReach * 2, 0.04f, 2.5f), paving);
+                }
+            }
+
+            // A double yellow line down the middle of every street, broken where the crossings and junctions are.
+            var stops = new List<float> { -RoadReach + CenterLineGap };
+            stops.AddRange(RoadLines);
+            stops.Add(RoadReach - CenterLineGap);
+            foreach (var line in RoadLines)
+            for (var stretch = 0; stretch < stops.Count - 1; stretch++)
+            {
+                float from = stops[stretch] + CenterLineGap, to = stops[stretch + 1] - CenterLineGap;
+                foreach (var side in new[] { -0.17f, 0.17f })
+                {
+                    Build.Part(town, PrimitiveType.Cube, new Vector3(line + side, MarkingHeight, (from + to) / 2), new Vector3(0.14f, 0.04f, to - from), CenterLine);
+                    Build.Part(town, PrimitiveType.Cube, new Vector3((from + to) / 2, MarkingHeight, line + side), new Vector3(to - from, 0.04f, 0.14f), CenterLine);
                 }
             }
 

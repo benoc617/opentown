@@ -35,7 +35,7 @@ namespace OpenTown
         /// The list offered by the spot the player is at, such as the home computer, and the highlighted row.
         public string[] Menu { get; private set; }
         public int MenuChoice { get; private set; }
-        public bool InventoryOpen { get; private set; }
+        public bool InventoryOpen => Panel != null && Panel == inventory;
         /// The shift the player is working, if any.
         public ServiceJob Job { get; set; }
 
@@ -69,6 +69,7 @@ namespace OpenTown
         const float CursorSpeed = 150, RouteInterval = 0.5f, CastDistance = 6, BiteWindow = 2, MessageTime = 3;
 
         MapView map;
+        Panel inventory;
         Spot menuSpot;
         FishingArea fishingIn;
         Transform bobber;
@@ -166,7 +167,7 @@ namespace OpenTown
         }
 
         /// The inventory as a list: a row for each hand, then one for each kind of thing in the backpack.
-        (string row, string offer)[] Carried()
+        public (string row, string offer)[] Carried()
         {
             var rows = new List<(string, string)>();
             foreach (var (name, held) in new[] { ("Left hand", Pack.Left), ("Right hand", Pack.Right) })
@@ -181,7 +182,7 @@ namespace OpenTown
         }
 
         /// Acts on an inventory row: a hand's contents go into the backpack, a backpack item comes out to a free hand.
-        void Rearrange(int row)
+        public void Rearrange(int row)
         {
             if (row < 2) Pack.Stow(right: row == 1);
             else Pack.Take(System.Linq.Enumerable.ElementAt(Pack.Contents, row - 2).item);
@@ -306,8 +307,11 @@ namespace OpenTown
             }
 
             // The backpack opens on its own button, and stays shut for the length of a shift.
-            if (controls.Inventory && Job == null) (InventoryOpen, MenuChoice) = (!InventoryOpen, 0);
-            if (Job != null) InventoryOpen = false;
+            if (controls.Inventory && Job == null)
+            {
+                Open(inventory = Panels.Inventory(this));
+                return;
+            }
 
             // Elevators and menus borrow the jump and descend buttons to step through their choices.
             var lift = game.Layout.ElevatorAt(transform.position);
@@ -315,7 +319,7 @@ namespace OpenTown
             var step = (controls.Next ? 1 : 0) - (controls.Previous ? 1 : 0);
             if (lift != Lift) (Lift, LiftChoice) = (lift, lift != null ? lift.Floor : 0);
             if (spot != menuSpot) (menuSpot, MenuChoice) = (spot, 0);
-            var choosing = lift != null || InventoryOpen || spot?.Options != null;
+            var choosing = lift != null || spot?.Options != null;
 
             var direction = Quaternion.Euler(0, yaw, 0) * new Vector3(controls.Move.x, 0, controls.Move.y);
             if (direction.sqrMagnitude > 0.01f)
@@ -342,20 +346,10 @@ namespace OpenTown
                 return;
             }
 
-            if (InventoryOpen)
-            {
-                var carried = Carried();
-                MenuChoice = Mathf.Clamp(MenuChoice + step, 0, carried.Length - 1);
-                Menu = System.Array.ConvertAll(carried, entry => entry.row);
-                (Tip, Prompt) = (hint, carried[MenuChoice].offer);
-                if (controls.Interact) Rearrange(MenuChoice);
-                return;
-            }
-
             var nearby = game.FreeVehicleNear(transform.position, ReachDistance);
             if (nearby != null)
             {
-                Prompt = $"{(nearby.ShowsRider ? "Ride" : "Drive")} {nearby.Name}";
+                Prompt = $"{(nearby.ShowsRider ? "Ride" : "Drive")} {Called(nearby)}";
                 if (!controls.Interact) return;
                 StopFishing();
                 Board(nearby);
@@ -417,16 +411,21 @@ namespace OpenTown
             return true;
         }
 
+        /// A vehicle's name as this player would say it: their own is "your Car".
+        string Called(Vehicle vehicle) => vehicle.Owner == this ? $"your {vehicle.Name}" : vehicle.Name;
+
         void Ride(Controls controls)
         {
             Vehicle.Input = controls;
             RideAlong();
             yaw = Mathf.LerpAngle(yaw, Vehicle.transform.eulerAngles.y, 3 * Time.deltaTime);
             var bailing = Vehicle.Airborne || Vehicle.Velocity.magnitude > BailSpeed;
-            Prompt = bailing ? "Bail out" : $"Exit {Vehicle.Name}";
+            Prompt = bailing ? "Bail out" : $"Exit {Called(Vehicle)}";
             Tip = !Vehicle.Flies ? null : Pad != null ? "A up   B down" : "Space up   Shift down";
             // Stopped in the auto shop in a vehicle of their own, the inventory button opens its menu.
-            if (game.Layout.AutoShop.Serves(Vehicle) && Vehicle.Owner == this && Vehicle.Operable && !Vehicle.Airborne && Mathf.Abs(Vehicle.Speed) < 1)
+            var inShop = game.Layout.AutoShop.Zone.Contains(Vehicle.transform.position);
+            if (inShop && Vehicle.Owner != this) Tip = "The auto shop only works on vehicles you own";
+            else if (inShop && Vehicle.Operable && !Vehicle.Airborne && Mathf.Abs(Vehicle.Speed) < 1)
             {
                 Tip = Pad != null ? "D-pad up: Auto shop" : "I: Auto shop";
                 if (controls.Inventory)

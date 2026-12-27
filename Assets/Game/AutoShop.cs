@@ -54,7 +54,8 @@ namespace OpenTown
 
             var shop = new AutoShop
             {
-                Zone = new Bounds(at + new Vector3(2.5f, 5, 0), new Vector3(14, 10, 18)),
+                // It starts below ground: a parked vehicle's origin rests a little under the surface.
+                Zone = new Bounds(at + new Vector3(2.5f, 4, 0), new Vector3(14, 12, 18)),
                 Bay = at + new Vector3(3, 0, 0),
             };
             layout.AutoShop = shop;

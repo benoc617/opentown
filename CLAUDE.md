@@ -94,6 +94,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - A new `Style` or `Slot` must go at the end of its enum: saves store them as numbers.
 - The auto shop is a safe zone like the workplaces, so a test must damage a vehicle before placing it there.
 - A new `VehicleKind` goes at the end of the enum (saves store the number), and tests' `Parked` needs a bay for it.
+- A parked vehicle's origin rests about 5 cm below the ground, so a zone that vehicles are tested against must start below y = 0 (`AutoShop.Zone`).
 - Tests call `game.Populate(0, 0)` first so townspeople and traffic can't wander into them.
 - In tests, queue one input event per frame (`Hold` and `Tap` do this). Two in one frame overwrite each other's key state.
 - Unity 6.7 warns on static state (UAL0010/UAL0013). Mark such types `[AutoStaticsCleanup]` and `partial`.
@@ -108,7 +109,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 | Descend (helicopter) | Left Shift | B |
 | Enter, exit, bail out, interact | E | Y |
 | Use the left / right hand (cast, reel in, hand over) | Q / R | LT / RT (on foot) |
-| Inventory: move things between hands and backpack | I | D-pad up |
+| Inventory dialog: move things between hands and backpack; Close row or the same button to leave | I | D-pad up |
 | Step through a list (elevator floors, computer) | Space / Shift | A / B |
 | Map (then move, Space/A next place, E/Y go, Shift/B clear) | M; mouse to point, click to go, right-click to clear | Select |
 | Auto shop menu (stopped inside, in your own vehicle) | I | D-pad up |
@@ -126,9 +127,11 @@ Any vehicle left in a player's garage becomes theirs and is repaired. Owned vehi
 
 The auto shop (south-east of the park, spanner icon) mends any vehicle you own as soon as it is inside. Stopped there in your own vehicle, I (D-pad up) opens its menu: free repaints in eleven colours, and up to three levels each of engine (top speed), transmission (acceleration), brakes and steering, 8% a level, priced at a tenth of the vehicle's price times the level. Paint and upgrades are saved with the character and survive the vehicle being destroyed.
 
+A vehicle you own is called "your Car" in its prompts. In the auto shop in someone else's vehicle, a line explains that it only works on ones you own.
+
 Water over a person's neck or a vehicle's wheels drains health.
 
-Players carry one item in each hand and stowable items in a 10-slot backpack. Anything picked up goes to a free hand; each hand has its own action button; the inventory screen moves things between hands and backpack. With a fishing pole in hand, Use casts from the shore into one of the bright patches (`FishingArea`); press it again on the bite to land a fish. Each patch holds five fish and restocks four minutes after it is emptied. The fish market (tower nearest the sea) buys fish at $5 and sells a pole for $1. The diner (tower north of the homes) runs a timed shift: take an order at the counter, fetch the item, hand it over with the action for the hand holding it, and get $15 an order at the end. Starting a shift stows what you hold and shuts the backpack; the grocery store (east of the park) runs the same job with apples, bread and milk. Pay is totalled at the end (about $300 for a good shift). A customer kept waiting 25 seconds, or handed the wrong dish, flashes red and leaves, and the time left in the shift is halved. Both are damage-free inside.
+Players carry one item in each hand and stowable items in a 20-slot backpack. Anything picked up goes to a free hand; each hand has its own action button; the inventory screen moves things between hands and backpack. With a fishing pole in hand, Use casts from the shore into one of the bright patches (`FishingArea`); press it again on the bite to land a fish. Each patch holds five fish and restocks four minutes after it is emptied. The fish market (tower nearest the sea) buys fish at $20 and sells a pole for $1. The diner (tower north of the homes) runs a timed shift: take an order at the counter, fetch the item, hand it over with the action for the hand holding it, and get $15 an order at the end. Starting a shift stows what you hold and shuts the backpack; the grocery store (east of the park) runs the same job with apples, bread and milk. Pay is totalled at the end (about $300 for a good shift). A customer kept waiting 25 seconds, or handed the wrong dish, flashes red and leaves, and the time left in the shift is halved. Both are damage-free inside.
 
 Everyone is a jointed figure with their own height, build, skin, hair and eye colour and clothes in four layers (hat, top, bottom, shoes; a dress covers top and bottom). Townspeople get random looks. The clothes store (tower north-east of the park) sells twelve kinds of garment in eight colours; what you buy is worn at once and kept in the bedroom wardrobe, which changes one layer at a time. The bathroom mirror edits appearance and name.
 

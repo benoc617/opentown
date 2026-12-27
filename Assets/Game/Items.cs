@@ -62,7 +62,7 @@ namespace OpenTown
     /// What a player carries: one thing in each hand, and a backpack of stowable items.
     public class Inventory
     {
-        public const int Capacity = 10;
+        public const int Capacity = 20;
 
         public Item? Left { get; private set; }
         public Item? Right { get; private set; }

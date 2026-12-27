@@ -2,7 +2,7 @@
 
 Ideas parked for later, roughly in the order they came up.
 
-1. More vehicle models (each is one entry in `VehicleSpecs` plus a model), and planes.
+1. More vehicle models (each is one entry in `VehicleSpecs` plus a model).
 2. More water: ponds or rivers inside the town, swimming, and boats.
 3. Interiors for the remaining town buildings (one per block can be entered; the rest are solid with
    painted-on windows), and something to do on the upper floors.
@@ -26,6 +26,8 @@ Ideas parked for later, roughly in the order they came up.
 
 ## Done
 
+- The inventory as its own dialog; "your" on owned vehicles' prompts.
+- Double yellow centre lines on every street.
 - A sports car and a sport bike; per-model hit points, speed, acceleration, braking and turning.
 - An auto shop that repairs owned vehicles, repaints them, and sells engine, transmission, brake and steering upgrades.
 - More detailed vehicles, three kinds of tree, shore palms, a park fountain, and trim, entrances and roof plant on buildings.

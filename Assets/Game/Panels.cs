@@ -8,6 +8,8 @@ namespace OpenTown
     public class Row
     {
         public string Label, Value;
+        /// What selecting this row would do, shown under the list while it is the chosen one.
+        public string Hint;
         public Action<int> Change;
         public Action Pick;
     }
@@ -153,6 +155,19 @@ namespace OpenTown
                 Note = "What you buy also goes to the wardrobe at home.",
             };
         }
+
+        /// Everything carried: a row for each hand and each kind of thing in the backpack, then a way out.
+        public static Panel Inventory(Player player) => new()
+        {
+            Title = "Inventory",
+            Rows = () =>
+            {
+                var rows = player.Carried().Select((entry, index) => new Row { Label = entry.row, Hint = entry.offer, Pick = () => player.Rearrange(index) }).ToList();
+                rows.Add(new Row { Label = $"Backpack: {player.Pack.Packed} of {OpenTown.Inventory.Capacity} used", Hint = "Items in a hand can be packed; packed items go to a free hand" });
+                rows.Add(new Row { Label = "Close", Hint = "Close the inventory", Pick = () => player.Open(null) });
+                return rows;
+            },
+        };
 
         /// The auto shop's menu for the vehicle the player has driven in.
         public static Panel AutoShop(Player player, Vehicle vehicle)

@@ -65,10 +65,18 @@ namespace OpenTown
             Prompt = Tip = null;
             Menu = null;
             if (!Riding) body.Move(Vector3.up * Fall() * Time.deltaTime);
+            ShowHands();
             if (Typing)
             {
                 if (Keyboard.current.backspaceKey.wasPressedThisFrame && Look.Name.Length > 0) Look.Name = Look.Name[..^1];
                 if (Keyboard.current.enterKey.wasPressedThisFrame) StopTyping();
+                return;
+            }
+
+            // The button that opened the inventory also shuts it.
+            if (InventoryOpen && controls.Inventory)
+            {
+                Open(null);
                 return;
             }
 

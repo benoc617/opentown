@@ -76,9 +76,12 @@ namespace OpenTown
                 GUI.Box(new Rect(left, unit * (5 + i * 1.7f), width, unit * 1.5f), text, line);
             }
             GUI.color = Color.white;
+            // Changing is only mentioned where some row can be changed.
+            var dials = rows.Exists(entry => entry.Change != null);
             var keys = Typing ? "Type a name.   Enter: done"
-                : Pad != null ? "Stick: choose and change   Y: select" : "W / S: choose   A / D: change   E: select";
-            GUI.Box(new Rect(left, unit * (5.3f + rows.Count * 1.7f), width, unit * (Panel.Note == null ? 1.4f : Panel.Note.Length > 90 ? 5 : 3.4f)), Panel.Note != null ? $"{Panel.Note}\n{keys}" : keys, note);
+                : Pad != null ? $"Stick: choose{(dials ? " and change" : "")}   Y: select" : $"W / S: choose{(dials ? "   A / D: change" : "")}   E: select";
+            var words = rows[Mathf.Min(Panel.Choice, rows.Count - 1)].Hint ?? Panel.Note;
+            GUI.Box(new Rect(left, unit * (5.3f + rows.Count * 1.7f), width, unit * (words == null ? 1.4f : words.Length > 90 ? 5 : 3.4f)), words != null ? $"{words}\n{keys}" : keys, note);
         }
 
         /// A list to choose from, with the highlighted row marked.

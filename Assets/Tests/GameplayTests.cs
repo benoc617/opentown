@@ -709,24 +709,32 @@ namespace OpenTown.Tests
             Assert.That(pack.Add(Item.Burger), Is.False, "shop goods can't be packed");
 
             yield return Tap(keys.iKey);
-            Assert.That(player.Menu, Is.EqualTo(new[] { "Left hand: empty", "Right hand: empty", "Fishing pole x1", "Fish x2" }));
+            string Offer() => player.Panel.Rows()[player.Panel.Choice].Hint;
+            Assert.That(player.Panel.Rows().Select(row => row.Label), Is.EqualTo(new[] { "Left hand: empty", "Right hand: empty", "Fishing pole x1", "Fish x2", "Backpack: 3 of 20 used", "Close" }));
 
             // Take the pole, then a fish: each goes to a free hand, right first.
             yield return Tap(keys.spaceKey);
             yield return Tap(keys.spaceKey);
-            Assert.That(player.Prompt, Is.EqualTo("Take Fishing pole"));
+            Assert.That(Offer(), Is.EqualTo("Take Fishing pole"));
             yield return Tap(keys.eKey);
             yield return Tap(keys.eKey);
             Assert.That((pack.Left, pack.Right, pack.Packed), Is.EqualTo(((Item?)Item.Fish, (Item?)Item.FishingPole, 1)));
 
             // Put the pole back from the right hand.
             yield return Tap(keys.leftShiftKey);
-            Assert.That(player.Prompt, Is.EqualTo("Put Fishing pole in backpack"));
+            Assert.That(Offer(), Is.EqualTo("Put Fishing pole in backpack"));
             yield return Tap(keys.eKey);
             Assert.That((pack.Left, pack.Right, pack.Packed), Is.EqualTo(((Item?)Item.Fish, (Item?)null, 2)));
 
+            // The dialog holds the player still until its Close row, or the inventory button again, shuts it.
+            var stood = player.transform.position;
+            yield return Hold(keys.dKey, 0.4f);
+            for (var i = 0; i < 4; i++) yield return Tap(keys.sKey);
+            yield return Tap(keys.eKey);
+            Assert.That((player.Panel, Vector3.Distance(player.transform.position, stood) < 0.1f), Is.EqualTo(((Panel)null, true)));
             yield return Tap(keys.iKey);
-            Assert.That(player.Menu, Is.Null);
+            yield return Tap(keys.iKey);
+            Assert.That(player.Panel, Is.Null);
         }
 
         [UnityTest]
@@ -783,9 +791,9 @@ namespace OpenTown.Tests
             player.Hit(50, Vector3.zero);
             player.Teleport(market.SellSpot, 180);
             yield return null;
-            Assert.That((player.Prompt, player.Health), Is.EqualTo(("Sell 3 fish for $15", Character.MaxHealth)), "and it is damage-free inside");
+            Assert.That((player.Prompt, player.Health), Is.EqualTo(("Sell 3 fish for $60", Character.MaxHealth)), "and it is damage-free inside");
             yield return Tap(keys.eKey);
-            Assert.That((player.Cash, player.Pack.Count(Item.Fish)), Is.EqualTo((Player.StartingCash - 1 + 15, 0)));
+            Assert.That((player.Cash, player.Pack.Count(Item.Fish)), Is.EqualTo((Player.StartingCash - FishMarket.PolePrice + 3 * FishMarket.FishPrice, 0)));
         }
 
         /// At a spot: checks the prompt, then presses a key.
@@ -1173,13 +1181,12 @@ namespace OpenTown.Tests
             car.Place(game.Layout.AutoShop.Bay, 90);
             yield return Board(car);
             yield return null;
-            Assert.That((car.Health, player.Tip), Is.EqualTo((60f, (string)null)), "someone else's car gets nothing");
+            Assert.That((car.Health, player.Tip, player.Prompt), Is.EqualTo((60f, "The auto shop only works on vehicles you own", "Exit Car")));
 
             car.Owner = player;
             player.Earn(1000);
-            yield return null;
-            yield return null;
-            Assert.That((car.Health, player.Tip), Is.EqualTo((car.MaxHealth, "I: Auto shop")));
+            yield return new WaitForSeconds(0.5f);
+            Assert.That((car.Health, player.Tip, player.Prompt), Is.EqualTo((car.MaxHealth, "I: Auto shop", "Exit your Car")));
 
             // Paint one step on, then two engine levels: $300, then $600.
             foreach (var key in new[] { keys.iKey, keys.dKey, keys.sKey, keys.eKey, keys.eKey }) yield return Tap(key);
