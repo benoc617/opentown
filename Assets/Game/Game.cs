@@ -32,6 +32,15 @@ namespace OpenTown
 
         public static int Price(VehicleKind kind) => 1;
 
+        /// Where at home a kind of vehicle lives. Each place holds one.
+        enum Berth { Garage, Roof, Stand }
+
+        static Berth BerthFor(VehicleKind kind) =>
+            kind == VehicleKind.Helicopter ? Berth.Roof : kind == VehicleKind.Bicycle ? Berth.Stand : Berth.Garage;
+
+        static Vector3 Place(Home home, Berth berth) =>
+            berth == Berth.Roof ? home.Roof : berth == Berth.Stand ? home.BikeStand : home.Garage;
+
         void Awake()
         {
             foreach (var other in FindObjectsByType<Camera>()) other.gameObject.SetActive(false);
@@ -43,7 +52,7 @@ namespace OpenTown
                 Layout.Spots.Add(new Spot
                 {
                     Position = position + Vector3.forward * 3.5f,
-                    Label = $"Buy {kind} ${Price(kind)}",
+                    Label = player => Refusal(player, kind) ?? $"Buy {kind} ${Price(kind)}",
                     Use = player => Buy(player, kind),
                 });
             }
@@ -76,17 +85,19 @@ namespace OpenTown
             return false;
         }
 
-        /// Sells the player a vehicle, delivered to a free bay outside the store. False if they can't pay or the bays are full.
-        public bool Buy(Player player, VehicleKind kind)
+        /// Why this player can't buy that kind of vehicle right now, or null if they can.
+        public string Refusal(Player player, VehicleKind kind)
         {
-            foreach (var bay in Layout.Deliveries)
-            {
-                if (!Clear(bay)) continue;
-                if (!player.Spend(Price(kind))) return false;
-                Vehicle.Spawn(this, kind, bay, 0).Owner = player;
-                return true;
-            }
-            return false;
+            var berth = BerthFor(kind);
+            var taken = Vehicles.Any(v => v.Owner == player && BerthFor(v.Kind) == berth) || !Clear(Place(player.Home, berth));
+            if (taken) return berth == Berth.Roof ? "Roof pad full" : berth == Berth.Stand ? "Bicycle stand full" : "Garage full";
+            return player.Cash < Price(kind) ? "Not enough cash" : null;
+        }
+
+        /// Sells the player a vehicle and delivers it to their home.
+        public void Buy(Player player, VehicleKind kind)
+        {
+            if (Refusal(player, kind) == null && player.Spend(Price(kind))) Deliver(player, kind);
         }
 
         bool Clear(Vector3 point) => !Vehicles.Any(v => Vector3.Distance(v.transform.position, point) < ClearBay);
@@ -114,7 +125,10 @@ namespace OpenTown
                 {
                     if (vehicle.Driver != null || !home.InGarage(vehicle.transform.position)) continue;
                     vehicle.Repair();
-                    if (owner != null) vehicle.Owner = owner;
+                    if (owner == null || vehicle.Owner == owner || BerthFor(vehicle.Kind) != Berth.Garage) continue;
+                    // The garage holds one vehicle, so whatever is parked in it replaces the last one owned.
+                    foreach (var previous in Vehicles.Where(v => v.Owner == owner && BerthFor(v.Kind) == Berth.Garage)) previous.Owner = null;
+                    vehicle.Owner = owner;
                 }
             }
 
@@ -141,17 +155,13 @@ namespace OpenTown
             }
         }
 
-        /// Puts an owned vehicle at its place at home: bicycle stand, roof pad, garage, or the driveway if that's full.
+        /// Puts an owned vehicle in its place at home, or on the driveway if something is in the garage.
         void Deliver(Player owner, VehicleKind kind)
         {
             var home = owner.Home;
-            var place = kind switch
-            {
-                VehicleKind.Bicycle => home.BikeStand,
-                VehicleKind.Helicopter => home.Roof,
-                _ => Clear(home.Garage) ? home.Garage : home.Driveway,
-            };
-            Vehicle.Spawn(this, kind, place, home.Yaw + (kind == VehicleKind.Bicycle ? 90 : 0)).Owner = owner;
+            var berth = BerthFor(kind);
+            var place = berth == Berth.Garage && !Clear(home.Garage) ? home.Driveway : Place(home, berth);
+            Vehicle.Spawn(this, kind, place, home.Yaw + (berth == Berth.Stand ? 90 : 0)).Owner = owner;
         }
 
         int Count(bool riding) => Townspeople.Count(n => n.Riding == riding);

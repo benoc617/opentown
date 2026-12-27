@@ -15,6 +15,7 @@ namespace OpenTown
         // A primitive's built-in default material doesn't render in URP player builds.
         static Material paint;
         static MaterialPropertyBlock block;
+        static Mesh arrow;
         static readonly int baseColor = Shader.PropertyToID("_BaseColor");
 
         public static GameObject Part(Transform parent, PrimitiveType shape, Vector3 position, Vector3 scale,
@@ -25,12 +26,33 @@ namespace OpenTown
             part.transform.localPosition = position;
             part.transform.localScale = scale;
             part.layer = parent.gameObject.layer;
+            part.GetComponent<Renderer>().sharedMaterial = Paint(color);
+            if (!solid) Object.DestroyImmediate(part.GetComponent<Collider>());
+            return part;
+        }
+
+        /// A flat arrowhead one unit long, pointing along +Z and facing up.
+        public static Mesh ArrowMesh
+        {
+            get
+            {
+                if (arrow != null) return arrow;
+                arrow = new Mesh
+                {
+                    vertices = new[] { new Vector3(0, 0, 0.5f), new Vector3(0.4f, 0, -0.5f), new Vector3(0, 0, -0.25f), new Vector3(-0.4f, 0, -0.5f) },
+                    triangles = new[] { 0, 1, 2, 0, 2, 3 },
+                };
+                arrow.RecalculateNormals();
+                return arrow;
+            }
+        }
+
+        public static Material Paint(Color color)
+        {
             if (paint == null) paint = Resources.Load<Material>("Paint");
             if (!materials.TryGetValue(color, out var material))
                 materials[color] = material = new Material(paint) { color = color };
-            part.GetComponent<Renderer>().sharedMaterial = material;
-            if (!solid) Object.DestroyImmediate(part.GetComponent<Collider>());
-            return part;
+            return material;
         }
 
         /// Every renderer under a model with its own colour, ready for Tint.

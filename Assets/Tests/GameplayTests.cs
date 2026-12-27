@@ -329,7 +329,7 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
-        public IEnumerator GaragesClaimRepairAndReturnVehicles()
+        public IEnumerator GaragesClaimRepairAndReturnOneVehicle()
         {
             game.FuseTime = game.RespawnDelay = 0.5f;
             var player = game.Players[0];
@@ -347,25 +347,61 @@ namespace OpenTown.Tests
             var returned = game.Vehicles.Single(v => v.Kind == VehicleKind.Car);
             Assert.That((car == null, returned.Owner), Is.EqualTo((true, player)));
             Assert.That(returned.transform.position, Is.EqualTo(home.Garage).Using(new Vector3EqualityComparer(1)));
+
+            // Parking something else in the garage swaps which vehicle is the player's.
+            returned.Place(openRoad, 0);
+            var truck = Vehicle.Spawn(game, VehicleKind.Truck, home.Garage, home.Yaw);
+            yield return new WaitForSeconds(0.5f);
+            Assert.That((returned.Owner, truck.Owner), Is.EqualTo(((Player)null, player)));
         }
 
         [UnityTest]
-        public IEnumerator BuyingAVehicleDeliversItOutsideTheStore()
+        public IEnumerator BoughtVehiclesAreDeliveredHomeWhileThereIsRoomAndCash()
         {
             var player = game.Players[0];
-            var display = game.Layout.Displays.First(d => d.kind == VehicleKind.Car).position;
-            player.Teleport(display + Vector3.forward * 3.5f, 180);
-            yield return null;
-            Assert.That(player.Prompt, Is.EqualTo("Buy Car $1"));
-
-            yield return Tap(keys.eKey);
-            var bought = game.Vehicles.Single(v => v.Kind == VehicleKind.Car);
-            Assert.That((player.Cash, bought.Owner), Is.EqualTo((Player.StartingCash - 1, player)));
-            Assert.That(game.Layout.Deliveries.Min(bay => Vector3.Distance(bay, bought.transform.position)), Is.LessThan(1));
+            var home = player.Home;
+            IEnumerator Shop(VehicleKind kind, string offer)
+            {
+                player.Teleport(game.Layout.Displays.First(d => d.kind == kind).position + Vector3.forward * 3.5f, 180);
+                yield return null;
+                Assert.That(player.Prompt, Is.EqualTo(offer));
+                yield return Tap(keys.eKey);
+            }
 
             player.Spend(player.Cash);
-            yield return Tap(keys.eKey);
-            Assert.That(game.Vehicles.Count(v => v.Kind == VehicleKind.Car), Is.EqualTo(1), "no cash, no sale");
+            yield return Shop(VehicleKind.Car, "Not enough cash");
+            Assert.That(game.Vehicles.Select(v => v.Kind), Is.EqualTo(new[] { VehicleKind.Bicycle }));
+
+            player.Teleport(game.Cash[0].position + Vector3.down, 0);
+            yield return null;
+            yield return null;
+            yield return Shop(VehicleKind.Car, "Buy Car $1");
+            yield return Shop(VehicleKind.Helicopter, "Buy Helicopter $1");
+            yield return Shop(VehicleKind.Truck, "Garage full");
+            yield return Shop(VehicleKind.Helicopter, "Roof pad full");
+            yield return Shop(VehicleKind.Bicycle, "Bicycle stand full");
+
+            var owned = game.Vehicles.Where(v => v.Owner == player).ToDictionary(v => v.Kind, v => v.transform.position);
+            Assert.That(owned.Keys, Is.EquivalentTo(new[] { VehicleKind.Bicycle, VehicleKind.Car, VehicleKind.Helicopter }));
+            Assert.That(new[] { owned[VehicleKind.Car], owned[VehicleKind.Helicopter] },
+                Is.EqualTo(new[] { home.Garage, home.Roof }).Using(new Vector3EqualityComparer(1)));
+            Assert.That(player.Cash, Is.EqualTo(Game.CashValue - 2));
+        }
+
+        [UnityTest]
+        public IEnumerator DeepWaterHurtsPeopleAndFloodsVehicles()
+        {
+            float Bed(float x) => -(x - Town.Shore) * Town.SeaDepth / (Town.HalfSize - Town.Shore);
+            var player = game.Players[0];
+            player.Teleport(new Vector3(186, Bed(186) + 0.1f, 0), 0);
+            var sunk = Vehicle.Spawn(game, VehicleKind.Car, new Vector3(180, Bed(180) + 0.1f, 20), 0);
+            var paddling = Vehicle.Spawn(game, VehicleKind.Car, new Vector3(163, Bed(163) + 0.1f, -20), 0);
+            yield return new WaitForSeconds(1);
+
+            // A second under: 15 health for a person over their neck, 25 for a vehicle over its wheels.
+            Assert.That(player.Health, Is.EqualTo(85).Within(5));
+            Assert.That(sunk.Health, Is.EqualTo(75).Within(8));
+            Assert.That((paddling.Health, player.Tumbling), Is.EqualTo((Vehicle.MaxHealth, false)));
         }
 
         [UnityTest]

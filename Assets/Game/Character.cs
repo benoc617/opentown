@@ -18,7 +18,7 @@ namespace OpenTown
         public bool Riding => Vehicle != null;
 
         const float JumpSpeed = 7, Gravity = 20, TumbleTime = 1.2f, TumbleFriction = 25;
-        const float SafeLanding = 12, LandingDamage = 3;
+        const float SafeLanding = 12, LandingDamage = 3, NeckHeight = 1.45f, DrownRate = 15;
 
         protected Game game;
         protected CharacterController body;
@@ -89,6 +89,17 @@ namespace OpenTown
             fallSpeed = jump ? JumpSpeed : -1;
             if (impact > SafeLanding) Hit((impact - SafeLanding) * LandingDamage, Vector3.zero);
             return fallSpeed;
+        }
+
+        /// Water over the neck drains health steadily; call every frame.
+        protected void Soak()
+        {
+            if (KnockedOut || Riding || transform.position.y + NeckHeight > Town.WaterLevel) return;
+            Health = Mathf.Max(0, Health - DrownRate * Time.deltaTime);
+            if (!KnockedOut) return;
+            // A token tumble makes the knockout code lay the character down.
+            tumble = 0.01f;
+            recovery = DownTime;
         }
 
         /// On a ladder there is no gravity: returns the given climbing speed.

@@ -5,6 +5,8 @@ namespace OpenTown
     public static class Town
     {
         public const float HalfSize = 190, RoadWidth = 10, RoadReach = 155;
+        /// The sea lies east of the shore; its bed slopes down to SeaDepth at the edge of the world.
+        public const float Shore = 160, WaterLevel = -0.5f, SeaDepth = 4.5f;
         public const float ShopHalf = 9, DoorWidth = 3;
         public static readonly float[] RoadLines = { -120, -60, 0, 60, 120 };
         public static readonly Vector3 ParkCenter = new(-30, 0, -30), HomesCenter = new(-90, 0, -30), StoreCenter = new(-30, 0, -90);
@@ -15,7 +17,7 @@ namespace OpenTown
             asphalt = new(0.25f, 0.26f, 0.28f), paving = new(0.7f, 0.7f, 0.68f), trunk = new(0.45f, 0.3f, 0.18f),
             leaves = new(0.2f, 0.5f, 0.25f), floor = new(0.8f, 0.72f, 0.58f), wood = new(0.5f, 0.35f, 0.22f),
             awning = new(0.9f, 0.25f, 0.3f), glass = new(0.35f, 0.5f, 0.66f), steel = new(0.3f, 0.3f, 0.33f),
-            block = new(0.55f, 0.55f, 0.6f);
+            block = new(0.55f, 0.55f, 0.6f), sand = new(0.87f, 0.8f, 0.58f), sea = new(0.2f, 0.48f, 0.78f);
 
         static readonly Color[] paints =
         {
@@ -33,7 +35,14 @@ namespace OpenTown
         {
             var layout = new TownLayout();
             var town = Build.Group(root, "Town");
-            Build.Part(town, PrimitiveType.Plane, Vector3.zero, new Vector3(HalfSize / 5, 1, HalfSize / 5), grass, solid: true);
+            var beach = HalfSize - Shore;
+            Build.Part(town, PrimitiveType.Plane, Vector3.left * (beach / 2), new Vector3((HalfSize * 2 - beach) / 10, 1, HalfSize / 5), grass, solid: true);
+            // A one-metre slab tilted so its top runs from the shore down to the sea bed.
+            var slope = Mathf.Atan2(SeaDepth, beach) * Mathf.Rad2Deg;
+            var bed = Build.Part(town, PrimitiveType.Cube, Vector3.zero, new Vector3(Mathf.Sqrt(beach * beach + SeaDepth * SeaDepth), 1, HalfSize * 2), sand, solid: true).transform;
+            bed.localRotation = Quaternion.Euler(0, 0, -slope);
+            bed.localPosition = new Vector3(Shore + beach / 2, -SeaDepth / 2, 0) - bed.up * 0.5f;
+            Build.Part(town, PrimitiveType.Plane, new Vector3(Shore + beach / 2, WaterLevel, 0), new Vector3(beach / 10, 1, HalfSize / 5), sea);
             Build.Part(town, PrimitiveType.Cube, ParkCenter + Vector3.up * 0.01f, new Vector3(50, 0.02f, 50), park);
 
             foreach (var line in RoadLines)
@@ -79,10 +88,12 @@ namespace OpenTown
                 Tree(town, ParkCenter + offset);
             for (var along = -170f; along <= 170; along += 34)
             {
-                Tree(town, new Vector3(along, 0, -170));
-                Tree(town, new Vector3(along, 0, 170));
+                if (along < Shore - 10)
+                {
+                    Tree(town, new Vector3(along, 0, -170));
+                    Tree(town, new Vector3(along, 0, 170));
+                }
                 Tree(town, new Vector3(-170, 0, along));
-                Tree(town, new Vector3(170, 0, along));
             }
 
             foreach (var side in new[] { Vector3.forward, Vector3.back, Vector3.left, Vector3.right })
@@ -182,7 +193,6 @@ namespace OpenTown
             var kinds = new[] { VehicleKind.Bicycle, VehicleKind.Motorcycle, VehicleKind.Car, VehicleKind.Truck, VehicleKind.Helicopter };
             var bays = new[] { -16f, -12, -7, -1, 10 };
             for (var i = 0; i < kinds.Length; i++) layout.Displays.Add((kinds[i], lot + new Vector3(bays[i], 0, -1)));
-            foreach (var x in new[] { -14f, 0, 14 }) layout.Deliveries.Add(lot + new Vector3(x, 0, 15));
         }
 
         static void Tree(Transform town, Vector3 position)

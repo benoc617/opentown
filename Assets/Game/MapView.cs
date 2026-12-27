@@ -1,0 +1,117 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+
+namespace OpenTown
+{
+    /// One player's map: a camera looking straight down on the real town, turned so the way they are
+    /// looking is up, plus markers on a layer only that camera draws.
+    public class MapView
+    {
+        /// Layers 27 to 30 hold the four players' map markers; game cameras skip them all.
+        public const int FirstLayer = 27, AllLayers = 0b1111 << FirstLayer;
+        const float MiniSpan = 170, FullSpan = 450, CameraHeight = 150, MarkerHeight = 100;
+
+        readonly Game game;
+        readonly Player player;
+        readonly Camera camera;
+        readonly Transform root, goal, cursor;
+        readonly Transform[] arrows = new Transform[Game.MaxPlayers], border = new Transform[4];
+        readonly List<Transform> legs = new();
+
+        public MapView(Game game, Player player)
+        {
+            this.game = game;
+            this.player = player;
+            var layer = FirstLayer + player.Index;
+            root = Build.Group(game.transform, $"Map {player.Index + 1}", layer);
+
+            camera = Build.Group(root, "Camera", layer).gameObject.AddComponent<Camera>();
+            camera.orthographic = true;
+            camera.depth = 10;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0.2f, 0.33f, 0.22f);
+            camera.cullingMask = ~AllLayers | 1 << layer;
+            camera.farClipPlane = CameraHeight + 20;
+            camera.GetUniversalAdditionalCameraData().renderShadows = false;
+
+            for (var i = 0; i < arrows.Length; i++) arrows[i] = Arrow(Player.Colors[i]);
+            goal = Build.Part(root, PrimitiveType.Cylinder, Vector3.zero, Vector3.one, new Color(1, 0.3f, 0.75f)).transform;
+            cursor = Build.Part(root, PrimitiveType.Cube, Vector3.zero, Vector3.one, Color.white).transform;
+            for (var i = 0; i < border.Length; i++) border[i] = Build.Part(root, PrimitiveType.Cube, Vector3.zero, Vector3.one, Color.white).transform;
+        }
+
+        public void Destroy() => Object.Destroy(root.gameObject);
+
+        /// Call once a frame after the player has moved.
+        public void Refresh()
+        {
+            var full = player.MapOpen;
+            var span = full ? FullSpan : MiniSpan;
+            var centre = full ? Vector3.zero : Vector3.ProjectOnPlane(player.transform.position, Vector3.up);
+            camera.pixelRect = player.MapFrame;
+            camera.orthographicSize = span / 2;
+            camera.transform.SetPositionAndRotation(centre + Vector3.up * CameraHeight, Quaternion.Euler(90, player.Yaw, 0));
+
+            // Markers grow with the span so they stay the same size on screen.
+            var mark = span / (full ? 22 : 13);
+            var line = span / 90;
+            for (var i = 0; i < arrows.Length; i++)
+            {
+                arrows[i].gameObject.SetActive(i < game.Players.Count);
+                if (i >= game.Players.Count) continue;
+                var other = game.Players[i];
+                var facing = Vector3.ProjectOnPlane(other.Facing, Vector3.up);
+                Put(arrows[i], other.transform.position, 6, Vector3.one * (mark * (other == player ? 1 : 0.7f)));
+                if (facing.sqrMagnitude > 0.01f) arrows[i].rotation = Quaternion.LookRotation(facing);
+            }
+
+            goal.gameObject.SetActive(player.Destination != null);
+            if (player.Destination is { } destination) Put(goal, destination, 3, new Vector3(mark * 0.6f, 0.1f, mark * 0.6f));
+            cursor.gameObject.SetActive(full);
+            Put(cursor, player.MapCursor, 4, new Vector3(mark * 0.35f, 0.1f, mark * 0.35f));
+
+            // A white frame round the player's own home.
+            var home = player.Home.Center;
+            var half = Home.Size / 2 + Vector2.one * line;
+            for (var i = 0; i < border.Length; i++)
+            {
+                var alongX = i < 2;
+                var side = i % 2 == 0 ? 1 : -1;
+                var offset = alongX ? Vector3.forward * (half.y * side) : Vector3.right * (half.x * side);
+                Put(border[i], home + offset, 0, alongX ? new Vector3(half.x * 2 + line, 0.1f, line) : new Vector3(line, 0.1f, half.y * 2 + line));
+            }
+
+            var count = player.Route == null ? 0 : player.Route.Count - 1;
+            while (legs.Count < count) legs.Add(Build.Part(root, PrimitiveType.Cube, Vector3.zero, Vector3.one, new Color(0.2f, 0.85f, 1)).transform);
+            for (var i = 0; i < legs.Count; i++)
+            {
+                legs[i].gameObject.SetActive(i < count);
+                if (i >= count) continue;
+                var leg = player.Route[i + 1] - player.Route[i];
+                Put(legs[i], (player.Route[i] + player.Route[i + 1]) / 2, 1, new Vector3(Mathf.Abs(leg.x) + line, 0.1f, Mathf.Abs(leg.z) + line));
+            }
+        }
+
+        static void Put(Transform marker, Vector3 at, float lift, Vector3 size)
+        {
+            marker.position = new Vector3(at.x, MarkerHeight + lift, at.z);
+            marker.localScale = size;
+        }
+
+        /// A coloured arrowhead with a black rim underneath it.
+        Transform Arrow(Color color)
+        {
+            var arrow = Build.Group(root, "Arrow", root.gameObject.layer);
+            foreach (var (paint, grow, drop) in new[] { (color, 1f, 0f), (Color.black, 1.5f, -1f) })
+            {
+                var face = Build.Group(arrow, "Face", root.gameObject.layer);
+                face.localPosition = Vector3.up * drop;
+                face.localScale = Vector3.one * grow;
+                face.gameObject.AddComponent<MeshFilter>().sharedMesh = Build.ArrowMesh;
+                face.gameObject.AddComponent<MeshRenderer>().sharedMaterial = Build.Paint(paint);
+            }
+            return arrow;
+        }
+    }
+}

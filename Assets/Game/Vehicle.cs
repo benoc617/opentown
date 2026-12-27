@@ -29,7 +29,7 @@ namespace OpenTown
         public float Height => size.y;
         public Vector3 Seat => transform.TransformPoint(0, 0.45f, -0.25f);
 
-        const float ClimbRate = 8, SinkLimit = -10;
+        const float ClimbRate = 8, SinkLimit = -10, FloodRate = 25;
         const float StrikeSpeed = 4, StrikeReach = 0.6f, StrikeDamage = 2.5f, CrashSpeed = 5, CrashDamage = 3;
         const int Scenery = ~(1 << Build.ActorLayer);
 
@@ -40,7 +40,7 @@ namespace OpenTown
         List<(Renderer part, Color paint)> paintwork;
         float wreckedFor;
         Vector3 size;
-        float topSpeed, acceleration, turnRate, heading;
+        float topSpeed, acceleration, turnRate, heading, wheelTop = 0.5f;
 
         public static Vehicle Spawn(Game game, VehicleKind kind, Vector3 position, float heading, Color? paint = null)
         {
@@ -162,6 +162,8 @@ namespace OpenTown
             velocity.y = rise;
             body.linearVelocity = velocity;
             if (Mathf.Abs(Speed) > StrikeSpeed) Strike(velocity);
+            // Water over the wheels floods the engine.
+            if (body.position.y + wheelTop < Town.WaterLevel) Damage(FloodRate * step);
         }
 
         /// Knocks down anyone on foot that the moving vehicle is about to touch.
@@ -264,6 +266,7 @@ namespace OpenTown
                     break;
             }
 
+            wheelTop = wheel * 2;
             var axle = size.z * 0.32f;
             var track = ShowsRider ? new[] { 0f } : new[] { -size.x / 2, size.x / 2 };
             var tyre = Kind == VehicleKind.Bicycle ? 0.03f : 0.15f;

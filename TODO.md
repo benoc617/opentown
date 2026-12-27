@@ -4,9 +4,16 @@ Ideas parked for later, roughly in the order they came up.
 
 1. Elevators in tall buildings.
 2. Interior stairs, upper floors and roof doors for town buildings (roofs are reached by ladder for now).
-3. Missions and jobs, so there are ways to earn cash.
-4. Real prices at the vehicle store (everything is $1 for now).
-5. Carjacking, or some other way to take a vehicle that has a driver.
-6. A door between each house and its garage.
-7. A marker in the world for the chosen destination, not only on the map.
-8. Vehicle repair away from home.
+3. Personal inventory (a backpack), plus carrying a tool or item in each hand.
+4. Fish, and fishing with a fishing-pole tool.
+5. Jobs and income, at indoor, combat-free locations. For example:
+   - A fish buyer who pays for fish you have caught and sells a fishing pole ($1 to start with).
+   - A fast-food restaurant where you start a shift on a timer of a few minutes, stand behind the counter,
+     take people's orders, and fetch and deliver their food. At the end of the shift you are paid by the
+     number of orders handled successfully.
+6. Real prices at the vehicle store (everything is $1 for now).
+7. Carjacking, or some other way to take a vehicle that has a driver.
+8. A door between each house and its garage.
+9. A marker in the world for the chosen destination, not only on the map.
+10. Vehicle repair away from home.
+11. More water: ponds or rivers inside the town, swimming, and boats.

@@ -78,6 +78,7 @@ namespace OpenTown
             if (Warning is { } warning) Build.Tint(paintwork, warning, Mathf.PingPong(Time.time * 3, 1) * 0.8f);
             else if (tinted) Build.Tint(paintwork, Color.clear, 0);
             tinted = Warning != null;
+            Soak();
 
             if (Riding) Drive();
             else Walk();

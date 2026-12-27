@@ -24,10 +24,27 @@ namespace OpenTown
         public List<Vector3> Route { get; private set; }
         public bool MapOpen { get; private set; }
         public Vector3 MapCursor { get; private set; }
+        public float Yaw => yaw;
+
+        /// Where the map sits on screen, in pixels from the bottom left: a corner inset, or large when open.
+        public Rect MapFrame
+        {
+            get
+            {
+                var area = View.pixelRect;
+                var unit = HudUnit;
+                if (!MapOpen) return new Rect(area.x + unit, area.y + unit, unit * 9, unit * 9);
+                var size = Mathf.Min(area.width, area.height) - unit * 5;
+                return new Rect(area.x + (area.width - size) / 2, area.yMax - unit * 1.5f - size, size, size);
+            }
+        }
+
+        static float HudUnit => Mathf.Max(14f, Screen.height / 36f);
 
         const float WalkSpeed = 6, ClimbSpeed = 4, ReachDistance = 2.5f, SpotReach = 1.8f, BailSpeed = 5, BailDamage = 0.8f;
         const float CursorSpeed = 150, RouteInterval = 0.5f;
 
+        MapView map;
         float yaw, pitch = 20, routeAge;
         int landmark;
 
@@ -42,6 +59,8 @@ namespace OpenTown
             player.View = new GameObject($"Camera {home.Index + 1}").AddComponent<Camera>();
             player.View.transform.SetParent(game.transform, false);
             player.View.farClipPlane = 600;
+            player.View.cullingMask = ~MapView.AllLayers;
+            player.map = new MapView(game, player);
             if (home.Index == 0) player.View.gameObject.AddComponent<AudioListener>();
             player.Teleport(home.Spawn, home.Yaw);
             return player;
@@ -70,6 +89,7 @@ namespace OpenTown
         void Update()
         {
             var controls = Controls.Read(Pad, Index == 0);
+            Soak();
             if (controls.Map) (MapOpen, MapCursor) = (!MapOpen, transform.position);
             if (MapOpen)
             {
@@ -89,7 +109,8 @@ namespace OpenTown
         void Browse(Controls controls)
         {
             var reach = Town.HalfSize;
-            var cursor = MapCursor + new Vector3(controls.Move.x, 0, controls.Move.y) * (CursorSpeed * Time.unscaledDeltaTime);
+            // The map is turned to the player's view, so the stick moves the cursor relative to that.
+            var cursor = MapCursor + Quaternion.Euler(0, yaw, 0) * new Vector3(controls.Move.x, 0, controls.Move.y) * (CursorSpeed * Time.unscaledDeltaTime);
             if (controls.Next)
             {
                 var landmarks = new[] { Home.Spawn, game.Layout.Store, Town.ParkCenter };
@@ -144,7 +165,7 @@ namespace OpenTown
             }
             else if (game.Layout.SpotNear(transform.position, SpotReach) is { } spot)
             {
-                Prompt = spot.Label;
+                Prompt = spot.Label(this);
                 if (controls.Interact) spot.Use(this);
             }
         }
@@ -172,12 +193,14 @@ namespace OpenTown
                 distance = hit.distance;
             View.transform.position = target + back * distance;
             View.transform.LookAt(target);
+            map.Refresh();
         }
 
         void OnDestroy()
         {
             if (Riding) Vehicle.Driver = null;
             if (View != null) Destroy(View.gameObject);
+            map?.Destroy();
         }
     }
 }
