@@ -39,18 +39,21 @@ The first capture after entering play mode can be flat cyan while shaders compil
 
 - `Assets/Game/` — all game code, assembly `OpenTown`.
   - `Game.cs` starts itself after scene load, builds the town, spawns vehicles, and keeps one player per gamepad (one keyboard player when there are none).
-  - `Town.cs`, `Build.cs` — the world and every model are generated from primitives at runtime. Roads form a 5x5 grid. `Build.Wall` builds a wall round door and window gaps.
+  - `Town.cs`, `Build.cs` — the world and every model are generated from primitives at runtime. `Build.Wall` builds a wall round door and window gaps; `Build.Prism` makes a column of any convex footprint.
+  - `Roads.cs` — `RoadGraph`: junctions, the stretches between them, and sidewalk points either side. Cars, pedestrians and routing all use it, so streets can run at any angle. The 5x5 grid's junctions come first (index `column * 5 + row`), then Old Town's.
+  - `Signals.cs` — traffic lights and walk signs for the grid, all on one clock (`Clock`, `Rate`).
+  - `OldTown.cs` — the district north of the grid: ring road, diagonal avenues, prism and round buildings.
   - `Tower.cs` — the one building per block you can enter: shop at street level, floors joined by a zig-zag stairwell and an elevator, glass all round, a hut with a door onto the roof. Another building per block is solid with a roof ladder.
   - `Items.cs` — the `Item` kinds, their models, and `Inventory` (a hand each side plus a backpack).
   - `Businesses.cs` — `FishMarket` and `Diner`, fitted into two towers' ground floors. `Sea.cs` — the decorative fish.
   - `Door.cs`, `Elevator.cs` — moving parts. They live under the layout's `Moving` group, not the town, because the town's meshes are merged and can't move.
   - `Places.cs` — `TownLayout` (what the town contains), interaction `Spot`s, and each player's `Home`.
-  - `Routing.cs` — shortest route along the road grid, used by the map.
+  - `Routing.cs` — shortest route along the road network, used by the map.
   - `Character.cs` — shared by players and townspeople: health, being thrown, knockouts, riding.
   - `Player.cs` — input, follow camera, cash, ladders, map cursor and destination.
   - `PlayerHud.cs` — the on-screen display: health, cash, prompts, health bars, and the map's rim and compass.
   - `MapView.cs` — each player's map: an overhead camera turned to their view, with markers on a private layer (27 to 30).
-  - `Npc.cs` — townspeople who walk the sidewalk grid or drive the road grid in the right-hand lane.
+  - `Npc.cs` — townspeople who walk the sidewalks or drive in the right-hand lane. Drivers stop for red and yellow lights; walkers only start a signalled crossing on a walk sign.
   - `Vehicle.cs` — arcade ground vehicles and the helicopter, crash damage, wrecks, and striking people on foot.
   - `Blast.cs` — the explosion effect. `Game.Explode` applies the damage; `Game.Upkeep` keeps the town stocked.
   - `Controls.cs` — reads gamepad and keyboard directly.
@@ -76,6 +79,8 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - Interior floors and partitions must stop at the inside face of outer walls, or they show through outside.
 - A ladder's zone must not reach through the wall below roof level (`Ladder.Reaches`), or stairs just inside become a ladder.
 - Things that appear later (bought furniture, customers) go under `Moving`, built inactive; anything under the town is merged at start-up.
+- The world is no longer square: Z runs from `-Town.HalfSize` to `Town.North`. Use `Town.Center`, `Town.Length` and `Town.MapSpan`, not `HalfSize`, for anything that spans it.
+- Every junction needs at least two roads, or traffic reaching a dead end has nowhere to go.
 - A roof slab must not overhang a wall with a ladder, or it blocks the climber's head.
 - Tests park their own vehicles with `Parked(kind)`; the only vehicle a new game contains is each player's bicycle.
 - Tests call `game.Populate(0, 0)` first so townspeople and traffic can't wander into them.
@@ -99,7 +104,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 
 ## Status
 
-Playable on Mac: a 16-block town with roof ladders and, in each block, a building to go inside (shop, upper floors, stairs, elevator, roof door, real glass); townspeople on foot and in traffic; health, knockouts, wrecks and explosions; cash pickups; a GPS-style map (view direction up, compass, icons for homes, shops and workplaces, road routing to a chosen destination); a sea on the east edge; split-screen for up to four gamepads.
+Playable on Mac: a 16-block grid with sidewalks, traffic lights and walk signs, plus Old Town to the north with a ring road and diagonal avenues; roof ladders and, in each block, a building to go inside (shop, upper floors, stairs, elevator, roof door, real glass); townspeople on foot and in traffic; health, knockouts, wrecks and explosions; cash pickups; a GPS-style map (view direction up, compass, icons for homes, shops and workplaces, road routing to a chosen destination); a sea on the east edge; split-screen for up to four gamepads.
 
 Each player has a two-storey home (living room, kitchen, half bath; bedroom and bathroom upstairs) with a garage, a roof helipad and a bicycle stand. It starts with only a mattress, kitchen cabinets and bathrooms; the computer upstairs sells a refrigerator, couch, TV and second garage spot (`Upgrade`). Nothing takes damage on a home lot. Doors open as a player approaches; a home's front and garage doors open only for its owner. The mattress, and the refrigerator once bought, restore health. Players start with only a bicycle, which can't be destroyed.
 

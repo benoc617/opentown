@@ -34,7 +34,7 @@ namespace OpenTown
             var sea = Build.Group(layout.Moving, "Sea").gameObject.AddComponent<Sea>();
             sea.game = layout.Moving.GetComponentInParent<Game>();
             // Within a cast of the beach, spaced along the shore.
-            for (var z = -120f; z <= 120; z += 60)
+            for (var z = -120f; z <= Town.North - 60; z += 60)
             {
                 var area = new FishingArea { Center = new Vector3(Town.Shore + 9, Town.WaterLevel, z), Fish = new Transform[FishingArea.FullStock] };
                 area.Patch = Build.Part(sea.transform, PrimitiveType.Cylinder, area.Center + Vector3.up * 0.03f,

@@ -22,7 +22,7 @@ namespace OpenTown
 
         /// Layers 27 to 30 hold the four players' map markers; game cameras skip them all.
         public const int FirstLayer = 27, AllLayers = 0b1111 << FirstLayer;
-        const float MiniSpan = 170, FullSpan = 450, CameraHeight = 150, MarkerHeight = 100;
+        const float MiniSpan = 170, CameraHeight = 150, MarkerHeight = 100;
 
         readonly Game game;
         readonly Player player;
@@ -107,8 +107,8 @@ namespace OpenTown
         public void Refresh()
         {
             var full = player.MapOpen;
-            var span = full ? FullSpan : MiniSpan;
-            var centre = full ? Vector3.zero : Vector3.ProjectOnPlane(player.transform.position, Vector3.up);
+            var span = full ? Town.MapSpan : MiniSpan;
+            var centre = full ? Town.Center : Vector3.ProjectOnPlane(player.transform.position, Vector3.up);
             camera.pixelRect = player.MapFrame;
             camera.orthographicSize = span / 2;
             camera.transform.SetPositionAndRotation(centre + Vector3.up * CameraHeight, Quaternion.Euler(90, player.Yaw, 0));
@@ -155,8 +155,9 @@ namespace OpenTown
             {
                 legs[i].gameObject.SetActive(i < count);
                 if (i >= count) continue;
-                var leg = player.Route[i + 1] - player.Route[i];
-                Put(legs[i], (player.Route[i] + player.Route[i + 1]) / 2, 1, new Vector3(Mathf.Abs(leg.x) + line, 0.1f, Mathf.Abs(leg.z) + line));
+                var leg = Vector3.ProjectOnPlane(player.Route[i + 1] - player.Route[i], Vector3.up);
+                Put(legs[i], (player.Route[i] + player.Route[i + 1]) / 2, 1, new Vector3(line, 0.1f, leg.magnitude + line));
+                if (leg.sqrMagnitude > 0.01f) legs[i].rotation = Quaternion.LookRotation(leg);
             }
         }
 

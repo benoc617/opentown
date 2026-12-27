@@ -5,18 +5,21 @@ namespace OpenTown
     public static class Town
     {
         public const float HalfSize = 190, RoadWidth = 10, RoadReach = 155;
+        /// The town runs from -HalfSize to North along Z, taking in Old Town beyond the grid.
+        public const float North = 430, Length = North + HalfSize, MapSpan = 740;
+        public static readonly Vector3 Center = new(0, 0, (North - HalfSize) / 2);
         /// The sea lies east of the shore; its bed slopes down to SeaDepth at the edge of the world.
         public const float Shore = 160, WaterLevel = -0.5f, SeaDepth = 4.5f;
         /// The buildings fitted out as workplaces: the one nearest the sea and the one north of the homes.
         public static readonly Vector3 FishMarketSite = new(102, 0, 42), DinerSite = new(-78, 0, 42);
 
         /// True over water deep enough to fish in.
-        public static bool InSea(Vector3 point) => point.x > Shore + 3.5f && Mathf.Abs(point.x) < HalfSize && Mathf.Abs(point.z) < HalfSize;
+        public static bool InSea(Vector3 point) => point.x > Shore + 3.5f && point.x < HalfSize && point.z > -HalfSize && point.z < North;
         public const float ShopHalf = 9, DoorWidth = 3;
         public static readonly float[] RoadLines = { -120, -60, 0, 60, 120 };
         public static readonly Vector3 ParkCenter = new(-30, 0, -30), HomesCenter = new(-90, 0, -30), StoreCenter = new(-30, 0, -90);
 
-        const float SidewalkOffset = 7, FloorSpacing = 3.5f;
+        const float FloorSpacing = 3.5f;
 
         static readonly Color grass = new(0.36f, 0.62f, 0.33f), park = new(0.45f, 0.72f, 0.38f),
             asphalt = new(0.25f, 0.26f, 0.28f), paving = new(0.7f, 0.7f, 0.68f), trunk = new(0.45f, 0.3f, 0.18f),
@@ -32,30 +35,50 @@ namespace OpenTown
         /// Centre of the road intersection at this grid node.
         public static Vector3 Crossing(Vector2Int node) => new(RoadLines[node.x], 0, RoadLines[node.y]);
 
-        /// The sidewalk corner beside that intersection.
-        public static Vector3 Corner(Vector2Int node) => Crossing(node) + new Vector3(SidewalkOffset, 0, SidewalkOffset);
 
         public static TownLayout Create(Transform root)
         {
             var town = Build.Group(root, "Town");
             var layout = new TownLayout { Moving = Build.Group(root, "Moving") };
             var beach = HalfSize - Shore;
-            Build.Part(town, PrimitiveType.Plane, Vector3.left * (beach / 2), new Vector3((HalfSize * 2 - beach) / 10, 1, HalfSize / 5), grass, solid: true);
+            Build.Part(town, PrimitiveType.Plane, Center + Vector3.left * (beach / 2), new Vector3((HalfSize * 2 - beach) / 10, 1, Length / 10), grass, solid: true);
             // A one-metre slab tilted so its top runs from the shore down to the sea bed.
             var slope = Mathf.Atan2(SeaDepth, beach) * Mathf.Rad2Deg;
-            var bed = Build.Part(town, PrimitiveType.Cube, Vector3.zero, new Vector3(Mathf.Sqrt(beach * beach + SeaDepth * SeaDepth), 1, HalfSize * 2), sand, solid: true).transform;
+            var bed = Build.Part(town, PrimitiveType.Cube, Vector3.zero, new Vector3(Mathf.Sqrt(beach * beach + SeaDepth * SeaDepth), 1, Length), sand, solid: true).transform;
             bed.localRotation = Quaternion.Euler(0, 0, -slope);
-            bed.localPosition = new Vector3(Shore + beach / 2, -SeaDepth / 2, 0) - bed.up * 0.5f;
-            Build.Part(town, PrimitiveType.Plane, new Vector3(Shore + beach / 2, WaterLevel, 0), new Vector3(beach / 10, 1, HalfSize / 5), sea);
+            bed.localPosition = new Vector3(Shore + beach / 2, -SeaDepth / 2, Center.z) - bed.up * 0.5f;
+            Build.Part(town, PrimitiveType.Plane, new Vector3(Shore + beach / 2, WaterLevel, Center.z), new Vector3(beach / 10, 1, Length / 10), sea);
             Build.Part(town, PrimitiveType.Cube, ParkCenter + Vector3.up * 0.01f, new Vector3(50, 0.02f, 50), park);
 
             foreach (var line in RoadLines)
             {
                 Build.Part(town, PrimitiveType.Cube, new Vector3(line, 0.02f, 0), new Vector3(RoadWidth, 0.04f, RoadReach * 2), asphalt);
                 Build.Part(town, PrimitiveType.Cube, new Vector3(0, 0.02f, line), new Vector3(RoadReach * 2, 0.04f, RoadWidth), asphalt);
-                Build.Part(town, PrimitiveType.Cube, new Vector3(line + SidewalkOffset, 0.03f, 0), new Vector3(2.5f, 0.04f, RoadReach * 2), paving);
-                Build.Part(town, PrimitiveType.Cube, new Vector3(0, 0.03f, line + SidewalkOffset), new Vector3(RoadReach * 2, 0.04f, 2.5f), paving);
+                // A sidewalk each side. Where they run over a cross street they double as its crosswalk markings.
+                foreach (var side in new[] { -RoadGraph.WalkOffset, RoadGraph.WalkOffset })
+                {
+                    Build.Part(town, PrimitiveType.Cube, new Vector3(line + side, 0.03f, 0), new Vector3(2.5f, 0.04f, RoadReach * 2), paving);
+                    Build.Part(town, PrimitiveType.Cube, new Vector3(0, 0.03f, line + side), new Vector3(RoadReach * 2, 0.04f, 2.5f), paving);
+                }
             }
+
+            // The street network: the grid's signalled intersections first, in column-then-row order, then Old Town.
+            var roads = layout.Roads = new RoadGraph();
+            var size = RoadLines.Length;
+            for (var x = 0; x < size; x++)
+            for (var z = 0; z < size; z++)
+                roads.Add(Crossing(new Vector2Int(x, z)), signal: true);
+            for (var x = 0; x < size; x++)
+            for (var z = 0; z < size; z++)
+            {
+                if (x + 1 < size) roads.Link(x * size + z, (x + 1) * size + z);
+                if (z + 1 < size) roads.Link(x * size + z, x * size + z + 1);
+            }
+            var gridEdges = roads.Edges.Count;
+            OldTown.Roads(roads);
+            roads.Finish();
+            OldTown.Create(town, layout, gridEdges);
+            layout.Signals = Signals.Create(town, layout);
 
             var index = 0;
             for (var i = 0; i < RoadLines.Length - 1; i++)
@@ -96,23 +119,28 @@ namespace OpenTown
             layout.Sea = Sea.Create(layout);
             layout.Landmarks.InsertRange(0, new[] { layout.Store, ParkCenter });
 
-            foreach (var offset in new[] { new Vector3(-22, 0, 0), new Vector3(22, 0, 0), new Vector3(0, 0, -22) })
+            foreach (var offset in new[] { new Vector3(-17, 0, 0), new Vector3(17, 0, 0), new Vector3(0, 0, -17) })
                 Tree(town, ParkCenter + offset);
-            for (var along = -170f; along <= 170; along += 34)
+            for (var along = -170f; along <= North - 20; along += 34)
             {
                 if (along < Shore - 10)
                 {
                     Tree(town, new Vector3(along, 0, -170));
-                    Tree(town, new Vector3(along, 0, 170));
+                    Tree(town, new Vector3(along, 0, North - 20));
                 }
                 Tree(town, new Vector3(-170, 0, along));
             }
 
-            foreach (var side in new[] { Vector3.forward, Vector3.back, Vector3.left, Vector3.right })
+            // Invisible walls round the edge of the world.
+            foreach (var (at, size3) in new[]
+                     {
+                         (new Vector3(0, 50, -HalfSize), new Vector3(HalfSize * 2, 100, 1)), (new Vector3(0, 50, North), new Vector3(HalfSize * 2, 100, 1)),
+                         (new Vector3(-HalfSize, 50, Center.z), new Vector3(1, 100, Length)), (new Vector3(HalfSize, 50, Center.z), new Vector3(1, 100, Length)),
+                     })
             {
                 var wall = Build.Group(town, "Edge").gameObject.AddComponent<BoxCollider>();
-                wall.transform.localPosition = side * HalfSize + Vector3.up * 50;
-                wall.size = new Vector3(side.x != 0 ? 1 : HalfSize * 2, 100, side.z != 0 ? 1 : HalfSize * 2);
+                wall.transform.localPosition = at;
+                wall.size = size3;
             }
 
             if (Object.FindAnyObjectByType<Light>() == null)

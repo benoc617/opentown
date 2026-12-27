@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace OpenTown
@@ -7,13 +8,14 @@ namespace OpenTown
     public class Npc : Character
     {
         public const float HurtBelow = MaxHealth, BadlyHurtBelow = MaxHealth * 0.4f;
+        public const int GridSlots = 10;
 
         /// The colour a hurt townsperson flashes: yellow, then red when badly hurt. Null when fine or down.
         public Color? Warning => KnockedOut || Health >= HurtBelow ? null : Health < BadlyHurtBelow ? Color.red : Color.yellow;
 
         protected override float DownTime => game.VanishAfter;
 
-        const float CruiseSpeed = 10, CornerSpeed = 5, LaneOffset = 2.5f, LookAhead = 8, Patience = 4;
+        const float CruiseSpeed = 10, CornerSpeed = 5, LookAhead = 8, Patience = 4, StopLine = 11;
 
         static readonly Color[] shirts =
         {
@@ -23,40 +25,50 @@ namespace OpenTown
 
         static readonly VehicleKind[] rides = { VehicleKind.Car, VehicleKind.Truck, VehicleKind.Car, VehicleKind.Motorcycle, VehicleKind.Car };
 
-        Vector2Int node, previous;
+        /// The place being headed for and the one just left: sidewalk points on foot, junctions when driving.
+        int node, previous;
         float pace, waited;
         List<(Renderer part, Color paint)> paintwork;
         bool tinted;
 
-        public static Vector2Int WalkerNode(int index) =>
-            new(index % Town.RoadLines.Length, index / Town.RoadLines.Length % Town.RoadLines.Length);
+        RoadGraph Roads => game.Layout.Roads;
 
-        public static Vector3 DriverStart(int index)
+        static int WalkStart(Game game, int index) => index * 7 % game.Layout.Roads.Walk.Count;
+
+        public static Vector3 WalkerSpot(Game game, int index) => game.Layout.Roads.Walk[WalkStart(game, index)].At;
+
+        /// The stretch of road a driver starts on. The first slots are spread over the grid; later ones anywhere.
+        static (int from, int to) DriverRoad(Game game, int slot)
         {
-            var from = DriverNode(index);
-            return (Town.Crossing(from) + Town.Crossing(from + Vector2Int.right)) / 2 + Vector3.back * LaneOffset;
+            var size = Town.RoadLines.Length;
+            if (slot >= GridSlots) return game.Layout.Roads.Edges[slot * 5 % game.Layout.Roads.Edges.Count];
+            var (x, z) = (slot % 4, (slot / 4 * 2 + slot) % size);
+            return (x * size + z, (x + 1) * size + z);
         }
 
-        static Vector2Int DriverNode(int index) => new(index % 4, (index / 4 * 2 + index) % Town.RoadLines.Length);
+        public static Vector3 DriverStart(Game game, int slot)
+        {
+            var (from, to) = DriverRoad(game, slot);
+            Vector3 a = game.Layout.Roads.Nodes[from], b = game.Layout.Roads.Nodes[to];
+            return (a + b) / 2 + Vector3.Cross(Vector3.up, (b - a).normalized) * RoadGraph.Lane;
+        }
 
         public static Npc SpawnWalker(Game game, int index)
         {
             var npc = Create(game, index);
-            npc.node = npc.previous = WalkerNode(index);
-            npc.Teleport(Town.Corner(npc.node) + new Vector3(index % 3 - 1, 0, index % 2), 0);
-            npc.node = npc.NextNode();
+            npc.node = npc.previous = WalkStart(game, index);
+            npc.Teleport(WalkerSpot(game, index) + new Vector3(index % 3 - 1, 0, index % 2) * 0.5f, 0);
             return npc;
         }
 
         /// Starts mid-block in the right-hand lane, so no two drivers share a stretch of road.
-        public static Npc SpawnDriver(Game game, int index)
+        public static Npc SpawnDriver(Game game, int slot)
         {
-            var npc = Create(game, index + 3);
-            npc.previous = DriverNode(index);
-            npc.node = npc.previous + Vector2Int.right;
-            var start = DriverStart(index);
-            var tint = Color.HSVToRGB(index * 0.37f % 1, 0.55f, 0.85f);
-            npc.Board(Vehicle.Spawn(game, rides[index % rides.Length], start, 90, tint));
+            var npc = Create(game, slot + 3);
+            (npc.previous, npc.node) = DriverRoad(game, slot);
+            var along = game.Layout.Roads.Nodes[npc.node] - game.Layout.Roads.Nodes[npc.previous];
+            var tint = Color.HSVToRGB(slot * 0.37f % 1, 0.55f, 0.85f);
+            npc.Board(Vehicle.Spawn(game, rides[slot % rides.Length], DriverStart(game, slot), Mathf.Atan2(along.x, along.z) * Mathf.Rad2Deg, tint));
             return npc;
         }
 
@@ -87,14 +99,24 @@ namespace OpenTown
         void Walk()
         {
             if (Incapacitated()) return;
-            var toCorner = Vector3.ProjectOnPlane(Town.Corner(node) - transform.position, Vector3.up);
-            if (toCorner.magnitude < 1)
+            var ahead = Vector3.ProjectOnPlane(Roads.Walk[node].At - transform.position, Vector3.up);
+            if (ahead.magnitude < 1)
             {
-                (previous, node) = (node, NextNode());
+                Choose();
                 return;
             }
-            Face(toCorner);
-            body.Move((toCorner.normalized * pace + Vector3.up * Fall()) * Time.deltaTime);
+            Face(ahead);
+            body.Move((ahead.normalized * pace + Vector3.up * Fall()) * Time.deltaTime);
+        }
+
+        /// Picks the next stretch of sidewalk. A crossing is only started on a walk sign, so a townsperson
+        /// with nowhere else to go stands at the corner until it changes.
+        void Choose()
+        {
+            var ways = Roads.Walk[node].Links;
+            var open = ways.Where(way => way.To != previous && (!way.Signalled || game.Layout.Signals.Walk(way.CrossesNorthSouth))).ToList();
+            if (open.Count == 0 && ways.All(way => way.To == previous)) open = ways;
+            if (open.Count > 0) (previous, node) = (node, open[Random.Range(0, open.Count)].To);
         }
 
         void Drive()
@@ -102,30 +124,35 @@ namespace OpenTown
             if (!Vehicle.Operable)
             {
                 Leave();
-                previous = node;
+                node = previous = Roads.NearestWalk(transform.position);
                 return;
             }
 
             RideAlong();
-            Vector3 from = Town.Crossing(previous), to = Town.Crossing(node);
+            Vector3 from = Roads.Nodes[previous], to = Roads.Nodes[node];
             var length = Vector3.Distance(from, to);
             var along = (to - from) / length;
             var position = Vehicle.transform.position;
             var travelled = Vector3.Dot(position - from, along);
             if (travelled > length - 6)
             {
-                (previous, node) = (node, NextNode());
+                (previous, node) = (node, NextJunction());
                 return;
             }
 
-            var aim = from + Vector3.Cross(Vector3.up, along) * LaneOffset + along * Mathf.Min(travelled + LookAhead, length);
+            var aim = from + Vector3.Cross(Vector3.up, along) * RoadGraph.Lane + along * Mathf.Min(travelled + LookAhead, length);
             var angle = Vector3.SignedAngle(Vehicle.transform.forward, aim - position, Vector3.up);
-            var cornering = Mathf.Abs(angle) > 20 || travelled < 12 || travelled > length - 18;
+            var cornering = Mathf.Abs(angle) > 20 || (Roads.Busy[previous] && travelled < 12) || (Roads.Busy[node] && travelled > length - 18);
             var limit = cornering ? CornerSpeed : CruiseSpeed;
 
-            // After waiting a while, edge forward so two cars yielding to each other don't sit forever.
+            // A red or yellow light holds the car at the stop line unless it is already over it.
+            var toLine = length - StopLine - travelled;
+            var northSouth = Mathf.Abs(along.z) > Mathf.Abs(along.x);
+            var held = Roads.Signal[node] && !game.Layout.Signals.CarsGo(northSouth) && toLine > -1.5f && toLine < 4 + Vehicle.Speed * 1.2f;
+
+            // After waiting a while behind something, edge forward so two cars yielding to each other don't sit forever.
             waited = Obstructed() ? waited + Time.deltaTime : 0;
-            var stopped = waited > 0 && waited % (Patience * 1.5f) < Patience;
+            var stopped = held || (waited > 0 && waited % (Patience * 1.5f) < Patience);
             Vehicle.Input = new Controls
             {
                 Move = new Vector2(Mathf.Clamp(angle / 30, -1, 1), !stopped && Vehicle.Speed < limit ? 0.7f : 0),
@@ -149,17 +176,11 @@ namespace OpenTown
             return false;
         }
 
-        /// A random neighbouring grid node, avoiding an immediate U-turn where there is a choice.
-        Vector2Int NextNode()
+        /// A random road out of the junction ahead, avoiding a U-turn where there is a choice.
+        int NextJunction()
         {
-            var last = Town.RoadLines.Length - 1;
-            var options = new List<Vector2Int>();
-            foreach (var step in new[] { Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right })
-            {
-                var next = node + step;
-                if (next.x >= 0 && next.y >= 0 && next.x <= last && next.y <= last && next != previous) options.Add(next);
-            }
-            return options[Random.Range(0, options.Count)];
+            var ways = Roads.Links[node].Where(way => way != previous).ToList();
+            return ways.Count == 0 ? previous : ways[Random.Range(0, ways.Count)];
         }
     }
 }

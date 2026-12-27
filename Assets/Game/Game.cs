@@ -7,7 +7,7 @@ namespace OpenTown
 {
     public class Game : MonoBehaviour
     {
-        public const int MaxPlayers = 4, Walkers = 40, Drivers = 10, DriverSlots = 10, CashValue = 10;
+        public const int MaxPlayers = 4, Walkers = 60, Drivers = 14, DriverSlots = 24, CashValue = 10;
         public const float BlastRadius = 10, BlastDamage = 120;
         const float CashReach = 1.5f, ClearRoad = 12, OutOfSight = 40, ClearBay = 4, ClearSpot = 1.6f;
 
@@ -184,12 +184,12 @@ namespace OpenTown
             {
                 var index = spawned++;
                 // Newcomers appear where no player is looking.
-                if (!PlayerWithin(Town.Corner(Npc.WalkerNode(index)), OutOfSight)) Add(Npc.SpawnWalker(this, index));
+                if (!PlayerWithin(Npc.WalkerSpot(this, index), OutOfSight)) Add(Npc.SpawnWalker(this, index));
             }
             if (Count(riding: true) < driverGoal)
             {
                 var slot = spawned++ % DriverSlots;
-                var start = Npc.DriverStart(slot);
+                var start = Npc.DriverStart(this, slot);
                 if (!PlayerWithin(start, OutOfSight) && Clear(start) && !Vehicles.Any(v => Vector3.Distance(v.transform.position, start) < ClearRoad))
                     Add(Npc.SpawnDriver(this, slot));
             }

@@ -97,6 +97,55 @@ namespace OpenTown
             Piece(reached, length, bottom, top, thickness, color);
         }
 
+        /// The corners of a regular polygon round the origin, turned by the given angle.
+        public static Vector2[] Polygon(int sides, float radius, float degrees)
+        {
+            var corners = new Vector2[sides];
+            for (var i = 0; i < sides; i++)
+            {
+                var angle = (degrees + i * 360f / sides) * Mathf.Deg2Rad;
+                corners[i] = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle)) * radius;
+            }
+            return corners;
+        }
+
+        /// An upright column with any convex footprint, given as X and Z offsets from its base point.
+        public static GameObject Prism(Transform parent, Vector3 at, Vector2[] footprint, float height, Color color, bool solid)
+        {
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+            void Face(Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
+            {
+                // Wind each triangle so it faces outward, whichever way round the footprint was given.
+                if (Vector3.Dot(Vector3.Cross(b - a, c - a), outward) < 0) (b, c) = (c, b);
+                foreach (var corner in new[] { a, b, c })
+                {
+                    triangles.Add(vertices.Count);
+                    vertices.Add(corner);
+                }
+            }
+
+            for (var i = 0; i < footprint.Length; i++)
+            {
+                Vector2 here = footprint[i], next = footprint[(i + 1) % footprint.Length];
+                Vector3 low = new(here.x, 0, here.y), lowNext = new(next.x, 0, next.y), rise = Vector3.up * height;
+                var outward = (low + lowNext) / 2;
+                Face(low, lowNext, lowNext + rise, outward);
+                Face(low, lowNext + rise, low + rise, outward);
+                Face(rise, low + rise, lowNext + rise, Vector3.up);
+            }
+
+            var mesh = new Mesh { vertices = vertices.ToArray(), triangles = triangles.ToArray() };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            var prism = Group(parent, "Prism", parent.gameObject.layer).gameObject;
+            prism.transform.localPosition = at;
+            prism.AddComponent<MeshFilter>().sharedMesh = mesh;
+            prism.AddComponent<MeshRenderer>().sharedMaterial = Paint(color);
+            if (solid) prism.AddComponent<MeshCollider>().convex = true;
+            return prism;
+        }
+
         /// The capsule-and-head figure every character shares.
         public static Transform Person(Transform parent, Color shirt)
         {

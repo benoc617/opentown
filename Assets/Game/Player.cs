@@ -199,7 +199,6 @@ namespace OpenTown
         /// Map controls: move the cursor, step through landmarks, set or clear the destination.
         void Browse(Controls controls)
         {
-            var reach = Town.HalfSize;
             // The map is turned to the player's view, so the stick moves the cursor relative to that.
             var cursor = MapCursor + Quaternion.Euler(0, yaw, 0) * new Vector3(controls.Move.x, 0, controls.Move.y) * (CursorSpeed * Time.unscaledDeltaTime);
             if (controls.Next)
@@ -213,7 +212,7 @@ namespace OpenTown
             var pointed = map.WorldAt(controls.Pointer);
             if (pointed is { } under && controls.Pointer != lastPointer) cursor = under;
             lastPointer = controls.Pointer;
-            MapCursor = new Vector3(Mathf.Clamp(cursor.x, -reach, reach), 0, Mathf.Clamp(cursor.z, -reach, reach));
+            MapCursor = new Vector3(Mathf.Clamp(cursor.x, -Town.HalfSize, Town.HalfSize), 0, Mathf.Clamp(cursor.z, -Town.HalfSize, Town.North));
 
             if (controls.Descend || controls.AltClick) (Destination, Route) = (null, null);
             if (!controls.Interact && !(controls.Click && pointed != null)) return;
@@ -232,7 +231,7 @@ namespace OpenTown
             }
             if ((routeAge += Time.deltaTime) < RouteInterval) return;
             routeAge = 0;
-            Route = Routing.Route(transform.position, destination);
+            Route = Routing.Route(game.Layout.Roads, transform.position, destination);
         }
 
         void Walk(Controls controls)

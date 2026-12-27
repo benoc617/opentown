@@ -18,6 +18,7 @@ Ideas parked for later, roughly in the order they came up.
 13. Audio: sound effects and music.
 14. Real art in place of the block models.
 15. A day and night cycle, and a clock.
+16. Old Town: buildings to go inside, signals or a roundabout at the plaza, and something to do there.
 
 ## Done
 
@@ -31,6 +32,8 @@ Ideas parked for later, roughly in the order they came up.
 - Mouse look, and pointing and clicking on the map.
 - Map icons for homes, shops and workplaces.
 - Real vehicle prices, from $100 for a bicycle to $10,000 for a helicopter.
+- Sidewalks on both sides of every street, with traffic lights and walk signs that townspeople obey.
+- Old Town: a district with a curved ring road, diagonal avenues and buildings that aren't boxes.
 
 ## Decided against
 

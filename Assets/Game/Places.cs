@@ -65,6 +65,8 @@ namespace OpenTown
         public FishMarket FishMarket;
         public Diner Diner;
         public Sea Sea;
+        public RoadGraph Roads;
+        public Signals Signals;
         /// Places worth a symbol on the map.
         public readonly List<(Vector3 at, MapIcon kind, Color color)> Icons = new();
         /// Parent for doors and elevator cars, kept out of the town so merging its meshes leaves them free to move.

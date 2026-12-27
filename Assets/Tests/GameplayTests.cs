@@ -203,13 +203,16 @@ namespace OpenTown.Tests
             var before = game.Townspeople.Select(n => n.transform.position).ToArray();
             yield return new WaitForSeconds(3);
             var strolled = game.Townspeople.Select((n, i) => Vector3.Distance(n.transform.position, before[i])).ToArray();
-            Assert.That(strolled, Has.All.GreaterThan(2));
+            // A few may be standing at a corner waiting for a walk sign.
+            Assert.That(strolled.Count(distance => distance > 2), Is.GreaterThan(14));
             Assert.That(game.Townspeople.Select(n => n.transform.position.y), Has.All.InRange(-0.1f, 0.3f));
         }
 
         [UnityTest]
         public IEnumerator TrafficKeepsToTheRoads()
         {
+            // These six all start heading east, so give east-west traffic the green.
+            game.Layout.Signals.Clock = Signals.Green + Signals.Yellow + Signals.AllRed;
             game.Populate(0, 6);
             var cars = game.Townspeople.Select(n => n.Vehicle).ToArray();
             var before = cars.Select(c => c.transform.position).ToArray();
@@ -219,6 +222,73 @@ namespace OpenTown.Tests
             Assert.That(cars.Select((c, i) => Vector3.Distance(c.transform.position, before[i])), Has.All.GreaterThan(25));
             Assert.That(cars.Select(c => OffRoad(c.transform.position)), Has.All.LessThan(Town.RoadWidth / 2));
             Assert.That(cars.Select(c => c.Health), Has.All.EqualTo(Vehicle.MaxHealth));
+        }
+
+        [UnityTest]
+        public IEnumerator TrafficWaitsAtRedLights()
+        {
+            var signals = game.Layout.Signals;
+            (signals.Rate, signals.Clock) = (0, 0);
+            game.Populate(0, 6);
+            var cars = game.Townspeople.Select(n => n.Vehicle).ToArray();
+            yield return new WaitForSeconds(6);
+
+            // North-south has the green, so the eastbound cars are held short of the next crossing.
+            float ToCrossing(Vehicle car) => Town.RoadLines.Where(line => line > car.transform.position.x).Min() - car.transform.position.x;
+            Assert.That(cars.Select(c => Mathf.Abs(c.Speed)), Has.All.LessThan(0.5f));
+            Assert.That(cars.Select(ToCrossing), Has.All.InRange(8, 17));
+
+            var held = cars.Select(c => c.transform.position).ToArray();
+            signals.Clock = Signals.Green + Signals.Yellow + Signals.AllRed;
+            yield return new WaitForSeconds(4);
+            Assert.That(cars.Select((c, i) => Vector3.Distance(c.transform.position, held[i])), Has.All.GreaterThan(10));
+        }
+
+        [UnityTest]
+        public IEnumerator PedestriansCrossOnlyOnAWalkSign()
+        {
+            var signals = game.Layout.Signals;
+            (signals.Rate, signals.Clock) = (0, 0);
+            game.Populate(40, 0);
+            // On a crosswalk over one of the grid's north-south roads.
+            bool Crossing(Npc walker)
+            {
+                var at = walker.transform.position;
+                return at.z < 128 && Town.RoadLines.Any(line => Mathf.Abs(at.x - line) < 4);
+            }
+
+            // Held on north-south green, the sign to cross those roads never shows.
+            for (var sample = 0; sample < 40; sample++)
+            {
+                yield return new WaitForSeconds(0.25f);
+                Assert.That(game.Townspeople.Count(Crossing), Is.EqualTo(0));
+            }
+
+            signals.Clock = Signals.Green + Signals.Yellow + Signals.AllRed;
+            var crossed = false;
+            for (var sample = 0; sample < 80 && !crossed; sample++)
+            {
+                yield return new WaitForSeconds(0.25f);
+                crossed = game.Townspeople.Any(Crossing);
+            }
+            Assert.That(crossed, Is.True, "with the walk sign showing, someone crosses");
+        }
+
+        [Test]
+        public void OldTownHasCurvedAndDiagonalStreetsOnTheNetwork()
+        {
+            var roads = game.Layout.Roads;
+            Assert.That(roads.Links.Select(links => links.Count), Has.All.GreaterThan(1), "no dead ends for traffic to get stuck in");
+
+            var route = Routing.Route(roads, Town.ParkCenter, OldTown.Plaza);
+            var legs = route.Zip(route.Skip(1), (a, b) => b - a).ToList();
+            Assert.That(route[^1], Is.EqualTo(OldTown.Plaza));
+            Assert.That(legs.Any(leg => Mathf.Abs(leg.x) > 5 && Mathf.Abs(leg.z) > 5), Is.True, "the way in runs along a diagonal");
+
+            // The ring is a twelve-sided curve of gentle bends that cars take without slowing.
+            var ring = Enumerable.Range(0, roads.Nodes.Count).Where(n => Mathf.Abs(Vector3.Distance(roads.Nodes[n], OldTown.Plaza) - OldTown.Ring) < 0.1f).ToList();
+            Assert.That(ring.Count, Is.EqualTo(12));
+            Assert.That(ring.Count(n => roads.Links[n].Count == 2 && !roads.Busy[n]), Is.GreaterThan(4));
         }
 
         [UnityTest]
@@ -731,7 +801,7 @@ namespace OpenTown.Tests
         public void RoutesFollowTheRoadGrid()
         {
             Vector3 from = new(-88, 0, -20), to = new(40, 0, 95);
-            var route = Routing.Route(from, to);
+            var route = Routing.Route(game.Layout.Roads, from, to);
             var legs = route.Zip(route.Skip(1), (a, b) => b - a).ToList();
             bool OnRoad(Vector3 point) => Town.RoadLines.Contains(point.x) || Town.RoadLines.Contains(point.z);
 
