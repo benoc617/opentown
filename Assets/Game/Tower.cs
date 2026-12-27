@@ -61,6 +61,8 @@ namespace OpenTown
             Build.Wall(tower.root, new Vector3(ShaftRight, 0, -Inner), new Vector3(ShaftRight, 0, ShaftFront), 0, tower.RoofHeight, 0.15f, inner);
             tower.Lift = Elevator.Create(layout, center + new Vector3((ShaftLeft + ShaftRight) / 2, 0, (ShaftFront - Inner) / 2), floors);
 
+            var icon = business == Business.FishMarket ? MapIcon.FishMarket : business == Business.Diner ? MapIcon.Diner : MapIcon.Shop;
+            layout.Icons.Add((center, icon, MapView.IconColor(icon)));
             layout.Towers.Add(tower);
             layout.Shops.Add(center);
             layout.CashSpots.Add(center + new Vector3(-2, 0, 4));

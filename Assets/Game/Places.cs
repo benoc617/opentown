@@ -64,6 +64,9 @@ namespace OpenTown
         public readonly List<Bounds> SafeZones = new();
         public FishMarket FishMarket;
         public Diner Diner;
+        public Sea Sea;
+        /// Places worth a symbol on the map.
+        public readonly List<(Vector3 at, MapIcon kind, Color color)> Icons = new();
         /// Parent for doors and elevator cars, kept out of the town so merging its meshes leaves them free to move.
         public Transform Moving;
         public Vector3 Store;
@@ -150,6 +153,7 @@ namespace OpenTown
             home.Construct(town, layout, Player.Colors[index]);
             layout.Homes.Add(home);
             layout.Footprints.Add((home.Center, Size, Player.Colors[index]));
+            layout.Icons.Add((home.Center, MapIcon.Home, Player.Colors[index]));
             layout.Spots.Add(new Spot { Position = home.Fridge, Label = _ => home.Owns(Upgrade.Refrigerator) ? "Eat" : null, Use = player => player.Heal() });
             layout.Spots.Add(new Spot { Position = home.Bed, Label = _ => "Sleep", Use = player => player.Heal() });
             layout.Spots.Add(new Spot { Position = home.Desk, Label = player => player.Home == home ? "Computer" : null, Options = home.Catalog, Choose = home.Order });

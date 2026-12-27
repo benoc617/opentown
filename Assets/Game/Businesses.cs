@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenTown
@@ -47,12 +48,15 @@ namespace OpenTown
     /// The burger place: a timed shift taking orders at the counter and fetching food from the kitchen.
     public class Diner : MonoBehaviour
     {
-        public const int Pay = 8;
-        const float ArrivalDelay = 1.5f, LeaveRange = 18;
+        public const int Pay = 15;
+        const float ArrivalDelay = 1.5f, LeaveRange = 18, StormOut = 1.2f;
         static readonly Item[] menu = { Item.Burger, Item.Fries, Item.Drink };
 
         public Player Worker { get; private set; }
         public int Served { get; private set; }
+        /// Customers who gave up waiting or were handed the wrong thing this shift.
+        public int Failed { get; private set; }
+        public float Remaining => Worker == null ? 0 : endsAt - Time.time;
         public Vector3 StartSpot { get; private set; }
         /// Where the worker stands to deal with each customer, and to collect each dish.
         public Vector3[] Counter { get; private set; }
@@ -64,7 +68,9 @@ namespace OpenTown
             public GameObject Customer;
             public Transform Wanted;
             public Item Order;
-            public float NextAt;
+            public float NextAt, LeaveBy, GoneAt;
+            public List<(Renderer part, Color paint)> Paintwork;
+            public bool Leaving => GoneAt > 0;
         }
 
         Game game;
@@ -121,11 +127,20 @@ namespace OpenTown
             return diner;
         }
 
+        /// The dish the player would hand over: the one ordered if they have it, otherwise whatever food they hold.
+        Item? Offered(Seat seat, Player player)
+        {
+            if (player.Pack.Holding(seat.Order)) return seat.Order;
+            foreach (var hand in new[] { player.Pack.Right, player.Pack.Left })
+                if (hand is { } held && !Items.Stows(held)) return held;
+            return null;
+        }
+
         string Offer(Seat seat, Player player)
         {
-            if (player != Worker || seat.Customer == null) return null;
+            if (player != Worker || seat.Customer == null || seat.Leaving) return null;
             if (seat.Wanted == null) return "Take order";
-            return player.Pack.Holding(seat.Order) ? $"Serve {Items.Name(seat.Order)}" : $"Wants {Items.Name(seat.Order)}";
+            return Offered(seat, player) is { } dish ? $"Serve {Items.Name(dish)}" : $"Wants {Items.Name(seat.Order)}";
         }
 
         void Attend(Seat seat, Player player)
@@ -137,18 +152,37 @@ namespace OpenTown
                 seat.Wanted.localPosition = Vector3.up * 2.3f;
                 seat.Wanted.localScale = Vector3.one * 1.6f;
             }
-            else if (player.Pack.Drop(seat.Order))
+            else if (Offered(seat, player) is { } dish)
             {
-                Served++;
-                Destroy(seat.Customer);
-                (seat.Customer, seat.Wanted, seat.NextAt) = (null, null, Time.time + ArrivalDelay);
+                player.Pack.Drop(dish);
+                if (dish != seat.Order) Fail(seat, "Wrong order!");
+                else
+                {
+                    Served++;
+                    Clear(seat);
+                }
             }
+        }
+
+        /// An unhappy customer flashes red and walks out, and the rest of the shift is cut in half.
+        void Fail(Seat seat, string complaint)
+        {
+            Failed++;
+            seat.GoneAt = Time.time + StormOut;
+            endsAt = Time.time + Remaining / 2;
+            Worker.Say($"{complaint} Shift cut short");
+        }
+
+        void Clear(Seat seat)
+        {
+            if (seat.Customer != null) Destroy(seat.Customer);
+            (seat.Customer, seat.Wanted, seat.GoneAt, seat.NextAt) = (null, null, 0, Time.time + ArrivalDelay);
         }
 
         void Begin(Player player)
         {
             if (Worker != null) return;
-            (Worker, Served, endsAt) = (player, 0, Time.time + game.ShiftLength);
+            (Worker, Served, Failed, endsAt) = (player, 0, 0, Time.time + game.ShiftLength);
             foreach (var seat in seats) seat.NextAt = Time.time + ArrivalDelay;
         }
 
@@ -164,10 +198,23 @@ namespace OpenTown
             Worker.Status = $"Shift {(int)remaining / 60}:{(int)remaining % 60:00}   Orders {Served}";
             foreach (var seat in seats)
             {
-                if (seat.Customer != null || Time.time < seat.NextAt) continue;
-                seat.Order = menu[orders++ % menu.Length];
-                seat.Customer = Build.Person(transform, Color.HSVToRGB(orders * 0.29f % 1, 0.5f, 0.8f)).gameObject;
-                seat.Customer.transform.SetPositionAndRotation(seat.Stand, Quaternion.Euler(0, 180, 0));
+                if (seat.Leaving)
+                {
+                    Build.Tint(seat.Paintwork, Color.red, Mathf.PingPong(Time.time * 6, 1));
+                    if (Time.time >= seat.GoneAt) Clear(seat);
+                }
+                else if (seat.Customer != null)
+                {
+                    if (Time.time >= seat.LeaveBy) Fail(seat, "Too slow!");
+                }
+                else if (Time.time >= seat.NextAt)
+                {
+                    seat.Order = menu[orders++ % menu.Length];
+                    seat.Customer = Build.Person(transform, Color.HSVToRGB(orders * 0.29f % 1, 0.5f, 0.8f)).gameObject;
+                    seat.Customer.transform.SetPositionAndRotation(seat.Stand, Quaternion.Euler(0, 180, 0));
+                    seat.Paintwork = Build.Paintwork(seat.Customer.transform);
+                    seat.LeaveBy = Time.time + game.CustomerPatience;
+                }
             }
         }
 
@@ -178,11 +225,7 @@ namespace OpenTown
             Worker.Say($"Shift over: {Served} orders, ${Served * Pay}");
             Worker.Status = null;
             foreach (var dish in menu) Worker.Pack.RemoveAll(dish);
-            foreach (var seat in seats)
-            {
-                if (seat.Customer != null) Destroy(seat.Customer);
-                (seat.Customer, seat.Wanted) = (null, null);
-            }
+            foreach (var seat in seats) Clear(seat);
             Worker = null;
         }
     }

@@ -16,6 +16,8 @@ namespace OpenTown
         /// How long a shift at the diner lasts, and the range of seconds a fish takes to bite.
         public float ShiftLength = 180;
         public Vector2 BiteWait = new(2, 6);
+        /// How long a diner customer waits to be served, and how long an emptied fishing area takes to restock.
+        public float CustomerPatience = 25, FishRestock = 240;
 
         public readonly List<Player> Players = new();
         public readonly List<Npc> Townspeople = new();
@@ -36,7 +38,14 @@ namespace OpenTown
             if (FindAnyObjectByType<Game>() == null) new GameObject("Game").AddComponent<Game>();
         }
 
-        public static int Price(VehicleKind kind) => 1;
+        public static int Price(VehicleKind kind) => kind switch
+        {
+            VehicleKind.Bicycle => 100,
+            VehicleKind.Motorcycle => 1000,
+            VehicleKind.Car => 3000,
+            VehicleKind.Truck => 5000,
+            _ => 10000,
+        };
 
         /// Where at home a kind of vehicle lives. Each place holds one.
         enum Berth { Garage, Roof, Stand }

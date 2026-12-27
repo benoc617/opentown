@@ -93,7 +93,7 @@ namespace OpenTown
                 Home.Create(town, layout, home, lot, south ? 180 : 0);
             }
             Dealership(town, layout);
-            Sea.Create(layout);
+            layout.Sea = Sea.Create(layout);
             layout.Landmarks.InsertRange(0, new[] { layout.Store, ParkCenter });
 
             foreach (var offset in new[] { new Vector3(-22, 0, 0), new Vector3(22, 0, 0), new Vector3(0, 0, -22) })
@@ -163,6 +163,7 @@ namespace OpenTown
             Color brand = new(0.55f, 0.3f, 0.75f), concrete = new(0.62f, 0.62f, 0.6f);
             var lot = StoreCenter;
             layout.Store = lot + new Vector3(0, 0, 10);
+            layout.Icons.Add((lot, MapIcon.VehicleStore, MapView.IconColor(MapIcon.VehicleStore)));
             layout.Footprints.Add((lot + new Vector3(0, 0, -3), new Vector2(40, 22), brand));
             Build.Part(town, PrimitiveType.Cube, lot + new Vector3(0, 0.03f, 4), new Vector3(44, 0.04f, 36), concrete);
             Build.Part(town, PrimitiveType.Cube, lot + new Vector3(0, 4, -11), new Vector3(40, 8, 6), brand, solid: true);

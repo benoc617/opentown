@@ -347,6 +347,7 @@ namespace OpenTown.Tests
         {
             var player = game.Players[0];
             var home = player.Home;
+            player.Earn(20000);
             game.Buy(player, VehicleKind.Car);
             Assert.That(game.Refusal(player, VehicleKind.Truck), Is.EqualTo("Garage full"));
 
@@ -433,11 +434,9 @@ namespace OpenTown.Tests
             yield return Shop(VehicleKind.Car, "Not enough cash");
             Assert.That(game.Vehicles.Select(v => v.Kind), Is.EqualTo(new[] { VehicleKind.Bicycle }));
 
-            player.Teleport(game.Cash[0].position + Vector3.down, 0);
-            yield return null;
-            yield return null;
-            yield return Shop(VehicleKind.Car, "Buy Car $1");
-            yield return Shop(VehicleKind.Helicopter, "Buy Helicopter $1");
+            player.Earn(Game.Price(VehicleKind.Car) + Game.Price(VehicleKind.Helicopter));
+            yield return Shop(VehicleKind.Car, "Buy Car $3000");
+            yield return Shop(VehicleKind.Helicopter, "Buy Helicopter $10000");
             yield return Shop(VehicleKind.Truck, "Garage full");
             yield return Shop(VehicleKind.Helicopter, "Roof pad full");
             yield return Shop(VehicleKind.Bicycle, "Bicycle stand full");
@@ -446,7 +445,7 @@ namespace OpenTown.Tests
             Assert.That(owned.Keys, Is.EquivalentTo(new[] { VehicleKind.Bicycle, VehicleKind.Car, VehicleKind.Helicopter }));
             Assert.That(new[] { owned[VehicleKind.Car], owned[VehicleKind.Helicopter] },
                 Is.EqualTo(new[] { home.Garage, home.Roof }).Using(new Vector3EqualityComparer(1)));
-            Assert.That(player.Cash, Is.EqualTo(Game.CashValue - 2));
+            Assert.That(player.Cash, Is.EqualTo(0));
         }
 
         [UnityTest]
@@ -593,7 +592,15 @@ namespace OpenTown.Tests
         public IEnumerator FishingFromTheShoreCatchesFish()
         {
             game.BiteWait = Vector2.one * 0.4f;
+            game.FishRestock = 1;
             var player = game.Players[0];
+            IEnumerator Catch()
+            {
+                yield return Tap(keys.fKey);
+                yield return new WaitForSeconds(0.6f);
+                yield return Tap(keys.fKey);
+            }
+
             player.Pack.Give(Item.FishingPole);
 
             player.Teleport(openRoad, 90);
@@ -607,6 +614,15 @@ namespace OpenTown.Tests
             Assert.That(player.Tip, Is.EqualTo("Bite! Press F"));
             yield return Tap(keys.fKey);
             Assert.That((player.Fishing, player.Message, player.Pack.Count(Item.Fish)), Is.EqualTo((false, "Caught a fish", 1)));
+
+            // Fishing the patch out empties it until it restocks.
+            for (var caught = 1; caught < FishingArea.FullStock; caught++) yield return Catch();
+            yield return Tap(keys.fKey);
+            Assert.That((player.Pack.Count(Item.Fish), player.Fishing, player.Message),
+                Is.EqualTo((FishingArea.FullStock, false, "No fish here. Cast into a bright patch")));
+            yield return new WaitForSeconds(1.5f);
+            yield return Tap(keys.fKey);
+            Assert.That(player.Fishing, Is.True);
         }
 
         [UnityTest]
@@ -660,7 +676,37 @@ namespace OpenTown.Tests
             yield return new WaitForSeconds(5);
             Assert.That((diner.Worker, player.Status, player.Pack.Right, player.Cash),
                 Is.EqualTo(((Player)null, (string)null, (Item?)null, Player.StartingCash + Diner.Pay)));
-            Assert.That(player.Message, Is.EqualTo("Shift over: 1 orders, $8"));
+            Assert.That(player.Message, Is.EqualTo("Shift over: 1 orders, $15"));
+        }
+
+        [UnityTest]
+        public IEnumerator LettingDinerCustomersDownHalvesTheShift()
+        {
+            game.ShiftLength = 40;
+            game.CustomerPatience = 3;
+            var player = game.Players[0];
+            var diner = game.Layout.Diner;
+            IEnumerator Do(Vector3 spot, string offer)
+            {
+                player.Teleport(spot, 0);
+                yield return null;
+                Assert.That(player.Prompt, Is.EqualTo(offer));
+                yield return Tap(keys.eKey);
+            }
+
+            yield return Do(diner.StartSpot, "Start shift");
+            yield return new WaitForSeconds(1.8f);
+            yield return Do(diner.Counter[0], "Take order");
+            yield return Do(diner.Stations[1], "Pick up Fries");
+            yield return Do(diner.Counter[0], "Serve Fries");
+            Assert.That((diner.Failed, diner.Served, player.Pack.Right, player.Message),
+                Is.EqualTo((1, 0, (Item?)null, "Wrong order! Shift cut short")));
+            Assert.That(diner.Remaining, Is.InRange(15, 20), "about half of the 38 seconds that were left");
+
+            // The other customer was never attended to, and runs out of patience.
+            yield return new WaitForSeconds(3);
+            Assert.That((diner.Failed, player.Message), Is.EqualTo((2, "Too slow! Shift cut short")));
+            Assert.That(diner.Remaining, Is.InRange(4, 10));
         }
 
         [UnityTest]

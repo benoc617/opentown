@@ -31,7 +31,8 @@ namespace OpenTown
 
             if (Status != null) Caption(Status, unit * 0.6f, area.width, text);
             if (Message != null) Caption(Message, unit * 3, area.width, text);
-            DrawInventory(area, unit);
+            // The open map's key guide sits where the inventory panel goes.
+            if (!MapOpen) DrawInventory(area, unit);
             if (Lift != null) DrawFloors(area, unit, text);
             if (Menu != null) DrawMenu(area, unit);
             DrawMapFrame(area, unit, text);
@@ -101,6 +102,17 @@ namespace OpenTown
             GUI.Label(badge, "N", letter);
 
             if (!MapOpen) return;
+            // Key to the icons, down the right-hand side of the map.
+            var entry = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.75f), alignment = TextAnchor.MiddleLeft };
+            var kinds = new[] { (MapIcon.Home, "Home"), (MapIcon.VehicleStore, "Vehicle store"), (MapIcon.FishMarket, "Fish market"), (MapIcon.Diner, "Diner"), (MapIcon.Shop, "Shop") };
+            for (var i = 0; i < kinds.Length; i++)
+            {
+                var row = new Rect(frame.xMax + unit * 0.5f, frame.y + i * unit * 1.5f, unit * 7.5f, unit * 1.3f);
+                GUI.Box(row, "        " + kinds[i].Item2, entry);
+                GUI.color = kinds[i].Item1 == MapIcon.Home ? Colors[Index] : MapView.IconColor(kinds[i].Item1);
+                GUI.DrawTexture(new Rect(row.x + unit * 0.3f, row.y + unit * 0.25f, unit * 0.8f, unit * 0.8f), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+            }
             var keys = Pad != null ? "Stick: move   A: next place   Y: go there   B: clear   Select: close"
                 : "Mouse or WASD: move   Space: next place   Click or E: go there   Right-click or Shift: clear   M: close";
             Caption(keys, frame.yMax + unit * 0.3f, area.width, text);

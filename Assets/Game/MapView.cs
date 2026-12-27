@@ -4,10 +4,22 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenTown
 {
+    /// The kinds of place that get a symbol on the map.
+    public enum MapIcon { Home, VehicleStore, FishMarket, Diner, Shop }
+
     /// One player's map: a camera looking straight down on the real town, turned so the way they are
     /// looking is up, plus markers on a layer only that camera draws.
     public class MapView
     {
+        public static Color IconColor(MapIcon kind) => kind switch
+        {
+            MapIcon.VehicleStore => new Color(0.6f, 0.35f, 0.85f),
+            MapIcon.FishMarket => new Color(0.2f, 0.55f, 0.95f),
+            MapIcon.Diner => new Color(0.9f, 0.25f, 0.2f),
+            MapIcon.Shop => new Color(0.45f, 0.45f, 0.5f),
+            _ => Color.white,
+        };
+
         /// Layers 27 to 30 hold the four players' map markers; game cameras skip them all.
         public const int FirstLayer = 27, AllLayers = 0b1111 << FirstLayer;
         const float MiniSpan = 170, FullSpan = 450, CameraHeight = 150, MarkerHeight = 100;
@@ -18,6 +30,7 @@ namespace OpenTown
         readonly Transform root, goal, cursor;
         readonly Transform[] arrows = new Transform[Game.MaxPlayers], border = new Transform[4];
         readonly List<Transform> legs = new();
+        readonly List<(Transform icon, Vector3 at, MapIcon kind)> icons = new();
 
         public MapView(Game game, Player player)
         {
@@ -39,6 +52,44 @@ namespace OpenTown
             goal = Build.Part(root, PrimitiveType.Cylinder, Vector3.zero, Vector3.one, new Color(1, 0.3f, 0.75f)).transform;
             cursor = Build.Part(root, PrimitiveType.Cube, Vector3.zero, Vector3.one, Color.white).transform;
             for (var i = 0; i < border.Length; i++) border[i] = Build.Part(root, PrimitiveType.Cube, Vector3.zero, Vector3.one, Color.white).transform;
+            foreach (var (at, kind, color) in game.Layout.Icons) icons.Add((Icon(kind, color), at, kind));
+        }
+
+        /// A disc with a simple picture on it, drawn flat with +Z as the top of the picture.
+        Transform Icon(MapIcon kind, Color color)
+        {
+            var icon = Build.Group(root, kind.ToString(), root.gameObject.layer);
+            Color bun = new(0.9f, 0.7f, 0.35f), ink = new(0.15f, 0.15f, 0.17f);
+            void Shape(PrimitiveType shape, float x, float z, float width, float depth, Color paint, float turn = 0, float lift = 0.08f) =>
+                Build.Part(icon, shape, new Vector3(x, lift, z), new Vector3(width, 0.02f, depth), paint).transform.localRotation = Quaternion.Euler(0, turn, 0);
+
+            Shape(PrimitiveType.Cylinder, 0, 0, 1.18f, 1.18f, Color.black, lift: -0.05f);
+            Shape(PrimitiveType.Cylinder, 0, 0, 1, 1, color, lift: 0);
+            switch (kind)
+            {
+                case MapIcon.Home:
+                    Shape(PrimitiveType.Cube, 0, 0.13f, 0.34f, 0.34f, ink, turn: 45);
+                    Shape(PrimitiveType.Cube, 0, -0.1f, 0.44f, 0.3f, ink);
+                    break;
+                case MapIcon.VehicleStore:
+                    Shape(PrimitiveType.Cube, 0, -0.02f, 0.66f, 0.18f, Color.white);
+                    Shape(PrimitiveType.Cube, -0.02f, 0.13f, 0.34f, 0.16f, Color.white);
+                    foreach (var x in new[] { -0.2f, 0.2f }) Shape(PrimitiveType.Cylinder, x, -0.14f, 0.18f, 0.18f, ink, lift: 0.12f);
+                    break;
+                case MapIcon.FishMarket:
+                    Shape(PrimitiveType.Sphere, 0.06f, 0, 0.52f, 0.26f, Color.white);
+                    Shape(PrimitiveType.Cube, -0.27f, 0, 0.2f, 0.2f, Color.white, turn: 45);
+                    break;
+                case MapIcon.Diner:
+                    Shape(PrimitiveType.Cube, 0, 0.17f, 0.5f, 0.14f, bun);
+                    Shape(PrimitiveType.Cube, 0, 0, 0.6f, 0.12f, new Color(0.35f, 0.2f, 0.1f));
+                    Shape(PrimitiveType.Cube, 0, -0.17f, 0.5f, 0.14f, bun);
+                    break;
+                default:
+                    Shape(PrimitiveType.Cube, 0, 0, 0.4f, 0.4f, Color.white);
+                    break;
+            }
+            return icon;
         }
 
         public void Destroy() => Object.Destroy(root.gameObject);
@@ -73,6 +124,13 @@ namespace OpenTown
                 var facing = Vector3.ProjectOnPlane(other.Facing, Vector3.up);
                 Put(arrows[i], other.transform.position, 6, Vector3.one * (mark * (other == player ? 1 : 0.7f)));
                 if (facing.sqrMagnitude > 0.01f) arrows[i].rotation = Quaternion.LookRotation(facing);
+            }
+
+            // Icons turn with the map so their pictures stay upright; plain shops are drawn smaller.
+            foreach (var (icon, at, kind) in icons)
+            {
+                Put(icon, at, 0, Vector3.one * (mark * (kind == MapIcon.Shop ? 0.9f : 1.6f)));
+                icon.rotation = Quaternion.Euler(0, player.Yaw, 0);
             }
 
             goal.gameObject.SetActive(player.Destination != null);

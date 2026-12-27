@@ -61,6 +61,7 @@ namespace OpenTown
 
         MapView map;
         Spot menuSpot;
+        FishingArea fishingIn;
         Transform bobber;
         readonly Dictionary<Item, Transform>[] hands = { new(), new() };
         Vector3 castFrom;
@@ -121,7 +122,8 @@ namespace OpenTown
                 var biting = Time.time >= biteAt;
                 if (!hasPole || Vector3.Distance(transform.position, castFrom) > 1) StopFishing();
                 else if (biting && Time.time > biteAt + BiteWindow) StopFishing("It got away");
-                else if (controls.Use) StopFishing(!biting ? null : Pack.Add(Item.Fish) ? "Caught a fish" : "Backpack full");
+                else if (fishingIn.Stock == 0) StopFishing("The fish here are gone");
+                else if (controls.Use) StopFishing(!biting ? null : Land());
                 else Tip = biting ? $"Bite! Press {(Pad != null ? "X" : "F")}" : "Waiting for a bite...";
                 return;
             }
@@ -133,9 +135,24 @@ namespace OpenTown
                 Say("Cast into the sea to fish");
                 return;
             }
+            fishingIn = game.Layout.Sea.AreaAt(target);
+            if (fishingIn == null)
+            {
+                Say("No fish here. Cast into a bright patch");
+                return;
+            }
             castFrom = transform.position;
             biteAt = Time.time + Random.Range(game.BiteWait.x, game.BiteWait.y);
             bobber = Build.Part(game.Layout.Moving, PrimitiveType.Sphere, new Vector3(target.x, Town.WaterLevel, target.z), Vector3.one * 0.3f, Color.red).transform;
+        }
+
+        /// Takes a fish from the area into the backpack, and says how it went.
+        string Land()
+        {
+            if (Pack.Packed >= Inventory.Capacity) return "Backpack full";
+            if (!fishingIn.Take(game.FishRestock)) return "It got away";
+            Pack.Add(Item.Fish);
+            return "Caught a fish";
         }
 
         void StopFishing(string outcome = null)
