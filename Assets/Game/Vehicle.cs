@@ -27,14 +27,14 @@ namespace OpenTown
 
         const float ClimbRate = 8, SinkLimit = -10;
         const float StrikeSpeed = 4, StrikeReach = 0.6f, StrikeDamage = 2.5f, CrashSpeed = 5, CrashDamage = 3;
-        static readonly int baseColor = Shader.PropertyToID("_BaseColor");
         const int Scenery = ~(1 << Build.ActorLayer);
 
         Game game;
         Rigidbody body;
         Transform model, rotor, smoke;
         Color bodyPaint;
-        readonly List<(Renderer part, Color paint)> paintwork = new();
+        List<(Renderer part, Color paint)> paintwork;
+        float wreckedFor;
         Vector3 size;
         float topSpeed, acceleration, turnRate, heading;
 
@@ -162,24 +162,25 @@ namespace OpenTown
             model.localRotation = Quaternion.Euler(Speed / topSpeed * 12, 0, 0);
         }
 
-        /// A wreck pulses red and gives off puffs of smoke.
+        /// A wreck smokes and pulses red, faster and faster until it blows up.
         void Smoulder()
         {
             if (smoke == null)
             {
-                foreach (var part in model.GetComponentsInChildren<Renderer>()) paintwork.Add((part, part.sharedMaterial.color));
+                paintwork = Build.Paintwork(model);
                 smoke = Build.Group(transform, "Smoke", Build.ActorLayer);
                 smoke.localPosition = new Vector3(0, size.y * 0.7f, size.z * 0.25f);
                 for (var i = 0; i < 4; i++) Build.Part(smoke, PrimitiveType.Sphere, Vector3.zero, Vector3.zero, new Color(0.2f, 0.2f, 0.2f));
             }
 
-            var glow = Mathf.PingPong(Time.time * 2, 1) * 0.8f;
-            var block = new MaterialPropertyBlock();
-            foreach (var (part, paint) in paintwork)
+            wreckedFor += Time.deltaTime;
+            if (wreckedFor >= game.FuseTime)
             {
-                block.SetColor(baseColor, Color.Lerp(paint, Color.red, glow));
-                part.SetPropertyBlock(block);
+                game.Explode(this);
+                return;
             }
+            var urgency = Mathf.Lerp(2, 12, wreckedFor / game.FuseTime);
+            Build.Tint(paintwork, Color.red, Mathf.PingPong(wreckedFor * urgency, 1) * 0.8f);
 
             for (var i = 0; i < smoke.childCount; i++)
             {

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -210,21 +211,63 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
-        public IEnumerator KnockoutsWearOffAndCostPlayersAHospitalFee()
+        public IEnumerator KnockedOutPlayersWakeAtTheParkAndPayAHospitalFee()
         {
-            game.Populate(1, 0);
             var player = game.Players[0];
-            var townsperson = game.Townspeople[0];
             player.Teleport(new Vector3(100, 0, 100), 0);
             player.Hit(Character.MaxHealth, Vector3.zero);
-            townsperson.Hit(Character.MaxHealth * 2, Vector3.zero);
             yield return null;
-            Assert.That((player.KnockedOut, townsperson.KnockedOut), Is.EqualTo((true, true)));
+            Assert.That(player.KnockedOut, Is.True);
 
             yield return new WaitForSeconds(Character.RecoveryTime + 2);
-            Assert.That((player.Health, townsperson.Health, player.Cash),
-                Is.EqualTo((Character.MaxHealth, Character.MaxHealth, Player.StartingCash - Player.HospitalFee)));
+            Assert.That((player.Health, player.Cash), Is.EqualTo((Character.MaxHealth, Player.StartingCash - Player.HospitalFee)));
             Assert.That(player.transform.position, Is.EqualTo(Player.SpawnPoint(0)).Using(new Vector3EqualityComparer(0.5f)));
+        }
+
+        [UnityTest]
+        public IEnumerator HurtTownspeopleFlashThenFallThenVanishAndAreReplaced()
+        {
+            game.VanishAfter = 1;
+            game.Populate(3, 0);
+            var victim = game.Townspeople[0];
+            var warnings = new List<Color?> { victim.Warning };
+            foreach (var damage in new[] { 30, 40, 40 })
+            {
+                victim.Hit(damage, Vector3.zero);
+                warnings.Add(victim.Warning);
+            }
+            Assert.That(warnings, Is.EqualTo(new Color?[] { null, Color.yellow, Color.red, null }));
+            Assert.That(victim.KnockedOut, Is.True);
+
+            yield return new WaitForSeconds(4);
+            Assert.That(victim == null, Is.True, "the knocked-out townsperson is gone");
+            Assert.That(game.Townspeople.Select(n => n.Health), Is.EqualTo(new[] { Character.MaxHealth, Character.MaxHealth, Character.MaxHealth }));
+        }
+
+        [UnityTest]
+        public IEnumerator WrecksExplodeHurtingWhatIsNearbyAndParkedVehiclesReturn()
+        {
+            game.FuseTime = 1;
+            game.RespawnDelay = 1;
+            var player = game.Players[0];
+            var car = game.Vehicles.First(v => v.Kind == VehicleKind.Car);
+            var bay = car.transform.position;
+            var near = Vehicle.Spawn(game, VehicleKind.Car, bay + Vector3.left * 5, 0);
+            var far = game.Vehicles.First(v => v.Kind == VehicleKind.Truck);
+            player.Teleport(bay + Vector3.back * 5, 0);
+            yield return null;
+
+            car.Damage(Vehicle.MaxHealth);
+            yield return new WaitForSeconds(1.5f);
+            Assert.That(car == null, Is.True, "the wreck is gone");
+            // Five metres from a ten-metre blast is half its damage; the truck is out of range.
+            Assert.That(new[] { player.Health, near.Health }, Has.All.EqualTo(40).Within(15));
+            Assert.That(far.Health, Is.EqualTo(Vehicle.MaxHealth));
+            Assert.That(Vector3.Distance(player.transform.position, bay), Is.GreaterThan(6), "the blast throws the player back");
+
+            yield return new WaitForSeconds(2);
+            var replacement = game.Vehicles.Single(v => v.Kind == VehicleKind.Car && v != near);
+            Assert.That(replacement.transform.position, Is.EqualTo(bay).Using(new Vector3EqualityComparer(0.5f)));
         }
 
         [UnityTest]

@@ -6,6 +6,13 @@ namespace OpenTown
     /// A townsperson who walks the sidewalks, or drives the roads while they have a working vehicle.
     public class Npc : Character
     {
+        public const float HurtBelow = MaxHealth, BadlyHurtBelow = MaxHealth * 0.4f;
+
+        /// The colour a hurt townsperson flashes: yellow, then red when badly hurt. Null when fine or down.
+        public Color? Warning => KnockedOut || Health >= HurtBelow ? null : Health < BadlyHurtBelow ? Color.red : Color.yellow;
+
+        protected override float DownTime => game.VanishAfter;
+
         const float CruiseSpeed = 10, CornerSpeed = 5, LaneOffset = 2.5f, LookAhead = 8, Patience = 4;
 
         static readonly Color[] shirts =
@@ -19,11 +26,24 @@ namespace OpenTown
         Game game;
         Vector2Int node, previous;
         float pace, waited;
+        List<(Renderer part, Color paint)> paintwork;
+        bool tinted;
+
+        public static Vector2Int WalkerNode(int index) =>
+            new(index % Town.RoadLines.Length, index / Town.RoadLines.Length % Town.RoadLines.Length);
+
+        public static Vector3 DriverStart(int index)
+        {
+            var from = DriverNode(index);
+            return (Town.Crossing(from) + Town.Crossing(from + Vector2Int.right)) / 2 + Vector3.back * LaneOffset;
+        }
+
+        static Vector2Int DriverNode(int index) => new(index % 4, (index / 4 * 2 + index) % Town.RoadLines.Length);
 
         public static Npc SpawnWalker(Game game, int index)
         {
             var npc = Create(game, index);
-            npc.node = npc.previous = new Vector2Int(index % Town.RoadLines.Length, index / Town.RoadLines.Length % Town.RoadLines.Length);
+            npc.node = npc.previous = WalkerNode(index);
             npc.Teleport(Town.Corner(npc.node) + new Vector3(index % 3 - 1, 0, index % 2), 0);
             npc.node = npc.NextNode();
             return npc;
@@ -33,9 +53,9 @@ namespace OpenTown
         public static Npc SpawnDriver(Game game, int index)
         {
             var npc = Create(game, index + 3);
-            npc.previous = new Vector2Int(index % 4, (index / 4 * 2 + index) % Town.RoadLines.Length);
+            npc.previous = DriverNode(index);
             npc.node = npc.previous + Vector2Int.right;
-            var start = (Town.Crossing(npc.previous) + Town.Crossing(npc.node)) / 2 + Vector3.back * LaneOffset;
+            var start = DriverStart(index);
             var tint = Color.HSVToRGB(index * 0.37f % 1, 0.55f, 0.85f);
             npc.Board(Vehicle.Spawn(game, rides[index % rides.Length], start, 90, tint));
             return npc;
@@ -47,11 +67,19 @@ namespace OpenTown
             npc.game = game;
             npc.pace = 1.6f + index % 4 * 0.25f;
             npc.CreateBody(shirts[index % shirts.Length]);
+            npc.paintwork = Build.Paintwork(npc.model);
             return npc;
         }
 
+        /// A knocked-out townsperson never gets up: they vanish and the town sends someone new.
+        protected override void Recover() => game.Retire(this);
+
         void Update()
         {
+            if (Warning is { } warning) Build.Tint(paintwork, warning, Mathf.PingPong(Time.time * 3, 1) * 0.8f);
+            else if (tinted) Build.Tint(paintwork, Color.clear, 0);
+            tinted = Warning != null;
+
             if (Riding) Drive();
             else Walk();
         }

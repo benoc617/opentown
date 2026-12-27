@@ -7,8 +7,12 @@ namespace OpenTown
 {
     public class Game : MonoBehaviour
     {
-        public const int MaxPlayers = 4, Walkers = 40, Drivers = 10, CashValue = 10;
-        const float CashReach = 1.5f;
+        public const int MaxPlayers = 4, Walkers = 40, Drivers = 10, DriverSlots = 10, CashValue = 10;
+        public const float BlastRadius = 10, BlastDamage = 120;
+        const float CashReach = 1.5f, ClearRoad = 12, OutOfSight = 40;
+
+        /// Seconds until a wreck explodes, a downed townsperson vanishes, and a parked vehicle returns.
+        public float FuseTime = 30, VanishAfter = 90, RespawnDelay = 20;
 
         public readonly List<Player> Players = new();
         public readonly List<Npc> Townspeople = new();
@@ -17,7 +21,16 @@ namespace OpenTown
         public readonly List<Transform> Cash = new();
         public TownLayout Layout { get; private set; }
 
-        readonly List<Npc> walkers = new(), drivers = new();
+        class Parking
+        {
+            public VehicleKind Kind;
+            public Vector3 Position;
+            public Vehicle Vehicle;
+            public float Empty;
+        }
+
+        readonly List<Parking> parking = new();
+        int walkerGoal, driverGoal, spawned;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Launch()
@@ -30,10 +43,10 @@ namespace OpenTown
             foreach (var other in FindObjectsByType<Camera>()) other.gameObject.SetActive(false);
             Layout = Town.Create(transform);
             var curb = Town.ParkCenter + new Vector3(0, 0, 18);
-            Vehicle.Spawn(this, VehicleKind.Car, curb + Vector3.left * 12, 0);
-            Vehicle.Spawn(this, VehicleKind.Truck, curb, 0);
-            Vehicle.Spawn(this, VehicleKind.Motorcycle, curb + Vector3.right * 12, 0);
-            Vehicle.Spawn(this, VehicleKind.Helicopter, Town.ParkCenter + new Vector3(12, 0, -10), 0);
+            Park(VehicleKind.Car, curb + Vector3.left * 12);
+            Park(VehicleKind.Truck, curb);
+            Park(VehicleKind.Motorcycle, curb + Vector3.right * 12);
+            Park(VehicleKind.Helicopter, Town.ParkCenter + new Vector3(12, 0, -10));
 
             foreach (var spot in Layout.CashSpots)
             {
@@ -48,41 +61,92 @@ namespace OpenTown
             Populate(Walkers, Drivers);
         }
 
+        void Park(VehicleKind kind, Vector3 position) =>
+            parking.Add(new Parking { Kind = kind, Position = position, Vehicle = Vehicle.Spawn(this, kind, position, 0) });
+
         void Update()
         {
             SyncPlayers();
             foreach (var coin in Cash) coin.Rotate(0, 120 * Time.deltaTime, 0);
+            Upkeep();
         }
 
-        /// Sets how many townspeople are on foot and how many are driving.
+        /// Sets how many townspeople are on foot and how many are driving, and makes it so at once.
         public void Populate(int onFoot, int driving)
         {
-            Resize(walkers, onFoot, index => Npc.SpawnWalker(this, index));
-            Resize(drivers, driving, index => Npc.SpawnDriver(this, index));
+            (walkerGoal, driverGoal) = (onFoot, driving);
+            foreach (var npc in Townspeople.Where(n => n.Riding).Skip(driving).Concat(Townspeople.Where(n => !n.Riding).Skip(onFoot)).ToList())
+            {
+                if (npc.Riding) Remove(npc.Vehicle);
+                Retire(npc);
+            }
+            while (Count(riding: false) < onFoot) Add(Npc.SpawnWalker(this, spawned++));
+            for (var slot = 0; Count(riding: true) < driving && slot < DriverSlots; slot++) Add(Npc.SpawnDriver(this, slot));
         }
 
-        void Resize(List<Npc> group, int count, System.Func<int, Npc> spawn)
+        /// Replaces townspeople who vanished, traffic that was wrecked, and parked vehicles that blew up.
+        void Upkeep()
         {
-            while (group.Count < count)
+            foreach (var bay in parking)
             {
-                var npc = spawn(group.Count);
-                group.Add(npc);
-                Townspeople.Add(npc);
-                Characters.Add(npc);
+                bay.Empty = bay.Vehicle == null ? bay.Empty + Time.deltaTime : 0;
+                if (bay.Empty > RespawnDelay) bay.Vehicle = Vehicle.Spawn(this, bay.Kind, bay.Position, 0);
             }
-            while (group.Count > count)
+
+            if (Count(riding: false) < walkerGoal)
             {
-                var npc = group[^1];
-                if (npc.Riding)
-                {
-                    Vehicles.Remove(npc.Vehicle);
-                    Destroy(npc.Vehicle.gameObject);
-                }
-                group.RemoveAt(group.Count - 1);
-                Townspeople.Remove(npc);
-                Characters.Remove(npc);
-                Destroy(npc.gameObject);
+                var index = spawned++;
+                // Newcomers appear where no player is looking.
+                if (!PlayerWithin(Town.Corner(Npc.WalkerNode(index)), OutOfSight)) Add(Npc.SpawnWalker(this, index));
             }
+            if (Count(riding: true) < driverGoal)
+            {
+                var slot = spawned++ % DriverSlots;
+                var start = Npc.DriverStart(slot);
+                if (!PlayerWithin(start, OutOfSight) && !Vehicles.Any(v => Vector3.Distance(v.transform.position, start) < ClearRoad))
+                    Add(Npc.SpawnDriver(this, slot));
+            }
+        }
+
+        int Count(bool riding) => Townspeople.Count(n => n.Riding == riding);
+
+        bool PlayerWithin(Vector3 point, float distance) => Players.Any(p => Vector3.Distance(p.transform.position, point) < distance);
+
+        void Add(Npc npc)
+        {
+            Townspeople.Add(npc);
+            Characters.Add(npc);
+        }
+
+        /// Takes a townsperson out of the game.
+        public void Retire(Npc npc)
+        {
+            Townspeople.Remove(npc);
+            Characters.Remove(npc);
+            Destroy(npc.gameObject);
+        }
+
+        void Remove(Vehicle vehicle)
+        {
+            Vehicles.Remove(vehicle);
+            Destroy(vehicle.gameObject);
+        }
+
+        /// Destroys a vehicle in a fireball that hurts and throws everything nearby.
+        public void Explode(Vehicle vehicle)
+        {
+            var center = vehicle.transform.position;
+            if (vehicle.Driver != null) vehicle.Driver.Dismount();
+            Remove(vehicle);
+            Blast.Spawn(transform, center);
+
+            float Force(Vector3 point) => BlastDamage * Mathf.Clamp01(1 - Vector3.Distance(point, center) / BlastRadius);
+            foreach (var character in Characters)
+            {
+                var away = character.transform.position - center;
+                if (away.magnitude < BlastRadius) character.Hit(Force(character.transform.position), away.normalized * 10 + Vector3.up * 6);
+            }
+            foreach (var other in Vehicles) other.Damage(Force(other.transform.position));
         }
 
         /// One player per connected gamepad; with none, a single keyboard player.

@@ -44,6 +44,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Player.cs` — input, follow camera, cash, and the HUD (health, cash, prompts, health bars over vehicles and hurt characters).
   - `Npc.cs` — townspeople who walk the sidewalk grid or drive the road grid in the right-hand lane.
   - `Vehicle.cs` — arcade ground vehicles and the helicopter, crash damage, wrecks, and striking people on foot.
+  - `Blast.cs` — the explosion effect. `Game.Explode` applies the damage; `Game.Upkeep` keeps the town stocked.
   - `Controls.cs` — reads gamepad and keyboard directly.
 - `Assets/Tests/` — PlayMode tests that drive real input through `InputTestFixture`.
 - `Assets/Scenes/SampleScene.unity` — template scene; the game does not depend on its contents.
@@ -79,9 +80,11 @@ The first capture after entering play mode can be flat cyan while shaders compil
 
 Playable on Mac: a 16-block town with walk-in shops, walking, car, truck, motorcycle, helicopter, bail-out tumble, townspeople on foot and in traffic, health and knockouts for everyone, vehicle health and wrecks, cash pickups, split-screen for up to four gamepads.
 
-Nobody dies: at zero health a character is knocked out for a few seconds. Townspeople get back up; players wake at the park and pay a hospital fee. Wrecked vehicles stay wrecked.
+Nobody dies on screen. A hurt townsperson flashes yellow, then red when badly hurt, falls over at zero health, vanishes after 90 seconds and is replaced out of sight. A knocked-out player wakes at the park a few seconds later and pays a hospital fee.
 
-Not done yet: iOS and tvOS builds, touch controls, Windows build, mouse look, missions, tools, planes, vehicle repair or respawn, ways to spend cash, online multiplayer, audio, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
+A wrecked vehicle smokes and flashes red for 30 seconds, then explodes, hurting and throwing everything within 10 m. Parked vehicles return to their bays 20 seconds later; wrecked traffic is replaced out of sight. `Game.FuseTime`, `VanishAfter` and `RespawnDelay` set these timings.
+
+Not done yet: iOS and tvOS builds, touch controls, Windows build, mouse look, missions, tools, planes, vehicle repair, ways to spend cash, online multiplayer, audio, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
 
 ## Only the user can
 

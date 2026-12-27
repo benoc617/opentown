@@ -65,7 +65,7 @@ namespace OpenTown
 
         void Walk(Controls controls)
         {
-            Prompt = null;
+            Prompt = Tip = null;
             if (Incapacitated()) return;
 
             var direction = Quaternion.Euler(0, yaw, 0) * new Vector3(controls.Move.x, 0, controls.Move.y);
@@ -94,7 +94,6 @@ namespace OpenTown
             Tip = !Vehicle.Flies ? null : Pad != null ? "A up   B down" : "Space up   Shift down";
             if (!controls.Interact) return;
 
-            Tip = null;
             var velocity = Leave().Velocity;
             if (bailing) Hit(Vector3.ProjectOnPlane(velocity, Vector3.up).magnitude * BailDamage, velocity);
         }
@@ -127,7 +126,8 @@ namespace OpenTown
 
             foreach (var vehicle in game.Vehicles)
                 WorldBar(vehicle.transform.position + Vector3.up * (vehicle.Height + 0.8f), vehicle.Health / Vehicle.MaxHealth, VehicleBarRange, unit);
-            foreach (var character in game.Characters)
+            // Townspeople show their health by flashing instead.
+            foreach (var character in game.Players)
                 if (character != this && !character.Riding && character.Health < MaxHealth)
                     WorldBar(character.transform.position + Vector3.up * 2.3f, character.Health / MaxHealth, CharacterBarRange, unit);
 

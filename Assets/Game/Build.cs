@@ -14,6 +14,8 @@ namespace OpenTown
         static readonly Dictionary<Color, Material> materials = new();
         // A primitive's built-in default material doesn't render in URP player builds.
         static Material paint;
+        static MaterialPropertyBlock block;
+        static readonly int baseColor = Shader.PropertyToID("_BaseColor");
 
         public static GameObject Part(Transform parent, PrimitiveType shape, Vector3 position, Vector3 scale,
             Color color, bool solid = false)
@@ -29,6 +31,25 @@ namespace OpenTown
             part.GetComponent<Renderer>().sharedMaterial = material;
             if (!solid) Object.DestroyImmediate(part.GetComponent<Collider>());
             return part;
+        }
+
+        /// Every renderer under a model with its own colour, ready for Tint.
+        public static List<(Renderer part, Color paint)> Paintwork(Transform model)
+        {
+            var paintwork = new List<(Renderer, Color)>();
+            foreach (var part in model.GetComponentsInChildren<Renderer>(true)) paintwork.Add((part, part.sharedMaterial.color));
+            return paintwork;
+        }
+
+        /// Shifts a model's colours toward another; an amount of 0 restores them.
+        public static void Tint(List<(Renderer part, Color paint)> paintwork, Color toward, float amount)
+        {
+            block ??= new MaterialPropertyBlock();
+            foreach (var (part, original) in paintwork)
+            {
+                block.SetColor(baseColor, Color.Lerp(original, toward, amount));
+                part.SetPropertyBlock(block);
+            }
         }
 
         public static Transform Group(Transform parent, string name, int layer = 0)

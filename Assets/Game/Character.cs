@@ -8,6 +8,9 @@ namespace OpenTown
     {
         public const float MaxHealth = 100, RecoveryTime = 4;
 
+        /// How long a knockout lasts before Recover is called.
+        protected virtual float DownTime => RecoveryTime;
+
         public float Health { get; private set; } = MaxHealth;
         public Vehicle Vehicle { get; private set; }
         public bool KnockedOut => Health <= 0;
@@ -55,9 +58,15 @@ namespace OpenTown
             if (momentum.sqrMagnitude > 1) rollDirection = momentum.normalized;
             fallSpeed = velocity.y;
             tumble = TumbleTime;
-            recovery = RecoveryTime;
+            recovery = DownTime;
             // Vehicles roll over anyone who is down instead of stopping against them.
             body.detectCollisions = false;
+        }
+
+        /// Gets the character out of whatever they are riding.
+        public void Dismount()
+        {
+            if (Riding) Leave();
         }
 
         /// Called when a knocked-out character comes round with full health.
