@@ -7,11 +7,14 @@ namespace OpenTown
     public class Spot
     {
         public Vector3 Position;
+        /// What Interact would do here; null when the spot has nothing for this player, empty to show no prompt.
         public System.Func<Player, string> Label;
         public System.Action<Player> Use;
         /// For a spot that offers a list: each row as shown, with what Interact would do for it.
         public System.Func<Player, (string row, string offer)[]> Options;
         public System.Action<Player, int> Choose;
+        /// For a spot that takes things handed to it. Returns true if it took the item.
+        public System.Func<Player, Item, bool> Receive;
     }
 
     /// Things a player can buy for their home from its computer.
@@ -63,7 +66,7 @@ namespace OpenTown
         public readonly List<Vector3> Landmarks = new();
         public readonly List<Bounds> SafeZones = new();
         public FishMarket FishMarket;
-        public Diner Diner;
+        public ServiceJob Diner, Grocery;
         public Sea Sea;
         public RoadGraph Roads;
         public Signals Signals;

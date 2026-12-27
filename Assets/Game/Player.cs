@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -16,6 +17,8 @@ namespace OpenTown
         public Camera View { get; private set; }
         public int Cash { get; private set; } = StartingCash;
         public string Prompt { get; private set; }
+        /// Whether the prompt is something Interact will do, or just information.
+        public bool PromptActs { get; private set; }
         public string Tip { get; private set; }
         public bool AvatarVisible => model.gameObject.activeSelf;
         public Inventory Pack { get; } = new();
@@ -30,6 +33,9 @@ namespace OpenTown
         /// The list offered by the spot the player is at, such as the home computer, and the highlighted row.
         public string[] Menu { get; private set; }
         public int MenuChoice { get; private set; }
+        public bool InventoryOpen { get; private set; }
+        /// The shift the player is working, if any.
+        public ServiceJob Job { get; set; }
 
         /// Where the player has asked to be guided, and the road route there.
         public Vector3? Destination { get; private set; }
@@ -113,22 +119,26 @@ namespace OpenTown
             foreach (var (item, held) in hands[1]) held.gameObject.SetActive(Pack.Right == item);
         }
 
-        /// Casting, waiting for a bite and reeling in, all on the Use button with a pole in hand.
-        void Fish(Controls controls)
+        /// Runs a cast that is in the water: the wait, the bite, and the fish getting away.
+        void WatchLine()
         {
-            var hasPole = Pack.Holding(Item.FishingPole);
+            if (!Fishing) return;
+            var biting = Time.time >= biteAt;
+            var key = Pack.Left == Item.FishingPole ? Pad != null ? "LT" : "Q" : Pad != null ? "RT" : "R";
+            if (!Pack.Holding(Item.FishingPole) || Vector3.Distance(transform.position, castFrom) > 1) StopFishing();
+            else if (biting && Time.time > biteAt + BiteWindow) StopFishing("It got away");
+            else if (fishingIn.Stock == 0) StopFishing("The fish here are gone");
+            else Tip = biting ? $"Bite! Press {key}" : "Waiting for a bite...";
+        }
+
+        /// Using the fishing pole: casts, or reels in a line that is already out.
+        void UsePole()
+        {
             if (Fishing)
             {
-                var biting = Time.time >= biteAt;
-                if (!hasPole || Vector3.Distance(transform.position, castFrom) > 1) StopFishing();
-                else if (biting && Time.time > biteAt + BiteWindow) StopFishing("It got away");
-                else if (fishingIn.Stock == 0) StopFishing("The fish here are gone");
-                else if (controls.Use) StopFishing(!biting ? null : Land());
-                else Tip = biting ? $"Bite! Press {(Pad != null ? "X" : "F")}" : "Waiting for a bite...";
+                StopFishing(Time.time >= biteAt ? Land() : null);
                 return;
             }
-            if (!controls.Use || !hasPole) return;
-
             var target = transform.position + Vector3.ProjectOnPlane(Facing, Vector3.up).normalized * CastDistance;
             if (!Town.InSea(target))
             {
@@ -144,6 +154,36 @@ namespace OpenTown
             castFrom = transform.position;
             biteAt = Time.time + Random.Range(game.BiteWait.x, game.BiteWait.y);
             bobber = Build.Part(game.Layout.Moving, PrimitiveType.Sphere, new Vector3(target.x, Town.WaterLevel, target.z), Vector3.one * 0.3f, Color.red).transform;
+        }
+
+        /// The action for one hand: hand what it holds to whoever is here to take it, or else use it.
+        void UseHand(bool right, Spot spot)
+        {
+            if ((right ? Pack.Right : Pack.Left) is not { } held) return;
+            if (spot?.Receive != null && spot.Receive(this, held)) Pack.Release(right);
+            else if (held == Item.FishingPole) UsePole();
+        }
+
+        /// The inventory as a list: a row for each hand, then one for each kind of thing in the backpack.
+        (string row, string offer)[] Carried()
+        {
+            var rows = new List<(string, string)>();
+            foreach (var (name, held) in new[] { ("Left hand", Pack.Left), ("Right hand", Pack.Right) })
+            {
+                var offer = held is not { } item ? "Empty" : !Items.Stows(item) ? $"{Items.Name(item)} can't be packed"
+                    : Pack.Packed >= Inventory.Capacity ? "Backpack full" : $"Put {Items.Name(item)} in backpack";
+                rows.Add(($"{name}: {(held is { } shown ? Items.Name(shown) : "empty")}", offer));
+            }
+            foreach (var (item, count) in Pack.Contents)
+                rows.Add(($"{Items.Name(item)} x{count}", Pack.HandFree ? $"Take {Items.Name(item)}" : "Hands full"));
+            return rows.ToArray();
+        }
+
+        /// Acts on an inventory row: a hand's contents go into the backpack, a backpack item comes out to a free hand.
+        void Rearrange(int row)
+        {
+            if (row < 2) Pack.Stow(right: row == 1);
+            else Pack.Take(System.Linq.Enumerable.ElementAt(Pack.Contents, row - 2).item);
         }
 
         /// Takes a fish from the area into the backpack, and says how it went.
@@ -238,16 +278,16 @@ namespace OpenTown
         {
             Prompt = Tip = null;
             Menu = null;
+            PromptActs = true;
             if (Incapacitated())
             {
                 StopFishing();
                 return;
             }
 
-            if (controls.CycleLeft) Pack.Cycle(right: false);
-            if (controls.CycleRight) Pack.Cycle(right: true);
-            ShowHands();
-            Fish(controls);
+            // The backpack opens on its own button, and stays shut for the length of a shift.
+            if (controls.Inventory && Job == null) (InventoryOpen, MenuChoice) = (!InventoryOpen, 0);
+            if (Job != null) InventoryOpen = false;
 
             // Elevators and menus borrow the jump and descend buttons to step through their choices.
             var lift = game.Layout.ElevatorAt(transform.position);
@@ -255,7 +295,7 @@ namespace OpenTown
             var step = (controls.Next ? 1 : 0) - (controls.Previous ? 1 : 0);
             if (lift != Lift) (Lift, LiftChoice) = (lift, lift != null ? lift.Floor : 0);
             if (spot != menuSpot) (menuSpot, MenuChoice) = (spot, 0);
-            var choosing = lift != null || spot?.Options != null;
+            var choosing = lift != null || InventoryOpen || spot?.Options != null;
 
             var direction = Quaternion.Euler(0, yaw, 0) * new Vector3(controls.Move.x, 0, controls.Move.y);
             if (direction.sqrMagnitude > 0.01f)
@@ -268,12 +308,27 @@ namespace OpenTown
                 body.Move((direction * WalkSpeed + Vector3.up * Fall(controls.Jump && !choosing)) * Time.deltaTime);
             Cash += game.CollectCash(transform.position);
 
+            if (controls.UseLeft) UseHand(right: false, spot);
+            if (controls.UseRight) UseHand(right: true, spot);
+            ShowHands();
+            WatchLine();
+
             var hint = Pad != null ? "A / B: choose" : "Space / Shift: choose";
             if (lift != null)
             {
                 LiftChoice = Mathf.Clamp(LiftChoice + step, 0, lift.Floors - 1);
                 (Tip, Prompt) = (hint, $"Go to floor {Elevator.Name(LiftChoice)}");
                 if (controls.Interact) lift.Call(LiftChoice);
+                return;
+            }
+
+            if (InventoryOpen)
+            {
+                var carried = Carried();
+                MenuChoice = Mathf.Clamp(MenuChoice + step, 0, carried.Length - 1);
+                Menu = System.Array.ConvertAll(carried, entry => entry.row);
+                (Tip, Prompt) = (hint, carried[MenuChoice].offer);
+                if (controls.Interact) Rearrange(MenuChoice);
                 return;
             }
 
@@ -296,8 +351,9 @@ namespace OpenTown
             }
             else if (spot != null)
             {
-                Prompt = spot.Label(this);
-                if (controls.Interact) spot.Use(this);
+                Prompt = spot.Label(this) is { Length: > 0 } label ? label : null;
+                PromptActs = spot.Use != null;
+                if (controls.Interact) spot.Use?.Invoke(this);
             }
         }
 

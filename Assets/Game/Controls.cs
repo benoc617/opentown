@@ -19,9 +19,10 @@ namespace OpenTown
         public bool Map;
         /// Jump and Descend as single presses, for stepping through choices.
         public bool Next, Previous;
-        /// Uses whatever is in hand.
-        public bool Use;
-        public bool CycleLeft, CycleRight;
+        /// Uses whatever is in that hand; opens the inventory.
+        public bool UseLeft, UseRight, Inventory;
+        /// The triggers as accelerate and reverse, for whoever is driving.
+        public float Throttle;
 
         /// Degrees of turn per pixel of mouse travel.
         public const float MouseSensitivity = 0.15f;
@@ -32,7 +33,7 @@ namespace OpenTown
             if (pad != null)
             {
                 controls.Move = pad.leftStick.ReadValue();
-                controls.Move.y += pad.rightTrigger.ReadValue() - pad.leftTrigger.ReadValue();
+                controls.Throttle = pad.rightTrigger.ReadValue() - pad.leftTrigger.ReadValue();
                 controls.Look = pad.rightStick.ReadValue();
                 controls.Jump = pad.buttonSouth.isPressed;
                 controls.Descend = pad.buttonEast.isPressed;
@@ -40,9 +41,9 @@ namespace OpenTown
                 controls.Map = pad.selectButton.wasPressedThisFrame;
                 controls.Next = pad.buttonSouth.wasPressedThisFrame;
                 controls.Previous = pad.buttonEast.wasPressedThisFrame;
-                controls.Use = pad.buttonWest.wasPressedThisFrame;
-                controls.CycleLeft = pad.leftShoulder.wasPressedThisFrame;
-                controls.CycleRight = pad.rightShoulder.wasPressedThisFrame;
+                controls.UseLeft = pad.leftTrigger.wasPressedThisFrame;
+                controls.UseRight = pad.rightTrigger.wasPressedThisFrame;
+                controls.Inventory = pad.dpad.up.wasPressedThisFrame;
             }
             if (useKeyboard && Keyboard.current is { } keys)
             {
@@ -54,9 +55,9 @@ namespace OpenTown
                 controls.Map |= keys.mKey.wasPressedThisFrame;
                 controls.Next |= keys.spaceKey.wasPressedThisFrame;
                 controls.Previous |= keys.leftShiftKey.wasPressedThisFrame;
-                controls.Use |= keys.fKey.wasPressedThisFrame;
-                controls.CycleLeft |= keys.qKey.wasPressedThisFrame;
-                controls.CycleRight |= keys.rKey.wasPressedThisFrame;
+                controls.UseLeft |= keys.qKey.wasPressedThisFrame;
+                controls.UseRight |= keys.rKey.wasPressedThisFrame;
+                controls.Inventory |= keys.iKey.wasPressedThisFrame;
             }
             if (useKeyboard && Mouse.current is { } mouse)
             {

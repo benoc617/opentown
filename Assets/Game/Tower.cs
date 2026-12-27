@@ -6,7 +6,7 @@ namespace OpenTown
     /// elevator, glass windows all round, and a door out onto the roof.
     public class Tower
     {
-        public enum Business { Shop, FishMarket, Diner }
+        public enum Business { Shop, FishMarket, Diner, Grocery }
 
         public const float Storey = 4, Half = 9;
         const float Wall = 0.4f, Inner = Half - Wall, Line = Half - Wall / 2;
@@ -44,9 +44,10 @@ namespace OpenTown
 
             // Street level: a shop floor, counter, awning and sliding entrance on the +X face.
             tower.Box(0, 0.03f, 0, Inner * 2, 0.04f, Inner * 2, floor, solid: false);
-            if (business != Business.Diner) tower.Box(3, 0.55f, -6, 5, 1.1f, 1, wood);
+            if (business is Business.Shop or Business.FishMarket) tower.Box(3, 0.55f, -6, 5, 1.1f, 1, wood);
             if (business == Business.FishMarket) layout.FishMarket = FishMarket.Fit(tower, layout);
-            if (business == Business.Diner) layout.Diner = Diner.Fit(tower, layout);
+            if (business == Business.Diner) layout.Diner = ServiceJob.Fit(tower, layout, Item.Burger, Item.Fries, Item.Drink);
+            if (business == Business.Grocery) layout.Grocery = ServiceJob.Fit(tower, layout, Item.Apple, Item.Bread, Item.Milk);
             if (business != Business.Shop)
             {
                 // Workplaces are damage-free and show up as places to go on the map.
@@ -61,7 +62,13 @@ namespace OpenTown
             Build.Wall(tower.root, new Vector3(ShaftRight, 0, -Inner), new Vector3(ShaftRight, 0, ShaftFront), 0, tower.RoofHeight, 0.15f, inner);
             tower.Lift = Elevator.Create(layout, center + new Vector3((ShaftLeft + ShaftRight) / 2, 0, (ShaftFront - Inner) / 2), floors);
 
-            var icon = business == Business.FishMarket ? MapIcon.FishMarket : business == Business.Diner ? MapIcon.Diner : MapIcon.Shop;
+            var icon = business switch
+            {
+                Business.FishMarket => MapIcon.FishMarket,
+                Business.Diner => MapIcon.Diner,
+                Business.Grocery => MapIcon.Grocery,
+                _ => MapIcon.Shop,
+            };
             layout.Icons.Add((center, icon, MapView.IconColor(icon)));
             layout.Towers.Add(tower);
             layout.Shops.Add(center);

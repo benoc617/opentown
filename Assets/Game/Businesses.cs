@@ -35,8 +35,10 @@ namespace OpenTown
                     : player.Cash < PolePrice ? "Not enough cash" : $"Buy fishing pole ${PolePrice}",
                 Use = player =>
                 {
-                    if (player.Pack.Has(Item.FishingPole) || player.Pack.Packed >= Inventory.Capacity || !player.Spend(PolePrice)) return;
-                    player.Pack.Add(Item.FishingPole);
+                    var room = player.Pack.HandFree || player.Pack.Packed < Inventory.Capacity;
+                    if (player.Pack.Has(Item.FishingPole) || !room || !player.Spend(PolePrice)) return;
+                    // Like anything picked up, it goes to a free hand; with both full, into the backpack.
+                    if (!player.Pack.Give(Item.FishingPole)) player.Pack.Add(Item.FishingPole);
                 },
             });
             return market;
@@ -45,12 +47,12 @@ namespace OpenTown
         static int Fish(Player player) => player.Pack.Count(Item.Fish) + (player.Pack.Left == Item.Fish ? 1 : 0) + (player.Pack.Right == Item.Fish ? 1 : 0);
     }
 
-    /// The burger place: a timed shift taking orders at the counter and fetching food from the kitchen.
-    public class Diner : MonoBehaviour
+    /// A timed shift behind a counter, the same at the diner and the grocery store: take a customer's order,
+    /// fetch what they asked for, and hand it over with whichever hand is holding it.
+    public class ServiceJob : MonoBehaviour
     {
         public const int Pay = 15;
         const float ArrivalDelay = 1.5f, LeaveRange = 18, StormOut = 1.2f;
-        static readonly Item[] menu = { Item.Burger, Item.Fries, Item.Drink };
 
         public Player Worker { get; private set; }
         public int Served { get; private set; }
@@ -58,7 +60,8 @@ namespace OpenTown
         public int Failed { get; private set; }
         public float Remaining => Worker == null ? 0 : endsAt - Time.time;
         public Vector3 StartSpot { get; private set; }
-        /// Where the worker stands to deal with each customer, and to collect each dish.
+        public Vector3 Bin { get; private set; }
+        /// Where the worker stands to deal with each customer, and to collect each of the goods.
         public Vector3[] Counter { get; private set; }
         public Vector3[] Stations { get; private set; }
 
@@ -74,94 +77,102 @@ namespace OpenTown
         }
 
         Game game;
+        Item[] goods;
         Seat[] seats;
         Vector3 center;
         float endsAt;
         int orders;
 
-        public static Diner Fit(Tower tower, TownLayout layout)
+        public static ServiceJob Fit(Tower tower, TownLayout layout, params Item[] goods)
         {
-            Color steel = new(0.6f, 0.62f, 0.65f), wood = new(0.5f, 0.35f, 0.22f), red = new(0.85f, 0.2f, 0.2f);
-            var diner = Build.Group(layout.Moving, "Diner").gameObject.AddComponent<Diner>();
-            diner.game = layout.Moving.GetComponentInParent<Game>();
-            diner.center = tower.Center;
+            Color steel = new(0.6f, 0.62f, 0.65f), wood = new(0.5f, 0.35f, 0.22f), dark = new(0.15f, 0.15f, 0.17f);
+            var job = Build.Group(layout.Moving, "Job").gameObject.AddComponent<ServiceJob>();
+            job.game = layout.Moving.GetComponentInParent<Game>();
+            job.center = tower.Center;
+            job.goods = goods;
             Vector3 At(float x, float z) => tower.Center + new Vector3(x, 0, z);
 
-            // Counter across the room, kitchen behind it, tables in front.
+            // Counter across the room with the stock behind it, and the first of the goods as a sign outside.
             Build.Part(tower.Root, PrimitiveType.Cube, new Vector3(2, 0.55f, -3), new Vector3(8, 1.1f, 0.8f), wood, solid: true);
-            foreach (var table in new[] { new Vector3(-2, 0.4f, 4), new Vector3(3, 0.4f, 5) })
-                Build.Part(tower.Root, PrimitiveType.Cylinder, table, new Vector3(1.4f, 0.4f, 1.4f), red, solid: true);
-            var sign = Items.Model(tower.Root, Item.Burger);
+            var sign = Items.Model(tower.Root, goods[0]);
             sign.localPosition = new Vector3(Tower.Half + 0.9f, 4.6f, 0);
             sign.localScale = Vector3.one * 6;
 
-            diner.Stations = new Vector3[menu.Length];
-            for (var i = 0; i < menu.Length; i++)
+            job.Stations = new Vector3[goods.Length];
+            for (var i = 0; i < goods.Length; i++)
             {
-                var dish = menu[i];
+                var stock = goods[i];
                 var x = 1.5f + i * 3;
                 Build.Part(tower.Root, PrimitiveType.Cube, new Vector3(x, 0.5f, -8), new Vector3(1.6f, 1, 1), steel, solid: true);
-                var sample = Items.Model(tower.Root, dish);
+                var sample = Items.Model(tower.Root, stock);
                 sample.localPosition = new Vector3(x, 1.1f, -8);
                 sample.localScale = Vector3.one * 2;
-                diner.Stations[i] = At(x, -6.9f);
+                job.Stations[i] = At(x, -6.9f);
                 layout.Spots.Add(new Spot
                 {
-                    Position = diner.Stations[i],
-                    Label = player => player != diner.Worker ? null : player.Pack.HandFree ? $"Pick up {Items.Name(dish)}" : "Hands full",
-                    Use = player => player.Pack.Give(dish),
+                    Position = job.Stations[i],
+                    Label = player => player != job.Worker ? null : player.Pack.HandFree ? $"Pick up {Items.Name(stock)}" : "Hands full",
+                    Use = player => player.Pack.Give(stock),
                 });
             }
 
-            diner.seats = new[] { new Seat { Stand = At(0.5f, -2.1f) }, new Seat { Stand = At(3.5f, -2.1f) } };
-            diner.Counter = new Vector3[diner.seats.Length];
-            for (var i = 0; i < diner.seats.Length; i++)
+            job.seats = new[] { new Seat { Stand = At(0.5f, -2.1f) }, new Seat { Stand = At(3.5f, -2.1f) } };
+            job.Counter = new Vector3[job.seats.Length];
+            for (var i = 0; i < job.seats.Length; i++)
             {
-                var seat = diner.seats[i];
-                diner.Counter[i] = seat.Stand + Vector3.back * 1.8f;
-                layout.Spots.Add(new Spot { Position = diner.Counter[i], Label = player => diner.Offer(seat, player), Use = player => diner.Attend(seat, player) });
+                var seat = job.seats[i];
+                job.Counter[i] = seat.Stand + Vector3.back * 1.8f;
+                layout.Spots.Add(new Spot
+                {
+                    Position = job.Counter[i],
+                    Label = player => job.Offer(seat, player),
+                    Use = _ => job.TakeOrder(seat),
+                    Receive = (player, item) => job.HandOver(seat, player, item),
+                });
             }
 
-            diner.StartSpot = At(6.6f, -4.6f);
-            layout.Spots.Add(new Spot { Position = diner.StartSpot, Label = _ => diner.Worker == null ? "Start shift" : null, Use = diner.Begin });
-            return diner;
-        }
+            // A bin, for anything picked up by mistake.
+            job.Bin = At(-1.3f, -5);
+            Build.Part(tower.Root, PrimitiveType.Cylinder, new Vector3(-1.3f, 0.45f, -5.9f), new Vector3(0.7f, 0.45f, 0.7f), dark, solid: true);
+            layout.Spots.Add(new Spot
+            {
+                Position = job.Bin,
+                Label = player => player == job.Worker && System.Array.Exists(goods, player.Pack.Holding) ? "Bin" : null,
+                Receive = (player, item) => player == job.Worker && System.Array.IndexOf(goods, item) >= 0,
+            });
 
-        /// The dish the player would hand over: the one ordered if they have it, otherwise whatever food they hold.
-        Item? Offered(Seat seat, Player player)
-        {
-            if (player.Pack.Holding(seat.Order)) return seat.Order;
-            foreach (var hand in new[] { player.Pack.Right, player.Pack.Left })
-                if (hand is { } held && !Items.Stows(held)) return held;
-            return null;
+            job.StartSpot = At(6.6f, -4.6f);
+            layout.Spots.Add(new Spot { Position = job.StartSpot, Label = _ => job.Worker == null ? "Start shift" : null, Use = job.Begin });
+            return job;
         }
 
         string Offer(Seat seat, Player player)
         {
             if (player != Worker || seat.Customer == null || seat.Leaving) return null;
-            if (seat.Wanted == null) return "Take order";
-            return Offered(seat, player) is { } dish ? $"Serve {Items.Name(dish)}" : $"Wants {Items.Name(seat.Order)}";
+            // Once the order is taken there is nothing to read: the worker goes by what shows over the customer's head.
+            return seat.Wanted == null ? "Take order" : "";
         }
 
-        void Attend(Seat seat, Player player)
+        /// Taking the order shows it above the customer's head.
+        void TakeOrder(Seat seat)
         {
-            if (seat.Wanted == null)
+            if (seat.Wanted != null) return;
+            seat.Wanted = Items.Model(seat.Customer.transform, seat.Order);
+            seat.Wanted.localPosition = Vector3.up * 2.3f;
+            seat.Wanted.localScale = Vector3.one * 1.6f;
+        }
+
+        /// The worker holds something out to a customer who has ordered. Returns true if they took it.
+        bool HandOver(Seat seat, Player player, Item item)
+        {
+            if (player != Worker || seat.Customer == null || seat.Leaving || seat.Wanted == null) return false;
+            if (item != seat.Order) Fail(seat, "Wrong order!");
+            else
             {
-                // Taking the order shows it above the customer's head.
-                seat.Wanted = Items.Model(seat.Customer.transform, seat.Order);
-                seat.Wanted.localPosition = Vector3.up * 2.3f;
-                seat.Wanted.localScale = Vector3.one * 1.6f;
+                Served++;
+                Clear(seat);
             }
-            else if (Offered(seat, player) is { } dish)
-            {
-                player.Pack.Drop(dish);
-                if (dish != seat.Order) Fail(seat, "Wrong order!");
-                else
-                {
-                    Served++;
-                    Clear(seat);
-                }
-            }
+            return true;
         }
 
         /// An unhappy customer flashes red and walks out, and the rest of the shift is cut in half.
@@ -179,9 +190,12 @@ namespace OpenTown
             (seat.Customer, seat.Wanted, seat.GoneAt, seat.NextAt) = (null, null, 0, Time.time + ArrivalDelay);
         }
 
+        /// Whatever the worker was carrying goes in their backpack, which stays shut until the shift is over.
         void Begin(Player player)
         {
             if (Worker != null) return;
+            player.Pack.StowHands();
+            player.Job = this;
             (Worker, Served, Failed, endsAt) = (player, 0, 0, Time.time + game.ShiftLength);
             foreach (var seat in seats) seat.NextAt = Time.time + ArrivalDelay;
         }
@@ -209,7 +223,7 @@ namespace OpenTown
                 }
                 else if (Time.time >= seat.NextAt)
                 {
-                    seat.Order = menu[orders++ % menu.Length];
+                    seat.Order = goods[orders++ % goods.Length];
                     seat.Customer = Build.Person(transform, Color.HSVToRGB(orders * 0.29f % 1, 0.5f, 0.8f)).gameObject;
                     seat.Customer.transform.SetPositionAndRotation(seat.Stand, Quaternion.Euler(0, 180, 0));
                     seat.Paintwork = Build.Paintwork(seat.Customer.transform);
@@ -224,7 +238,8 @@ namespace OpenTown
             Worker.Earn(Served * Pay);
             Worker.Say($"Shift over: {Served} orders, ${Served * Pay}");
             Worker.Status = null;
-            foreach (var dish in menu) Worker.Pack.RemoveAll(dish);
+            Worker.Job = null;
+            foreach (var stock in goods) Worker.Pack.RemoveAll(stock);
             foreach (var seat in seats) Clear(seat);
             Worker = null;
         }

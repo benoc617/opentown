@@ -9,7 +9,7 @@ Ideas parked for later, roughly in the order they came up.
 4. Friends: let a home's owner allow other players through their locked doors.
 5. More to buy for the home, and uses for the couch and TV, which are decoration so far.
 6. More jobs, and different kinds and sizes of fish.
-7. A proper inventory screen; the backpack is a line of text for now.
+7. A richer inventory screen, with pictures of the items; it is a list for now.
 8. Missions.
 9. Tools and weapons of the cartoon kind, such as zappers and foam bats.
 10. Planes.
@@ -33,6 +33,7 @@ Ideas parked for later, roughly in the order they came up.
 - Map icons for homes, shops and workplaces.
 - Real vehicle prices, from $100 for a bicycle to $10,000 for a helicopter.
 - Sidewalks on both sides of every street, with traffic lights and walk signs that townspeople obey.
+- An action button for each hand, an inventory screen, and a grocery store sharing the diner's shift job.
 - Old Town: a district with a curved ring road, diagonal avenues and buildings that aren't boxes.
 
 ## Decided against

@@ -689,22 +689,33 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
-        public IEnumerator HandsCycleThroughTheBackpack()
+        public IEnumerator TheInventoryMovesThingsBetweenHandsAndBackpack()
         {
-            var pack = game.Players[0].Pack;
+            var player = game.Players[0];
+            var pack = player.Pack;
             pack.Add(Item.FishingPole);
             pack.Add(Item.Fish, 2);
-            Assert.That(pack.Add(Item.Burger), Is.False, "food can't be packed");
+            Assert.That(pack.Add(Item.Burger), Is.False, "shop goods can't be packed");
 
-            (Item? left, Item? right, int packed) Carrying() => (pack.Left, pack.Right, pack.Packed);
-            yield return Tap(keys.rKey);
-            Assert.That(Carrying(), Is.EqualTo(((Item?)null, (Item?)Item.FishingPole, 2)));
-            yield return Tap(keys.qKey);
-            Assert.That(Carrying(), Is.EqualTo(((Item?)Item.Fish, (Item?)Item.FishingPole, 1)));
-            yield return Tap(keys.rKey);
-            Assert.That(Carrying(), Is.EqualTo(((Item?)Item.Fish, (Item?)Item.Fish, 1)));
-            yield return Tap(keys.rKey);
-            Assert.That(Carrying(), Is.EqualTo(((Item?)Item.Fish, (Item?)null, 2)));
+            yield return Tap(keys.iKey);
+            Assert.That(player.Menu, Is.EqualTo(new[] { "Left hand: empty", "Right hand: empty", "Fishing pole x1", "Fish x2" }));
+
+            // Take the pole, then a fish: each goes to a free hand, right first.
+            yield return Tap(keys.spaceKey);
+            yield return Tap(keys.spaceKey);
+            Assert.That(player.Prompt, Is.EqualTo("Take Fishing pole"));
+            yield return Tap(keys.eKey);
+            yield return Tap(keys.eKey);
+            Assert.That((pack.Left, pack.Right, pack.Packed), Is.EqualTo(((Item?)Item.Fish, (Item?)Item.FishingPole, 1)));
+
+            // Put the pole back from the right hand.
+            yield return Tap(keys.leftShiftKey);
+            Assert.That(player.Prompt, Is.EqualTo("Put Fishing pole in backpack"));
+            yield return Tap(keys.eKey);
+            Assert.That((pack.Left, pack.Right, pack.Packed), Is.EqualTo(((Item?)Item.Fish, (Item?)null, 2)));
+
+            yield return Tap(keys.iKey);
+            Assert.That(player.Menu, Is.Null);
         }
 
         [UnityTest]
@@ -715,32 +726,32 @@ namespace OpenTown.Tests
             var player = game.Players[0];
             IEnumerator Catch()
             {
-                yield return Tap(keys.fKey);
+                yield return Tap(keys.rKey);
                 yield return new WaitForSeconds(0.6f);
-                yield return Tap(keys.fKey);
+                yield return Tap(keys.rKey);
             }
 
             player.Pack.Give(Item.FishingPole);
 
             player.Teleport(openRoad, 90);
-            yield return Tap(keys.fKey);
+            yield return Tap(keys.rKey);
             Assert.That((player.Fishing, player.Message), Is.EqualTo((false, "Cast into the sea to fish")));
 
             player.Teleport(new Vector3(Town.Shore, 0, 0), 90);
-            yield return Tap(keys.fKey);
+            yield return Tap(keys.rKey);
             Assert.That((player.Fishing, player.Tip), Is.EqualTo((true, "Waiting for a bite...")));
             yield return new WaitForSeconds(0.6f);
-            Assert.That(player.Tip, Is.EqualTo("Bite! Press F"));
-            yield return Tap(keys.fKey);
+            Assert.That(player.Tip, Is.EqualTo("Bite! Press R"));
+            yield return Tap(keys.rKey);
             Assert.That((player.Fishing, player.Message, player.Pack.Count(Item.Fish)), Is.EqualTo((false, "Caught a fish", 1)));
 
             // Fishing the patch out empties it until it restocks.
             for (var caught = 1; caught < FishingArea.FullStock; caught++) yield return Catch();
-            yield return Tap(keys.fKey);
+            yield return Tap(keys.rKey);
             Assert.That((player.Pack.Count(Item.Fish), player.Fishing, player.Message),
                 Is.EqualTo((FishingArea.FullStock, false, "No fish here. Cast into a bright patch")));
             yield return new WaitForSeconds(1.5f);
-            yield return Tap(keys.fKey);
+            yield return Tap(keys.rKey);
             Assert.That(player.Fishing, Is.True);
         }
 
@@ -754,8 +765,8 @@ namespace OpenTown.Tests
             Assert.That(player.Prompt, Is.EqualTo("Buy fishing pole $1"));
             yield return Tap(keys.eKey);
             yield return null;
-            Assert.That((player.Cash, player.Pack.Count(Item.FishingPole), player.Prompt),
-                Is.EqualTo((Player.StartingCash - 1, 1, "You have a fishing pole")));
+            Assert.That((player.Cash, player.Pack.Right, player.Prompt),
+                Is.EqualTo((Player.StartingCash - 1, (Item?)Item.FishingPole, "You have a fishing pole")), "it goes straight to a free hand");
 
             player.Pack.Add(Item.Fish, 3);
             player.Hit(50, Vector3.zero);
@@ -766,61 +777,70 @@ namespace OpenTown.Tests
             Assert.That((player.Cash, player.Pack.Count(Item.Fish)), Is.EqualTo((Player.StartingCash - 1 + 15, 0)));
         }
 
-        [UnityTest]
-        public IEnumerator ADinerShiftPaysForOrdersServed()
+        /// At a spot: checks the prompt, then presses a key.
+        IEnumerator At(Vector3 spot, string prompt, UnityEngine.InputSystem.Controls.KeyControl key)
         {
-            game.ShiftLength = 6;
-            var player = game.Players[0];
-            var diner = game.Layout.Diner;
-            IEnumerator Do(Vector3 spot, string offer)
-            {
-                player.Teleport(spot, 0);
-                yield return null;
-                Assert.That(player.Prompt, Is.EqualTo(offer));
-                yield return Tap(keys.eKey);
-            }
-
-            yield return Do(diner.StartSpot, "Start shift");
-            yield return new WaitForSeconds(1.8f);
-            Assert.That(player.Status, Does.StartWith("Shift 0:0").And.EndsWith("Orders 0"));
-
-            // The first customer always wants a burger; fetch it from the first station and serve it.
-            yield return Do(diner.Counter[0], "Take order");
-            yield return Do(diner.Stations[0], "Pick up Burger");
-            Assert.That(player.Pack.Right, Is.EqualTo(Item.Burger));
-            yield return Do(diner.Counter[0], "Serve Burger");
-            yield return Do(diner.Stations[1], "Pick up Fries");
-            Assert.That((diner.Served, player.Pack.Right), Is.EqualTo((1, (Item?)Item.Fries)));
-
-            yield return new WaitForSeconds(5);
-            Assert.That((diner.Worker, player.Status, player.Pack.Right, player.Cash),
-                Is.EqualTo(((Player)null, (string)null, (Item?)null, Player.StartingCash + Diner.Pay)));
-            Assert.That(player.Message, Is.EqualTo("Shift over: 1 orders, $15"));
+            game.Players[0].Teleport(spot, 0);
+            yield return null;
+            Assert.That(game.Players[0].Prompt, Is.EqualTo(prompt));
+            yield return Tap(key);
         }
 
         [UnityTest]
-        public IEnumerator LettingDinerCustomersDownHalvesTheShift()
+        public IEnumerator AShiftPaysForOrdersServedAtTheDinerAndTheGrocery()
+        {
+            game.ShiftLength = 6;
+            var player = game.Players[0];
+            foreach (var (job, first, second) in new[] { (game.Layout.Diner, "Burger", "Fries"), (game.Layout.Grocery, "Apple", "Bread") })
+            {
+                var paid = player.Cash;
+                player.Pack.Give(Item.FishingPole);
+                yield return At(job.StartSpot, "Start shift", keys.eKey);
+                yield return Tap(keys.iKey);
+                Assert.That((player.Pack.Right, player.Pack.Has(Item.FishingPole), player.InventoryOpen),
+                    Is.EqualTo(((Item?)null, true, false)), "hands are emptied into a backpack that stays shut");
+                yield return new WaitForSeconds(1.8f);
+                Assert.That(player.Status, Does.StartWith("Shift 0:0").And.EndsWith("Orders 0"));
+
+                // The first customer wants the first thing on the list. Once the order is taken there is no prompt,
+                // only the item over their head: fetch it and hand it over with the hand holding it.
+                yield return At(job.Counter[0], "Take order", keys.eKey);
+                yield return At(job.Stations[0], $"Pick up {first}", keys.eKey);
+                yield return At(job.Counter[0], null, keys.rKey);
+                Assert.That((job.Served, player.Pack.Right), Is.EqualTo((1, (Item?)null)));
+
+                // Something picked up by mistake goes in the bin.
+                yield return At(job.Stations[1], $"Pick up {second}", keys.eKey);
+                yield return At(job.Bin, "Bin", keys.rKey);
+                Assert.That((player.Pack.Right, job.Failed), Is.EqualTo(((Item?)null, 0)));
+
+                yield return new WaitForSeconds(5);
+                Assert.That((job.Worker, player.Status, player.Cash, player.Message),
+                    Is.EqualTo(((Player)null, (string)null, paid + ServiceJob.Pay, "Shift over: 1 orders, $15")));
+                player.Pack.RemoveAll(Item.FishingPole);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator LettingCustomersDownHalvesTheShift()
         {
             game.ShiftLength = 40;
             game.CustomerPatience = 3;
             var player = game.Players[0];
             var diner = game.Layout.Diner;
-            IEnumerator Do(Vector3 spot, string offer)
-            {
-                player.Teleport(spot, 0);
-                yield return null;
-                Assert.That(player.Prompt, Is.EqualTo(offer));
-                yield return Tap(keys.eKey);
-            }
 
-            yield return Do(diner.StartSpot, "Start shift");
+            yield return At(diner.StartSpot, "Start shift", keys.eKey);
             yield return new WaitForSeconds(1.8f);
-            yield return Do(diner.Counter[0], "Take order");
-            yield return Do(diner.Stations[1], "Pick up Fries");
-            yield return Do(diner.Counter[0], "Serve Fries");
-            Assert.That((diner.Failed, diner.Served, player.Pack.Right, player.Message),
-                Is.EqualTo((1, 0, (Item?)null, "Wrong order! Shift cut short")));
-            Assert.That(diner.Remaining, Is.InRange(15, 20), "about half of the 38 seconds that were left");
+            yield return At(diner.Counter[0], "Take order", keys.eKey);
+            yield return At(diner.Stations[1], "Pick up Fries", keys.eKey);
+            yield return At(diner.Stations[0], "Pick up Burger", keys.eKey);
+            Assert.That((player.Pack.Right, player.Pack.Left, player.Tip), Is.EqualTo(((Item?)Item.Fries, (Item?)Item.Burger, (string)null)));
+
+            // The burger they want is in the left hand; the right hand gives them fries.
+            yield return At(diner.Counter[0], null, keys.rKey);
+            Assert.That((diner.Failed, diner.Served, player.Pack.Right, player.Pack.Left, player.Message),
+                Is.EqualTo((1, 0, (Item?)null, (Item?)Item.Burger, "Wrong order! Shift cut short")));
+            Assert.That(diner.Remaining, Is.InRange(15, 20), "about half of the 37 seconds that were left");
 
             // The other customer was never attended to, and runs out of patience.
             yield return new WaitForSeconds(3);

@@ -45,7 +45,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `OldTown.cs` — the district north of the grid: ring road, diagonal avenues, prism and round buildings.
   - `Tower.cs` — the one building per block you can enter: shop at street level, floors joined by a zig-zag stairwell and an elevator, glass all round, a hut with a door onto the roof. Another building per block is solid with a roof ladder.
   - `Items.cs` — the `Item` kinds, their models, and `Inventory` (a hand each side plus a backpack).
-  - `Businesses.cs` — `FishMarket` and `Diner`, fitted into two towers' ground floors. `Sea.cs` — the decorative fish.
+  - `Businesses.cs` — `FishMarket`, and `ServiceJob`, the timed counter shift shared by the diner and the grocery store (they differ only in their goods). `Sea.cs` — fishing areas and their fish.
   - `Door.cs`, `Elevator.cs` — moving parts. They live under the layout's `Moving` group, not the town, because the town's meshes are merged and can't move.
   - `Places.cs` — `TownLayout` (what the town contains), interaction `Spot`s, and each player's `Home`.
   - `Routing.cs` — shortest route along the road network, used by the map.
@@ -97,8 +97,8 @@ The first capture after entering play mode can be flat cyan while shaders compil
 | Jump / brake / climb | Space | A |
 | Descend (helicopter) | Left Shift | B |
 | Enter, exit, bail out, interact | E | Y |
-| Use what's in hand (cast, reel in) | F | X |
-| Change left / right hand | Q / R | LB / RB |
+| Use the left / right hand (cast, reel in, hand over) | Q / R | LT / RT (on foot) |
+| Inventory: move things between hands and backpack | I | D-pad up |
 | Step through a list (elevator floors, computer) | Space / Shift | A / B |
 | Map (then move, Space/A next place, E/Y go, Shift/B clear) | M; mouse to point, click to go, right-click to clear | Select |
 | Free or recapture the mouse pointer | Esc, then click | |
@@ -113,7 +113,7 @@ Any vehicle left in a player's garage becomes theirs and is repaired. Owned vehi
 
 Water over a person's neck or a vehicle's wheels drains health.
 
-Players carry one item in each hand and stowable items in a 10-slot backpack. With a fishing pole in hand, Use casts from the shore into one of the bright patches (`FishingArea`); press it again on the bite to land a fish. Each patch holds five fish and restocks four minutes after it is emptied. The fish market (tower nearest the sea) buys fish at $5 and sells a pole for $1. The diner (tower north of the homes) runs a timed shift: take an order at the counter, fetch the dish from the kitchen, serve it, and get $15 an order at the end (about $300 for a good shift). A customer kept waiting 25 seconds, or handed the wrong dish, flashes red and leaves, and the time left in the shift is halved. Both are damage-free inside.
+Players carry one item in each hand and stowable items in a 10-slot backpack. Anything picked up goes to a free hand; each hand has its own action button; the inventory screen moves things between hands and backpack. With a fishing pole in hand, Use casts from the shore into one of the bright patches (`FishingArea`); press it again on the bite to land a fish. Each patch holds five fish and restocks four minutes after it is emptied. The fish market (tower nearest the sea) buys fish at $5 and sells a pole for $1. The diner (tower north of the homes) runs a timed shift: take an order at the counter, fetch the item, hand it over with the action for the hand holding it, and get $15 an order at the end. Starting a shift stows what you hold and shuts the backpack; the grocery store (east of the park) runs the same job with apples, bread and milk. Pay is totalled at the end (about $300 for a good shift). A customer kept waiting 25 seconds, or handed the wrong dish, flashes red and leaves, and the time left in the shift is halved. Both are damage-free inside.
 
 Nobody dies on screen. A hurt townsperson flashes yellow, then red when badly hurt, falls over at zero health, vanishes after 90 seconds and is replaced out of sight. A knocked-out player wakes at home a few seconds later and pays a hospital fee.
 

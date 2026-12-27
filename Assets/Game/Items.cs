@@ -4,13 +4,13 @@ using UnityEngine;
 
 namespace OpenTown
 {
-    public enum Item { FishingPole, Fish, Burger, Fries, Drink }
+    public enum Item { FishingPole, Fish, Burger, Fries, Drink, Apple, Bread, Milk }
 
     public static class Items
     {
         public static string Name(Item item) => item == Item.FishingPole ? "Fishing pole" : item.ToString();
 
-        /// Food is carried in the hands to whoever ordered it; it never goes in the backpack.
+        /// What a shop sells is carried in the hands to whoever ordered it; it never goes in the backpack.
         public static bool Stows(Item item) => item is Item.FishingPole or Item.Fish;
 
         /// A small model of the item, about hand-sized, as a child of the given parent.
@@ -38,6 +38,17 @@ namespace OpenTown
                 case Item.Fries:
                     Part(PrimitiveType.Cube, 0, 0.2f, 0.22f, 0.12f, red);
                     Part(PrimitiveType.Cube, 0.14f, 0.16f, 0.12f, 0.08f, gold);
+                    break;
+                case Item.Apple:
+                    Part(PrimitiveType.Sphere, 0, 0.26f, 0.24f, 0.26f, red);
+                    Part(PrimitiveType.Cube, 0.15f, 0.03f, 0.08f, 0.03f, new Color(0.35f, 0.25f, 0.1f));
+                    break;
+                case Item.Bread:
+                    Part(PrimitiveType.Capsule, 0, 0.2f, 0.2f, 0.42f, bun);
+                    break;
+                case Item.Milk:
+                    Part(PrimitiveType.Cube, 0, 0.16f, 0.3f, 0.16f, Color.white);
+                    Part(PrimitiveType.Cube, 0.17f, 0.1f, 0.06f, 0.1f, new Color(0.2f, 0.45f, 0.9f));
                     break;
                 default:
                     Part(PrimitiveType.Cylinder, 0, 0.18f, 0.16f, 0.18f, Color.white);
@@ -100,17 +111,36 @@ namespace OpenTown
             return total;
         }
 
-        /// Swaps a hand's contents for the next kind of thing in the backpack, ending on an empty hand.
-        public void Cycle(bool right)
+        /// Empties a hand and says what was in it.
+        public Item? Release(bool right)
         {
             var held = right ? Right : Left;
-            if (held is { } current && !Add(current)) return;
-            Item? next = null;
-            foreach (var kind in pack.Keys)
-                if (held == null || kind > held) { next = kind; break; }
-            if (next is { } taken && --pack[taken] == 0) pack.Remove(taken);
-            if (right) Right = next;
-            else Left = next;
+            if (right) Right = null;
+            else Left = null;
+            return held;
+        }
+
+        /// Moves what a hand holds into the backpack, if it can be packed and there is room.
+        public bool Stow(bool right)
+        {
+            if ((right ? Right : Left) is not { } held || !Add(held)) return false;
+            Release(right);
+            return true;
+        }
+
+        /// Puts away whatever is in both hands, room or not, as happens when a shift starts.
+        public void StowHands()
+        {
+            foreach (var right in new[] { false, true })
+                if (Release(right) is { } held && Items.Stows(held)) pack[held] = Count(held) + 1;
+        }
+
+        /// Takes one of an item out of the backpack into a free hand.
+        public bool Take(Item item)
+        {
+            if (Count(item) == 0 || !Give(item)) return false;
+            if (--pack[item] == 0) pack.Remove(item);
+            return true;
         }
     }
 }

@@ -135,6 +135,7 @@ namespace OpenTown
         {
             var manned = Driver != null && Operable;
             var input = manned ? Input : default;
+            var drive = Mathf.Clamp(input.Move.y + input.Throttle, -1, 1);
             var step = Time.fixedDeltaTime;
             // Reading speed back from physics lets walls and other cars stop us.
             Speed = Vector3.Dot(body.linearVelocity, transform.forward);
@@ -147,13 +148,13 @@ namespace OpenTown
                 // With nobody at the controls it sinks gently instead of hovering.
                 body.useGravity = !manned;
                 rise = manned ? (input.Jump ? ClimbRate : 0) - (input.Descend ? ClimbRate : 0) : Mathf.Max(rise, SinkLimit);
-                Speed = Mathf.MoveTowards(Speed, Airborne ? input.Move.y * topSpeed : 0, acceleration * step);
+                Speed = Mathf.MoveTowards(Speed, Airborne ? drive * topSpeed : 0, acceleration * step);
                 steering = Airborne ? 1 : 0;
             }
             else
             {
                 if (input.Jump) Speed = Mathf.MoveTowards(Speed, 0, 30 * step);
-                else if (Mathf.Abs(input.Move.y) > 0.05f) Speed += input.Move.y * acceleration * step;
+                else if (Mathf.Abs(drive) > 0.05f) Speed += drive * acceleration * step;
                 else Speed = Mathf.MoveTowards(Speed, 0, 6 * step);
                 Speed = Mathf.Clamp(Speed, -topSpeed * 0.35f, topSpeed);
             }

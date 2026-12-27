@@ -26,7 +26,8 @@ namespace OpenTown
 
             Bar(new Rect(unit, unit, unit * 8, unit * 0.8f), Health / MaxHealth);
             GUI.Box(new Rect(unit * 9.5f, unit * 0.6f, unit * 4.5f, unit * 1.6f), $"${Cash}", text);
-            if (Prompt != null) Caption($"{(Pad != null ? "Y" : "E")}   {Prompt}", area.height - unit * 3.5f, area.width, text);
+            var key = !PromptActs || Riding ? "" : Pad != null ? "Y   " : "E   ";
+            if (Prompt != null) Caption(Riding ? $"{(Pad != null ? "Y" : "E")}   {Prompt}" : key + Prompt, area.height - unit * 3.5f, area.width, text);
             if (Tip != null) Caption(Tip, area.height - unit * 5.8f, area.width, text);
 
             if (Status != null) Caption(Status, unit * 0.6f, area.width, text);
@@ -47,8 +48,8 @@ namespace OpenTown
             var contents = string.Join(", ", System.Linq.Enumerable.Select(Pack.Contents, entry => $"{Items.Name(entry.item)} x{entry.count}"));
             var lines = new[]
             {
-                Hand(Pad != null ? "LB" : "Q", Pack.Left), Hand(Pad != null ? "RB" : "R", Pack.Right),
-                $" Backpack {Pack.Packed}/{Inventory.Capacity}{(contents == "" ? "" : ": " + contents)}",
+                Hand(Pad != null ? "LT" : "Q", Pack.Left), Hand(Pad != null ? "RT" : "R", Pack.Right),
+                $" {(Job != null ? "Shut" : Pad != null ? "D-pad up" : "I")}  Backpack {Pack.Packed}/{Inventory.Capacity}{(contents == "" ? "" : ": " + contents)}",
             };
             var width = unit * 13;
             for (var i = 0; i < lines.Length; i++)
@@ -104,7 +105,7 @@ namespace OpenTown
             if (!MapOpen) return;
             // Key to the icons, down the right-hand side of the map.
             var entry = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.75f), alignment = TextAnchor.MiddleLeft };
-            var kinds = new[] { (MapIcon.Home, "Home"), (MapIcon.VehicleStore, "Vehicle store"), (MapIcon.FishMarket, "Fish market"), (MapIcon.Diner, "Diner"), (MapIcon.Shop, "Shop") };
+            var kinds = new[] { (MapIcon.Home, "Home"), (MapIcon.VehicleStore, "Vehicle store"), (MapIcon.FishMarket, "Fish market"), (MapIcon.Diner, "Diner"), (MapIcon.Grocery, "Grocery"), (MapIcon.Shop, "Shop") };
             for (var i = 0; i < kinds.Length; i++)
             {
                 var row = new Rect(frame.xMax + unit * 0.5f, frame.y + i * unit * 1.5f, unit * 7.5f, unit * 1.3f);
