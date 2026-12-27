@@ -68,6 +68,7 @@ namespace OpenTown
         public FishMarket FishMarket;
         public ServiceJob Diner, Grocery;
         public Sea Sea;
+        public Vector3 ClothesCounter;
         public RoadGraph Roads;
         public Signals Signals;
         /// Places worth a symbol on the map.
@@ -125,6 +126,8 @@ namespace OpenTown
         public Vector3 Roof => At(0, RoofHeight, 0);
         public Vector3 Fridge => At(-2.8f, 0, -2.4f);
         public Vector3 Bed => At(-1.5f, StoreyHeight, -0.9f);
+        public Vector3 Wardrobe => At(0.1f, StoreyHeight, -2.6f);
+        public Vector3 Mirror => At(2.5f, StoreyHeight, 2.5f);
         public Vector3 StairFoot => At(-4.2f, 0, 2.6f);
         public Door FrontDoor { get; private set; }
         public Door GarageDoor { get; private set; }
@@ -134,7 +137,7 @@ namespace OpenTown
 
         public bool Owns(Upgrade upgrade) => fittings[upgrade].activeSelf;
 
-        public void Install(Upgrade upgrade) => fittings[upgrade].SetActive(true);
+        public void Install(Upgrade upgrade, bool fitted = true) => fittings[upgrade].SetActive(fitted);
 
         public Vector3 At(float x, float y, float z) => root.TransformPoint(x, y, z);
 
@@ -162,6 +165,13 @@ namespace OpenTown
             layout.Spots.Add(new Spot { Position = home.Fridge, Label = _ => home.Owns(Upgrade.Refrigerator) ? "Eat" : null, Use = player => player.Heal() });
             layout.Spots.Add(new Spot { Position = home.Bed, Label = _ => "Sleep", Use = player => player.Heal() });
             layout.Spots.Add(new Spot { Position = home.Desk, Label = player => player.Home == home ? "Computer" : null, Options = home.Catalog, Choose = home.Order });
+            layout.Spots.Add(new Spot { Position = home.Wardrobe, Label = player => player.Home == home ? "Wardrobe" : null, Use = player => player.Open(Panels.Wardrobe(player)) });
+            layout.Spots.Add(new Spot
+            {
+                Position = home.Mirror,
+                Label = player => player.Home == home ? "Mirror" : null,
+                Use = player => player.Open(Panels.Appearance(player, "Mirror", "Done", () => player.Open(null))),
+            });
             return home;
         }
 
@@ -283,6 +293,10 @@ namespace OpenTown
             Fitting(layout, Upgrade.GarageSpot,
                 (new Vector3(7.75f, 0.05f, 0), new Vector3(0.12f, 0.02f, 7), new Color(0.95f, 0.8f, 0.2f), false),
                 (new Vector3(7.75f, 2.3f, -3.55f), new Vector3(4.5f, 0.1f, 0.5f), wood, false));
+            // A wardrobe in the bedroom and a mirror in the bathroom, back to back on the wall between them.
+            Box(1.0f, 4, -2.6f, 0.8f, 2, 1.7f, wood);
+            Box(0.58f, 4, -2.6f, 0.04f, 1.8f, 0.05f, dark, solid: false);
+            Box(1.62f, 4.55f, 2.5f, 0.04f, 1.1f, 0.8f, new Color(0.75f, 0.88f, 0.95f), solid: false);
             Box(3.4f, 3.3f, -3.2f, 2.6f, 0.6f, 1.1f, white);
             Box(4.2f, 3.25f, 1, 0.5f, 0.5f, 0.7f, white);
             Box(2.2f, 3.45f, 3.4f, 0.6f, 0.9f, 0.5f, white);

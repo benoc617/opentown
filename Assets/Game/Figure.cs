@@ -85,12 +85,12 @@ namespace OpenTown
         public static void Wear(List<Garment> worn, Garment garment, List<Garment> owned)
         {
             var dress = garment.Style == Style.Dress;
-            var wasDress = worn.Exists(g => g.Style == Style.Dress);
+            var wasDress = garment.Slot is Slot.Top or Slot.Bottom && worn.Exists(g => g.Style == Style.Dress);
             worn.RemoveAll(g => g.Slot == garment.Slot || (dress && g.Slot == Slot.Bottom) || (wasDress && g.Style == Style.Dress));
             worn.Add(garment);
             if (!wasDress || dress) return;
             var other = owned.FindIndex(g => g.Style != Style.Dress && g.Slot == (garment.Slot == Slot.Top ? Slot.Bottom : Slot.Top));
-            if (other >= 0 && garment.Slot is Slot.Top or Slot.Bottom) worn.Add(owned[other]);
+            if (other >= 0) worn.Add(owned[other]);
         }
     }
 

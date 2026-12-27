@@ -18,6 +18,8 @@ namespace OpenTown.Tests
         {
             base.Setup();
             keys = InputSystem.AddDevice<Keyboard>();
+            // Saving is off unless a test asks for it, so nothing here touches real characters.
+            Saves.Folder = null;
             foreach (var old in Object.FindObjectsByType<Game>()) Object.DestroyImmediate(old.gameObject);
             game = new GameObject("Game").AddComponent<Game>();
             // Most tests want empty streets; the ones about townspeople add their own.
@@ -28,6 +30,8 @@ namespace OpenTown.Tests
         public override void TearDown()
         {
             Object.DestroyImmediate(game.gameObject);
+            if (Saves.Folder != null && System.IO.Directory.Exists(Saves.Folder)) System.IO.Directory.Delete(Saves.Folder, true);
+            Saves.Folder = null;
             base.TearDown();
         }
 
@@ -955,6 +959,130 @@ namespace OpenTown.Tests
             yield return null;
             Assert.That(game.Players.Select(p => p.View.rect), Is.EqualTo(new[]
                 { new Rect(0, 0.5f, 0.5f, 0.5f), new Rect(0.5f, 0.5f, 0.5f, 0.5f), new Rect(0, 0, 0.5f, 0.5f) }));
+        }
+
+        [UnityTest]
+        public IEnumerator TownspeopleGetTheirOwnLooksAndOutfits()
+        {
+            game.Populate(30, 0);
+            yield return null;
+            var people = game.Townspeople;
+            var dressed = people.All(p => p.Worn.Any(g => g.Slot == Slot.Top) && p.Worn.Any(g => g.Style == Style.Dress || g.Slot == Slot.Bottom));
+            var different = people.Select(p => string.Join(",", p.Worn.Select(g => g.Name)) + p.Look.Skin + p.Look.Hair + p.Look.Height).Distinct().Count();
+            Assert.That((dressed, different), Is.EqualTo((true, people.Count)));
+        }
+
+        [UnityTest]
+        public IEnumerator TheMirrorChangesAppearanceAndName()
+        {
+            var player = game.Players[0];
+            player.Teleport(player.Home.Mirror, 0);
+            yield return null;
+            Assert.That(player.Prompt, Is.EqualTo("Mirror"));
+            yield return Tap(keys.eKey);
+            var stood = player.transform.position;
+
+            // Name row: D picks the first ready-made name, E starts typing, Enter ends it.
+            yield return Tap(keys.dKey);
+            yield return Tap(keys.eKey);
+            InputSystem.QueueTextEvent(keys, 'x');
+            yield return null;
+            yield return Tap(keys.enterKey);
+            // Height stops at the tallest; skin colours wrap round.
+            yield return Tap(keys.sKey);
+            for (var i = 0; i < 3; i++) yield return Tap(keys.dKey);
+            yield return Tap(keys.sKey);
+            yield return Tap(keys.sKey);
+            yield return Tap(keys.aKey);
+            Assert.That((player.Look.Name, player.Look.Height, player.Look.Skin), Is.EqualTo(("Alexx", 4, Looks.Skins.Length - 1)));
+            Assert.That(player.transform.Find("Model").localScale.y, Is.EqualTo(Looks.Heights[4]).Within(0.001f));
+            Assert.That(Vector3.ProjectOnPlane(player.transform.position - stood, Vector3.up).magnitude, Is.LessThan(0.05f), "the keys work the panel, not the legs");
+
+            for (var i = 0; i < 4; i++) yield return Tap(keys.sKey);
+            yield return Tap(keys.eKey);
+            Assert.That(player.Panel, Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator ClothesAreBoughtWornAndChangedAtTheWardrobe()
+        {
+            var player = game.Players[0];
+            var beanie = new Garment(Style.Beanie, 1);
+            player.Teleport(game.Layout.ClothesCounter, 0);
+            yield return null;
+            Assert.That(player.Prompt, Is.EqualTo("Browse clothes"));
+            // Kind to beanie, colour to blue, buy, leave.
+            foreach (var key in new[] { keys.eKey, keys.dKey, keys.sKey, keys.dKey, keys.sKey, keys.eKey, keys.sKey, keys.eKey }) yield return Tap(key);
+            Assert.That((player.Cash, player.Closet.Contains(beanie), player.Worn.Contains(beanie), player.Panel),
+                Is.EqualTo((Player.StartingCash - beanie.Price, true, true, (Panel)null)));
+
+            player.Closet.Add(new Garment(Style.Dress, 0));
+            player.Teleport(player.Home.Wardrobe, 0);
+            yield return null;
+            Assert.That(player.Prompt, Is.EqualTo("Wardrobe"));
+            // Hat off; then the dress, which takes the place of top and bottom.
+            foreach (var key in new[] { keys.eKey, keys.dKey, keys.sKey, keys.dKey }) yield return Tap(key);
+            Assert.That(player.Worn.Select(g => g.Style), Is.EquivalentTo(new[] { Style.Dress, Style.Sneakers }));
+            Assert.That(player.Closet, Does.Contain(beanie));
+            // Choosing a bottom changes out of the dress and brings a top back with it.
+            yield return Tap(keys.sKey);
+            yield return Tap(keys.dKey);
+            Assert.That(player.Worn.Select(g => g.Style), Is.EquivalentTo(new[] { Style.Pants, Style.TShirt, Style.Sneakers }));
+        }
+
+        Player Restart()
+        {
+            if (Saves.Folder == null) Saves.Folder = System.IO.Path.Combine(Application.temporaryCachePath, "Saves-" + System.Guid.NewGuid().ToString("N"));
+            Object.DestroyImmediate(game.gameObject);
+            game = new GameObject("Game").AddComponent<Game>();
+            game.Populate(0, 0);
+            return game.Players[0];
+        }
+
+        [UnityTest]
+        public IEnumerator ACharacterIsSavedAndLoadedOnJoining()
+        {
+            var player = Restart();
+            Assert.That(player.Panel.Title, Is.EqualTo("New character"));
+            for (var i = 0; i < 6; i++) yield return Tap(keys.sKey);
+            yield return Tap(keys.eKey);
+            Assert.That((player.Panel, Saves.All().Count), Is.EqualTo(((Panel)null, 1)));
+
+            var hat = new Garment(Style.SunHat, 3);
+            (player.Look.Name, player.Look.Hair) = ("Robin", 3);
+            player.Closet.Add(hat);
+            player.Worn.Add(hat);
+            player.Earn(2000);
+            player.Pack.Add(Item.Fish, 2);
+            player.Pack.Give(Item.FishingPole);
+            player.Home.Install(Upgrade.Couch);
+            game.Buy(player, VehicleKind.Motorcycle);
+            game.SaveAll();
+
+            player = Restart();
+            yield return null;
+            Assert.That((player.Panel.Title, player.Home.Owns(Upgrade.Couch)), Is.EqualTo(("Choose a character", false)));
+            yield return Tap(keys.eKey);
+            Assert.That((player.Panel, player.Look.Name, player.Look.Hair, player.Cash, player.Worn.Contains(hat), player.Closet.Count),
+                Is.EqualTo(((Panel)null, "Robin", 3, Player.StartingCash + 1000, true, 4)));
+            Assert.That((player.Pack.Count(Item.Fish), player.Pack.Holding(Item.FishingPole), player.Home.Owns(Upgrade.Couch)), Is.EqualTo((2, true, true)));
+            Assert.That(game.Vehicles.Where(v => v.Owner == player).Select(v => v.Kind), Is.EquivalentTo(new[] { VehicleKind.Bicycle, VehicleKind.Motorcycle }));
+        }
+
+        [UnityTest]
+        public IEnumerator ASavedCharacterIsDeletedOnlyAfterAWarning()
+        {
+            Restart();
+            Saves.Write(new CharacterSave { Id = "robin", Look = new Appearance { Name = "Robin" }, Closet = Looks.Starter(0), Worn = Looks.Starter(0) });
+            var player = Restart();
+            // Down to "Delete a character...", then choose Robin.
+            foreach (var key in new[] { keys.sKey, keys.sKey, keys.eKey, keys.eKey }) yield return Tap(key);
+            Assert.That((player.Panel.Title, player.Panel.Rows()[player.Panel.Choice].Label, Saves.All().Count), Is.EqualTo(("Delete Robin?", "Keep Robin", 1)));
+
+            yield return Tap(keys.sKey);
+            yield return Tap(keys.eKey);
+            Assert.That(Saves.All(), Is.Empty);
+            Assert.That(player.Panel.Rows().Select(row => row.Label), Is.EqualTo(new[] { "New character" }));
         }
     }
 }

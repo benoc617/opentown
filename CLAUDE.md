@@ -44,6 +44,9 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Signals.cs` — traffic lights on mast arms and walk signs for the grid, all on one 48-second clock (`Clock`, `Rate`). A walk sign shows white for 15 seconds, then flashes for the 9 the slowest walker needs before the cross traffic's green.
   - `OldTown.cs` — the district north of the grid: ring road, diagonal avenues, prism and round buildings.
   - `Tower.cs` — the one building per block you can enter: shop at street level, floors joined by a zig-zag stairwell and an elevator, glass all round, a hut with a door onto the roof. Another building per block is solid with a roof ladder.
+  - `Figure.cs` — the jointed figure every person uses (lathed parts from `Build.Lathe`, poses, clothing covers), plus `Appearance`, `Garment` and the `Looks` ranges they index.
+  - `Panels.cs`, `PlayerPanels.cs` — a `Panel` is a full-attention list of `Row`s (appearance editor, wardrobe, clothes store, character list). While one is open the player stands still facing the camera.
+  - `Saves.cs` — `CharacterSave` and the JSON files under `persistentDataPath/Characters`. `Game.Record` builds a save; `Game.Load` applies one.
   - `Items.cs` — the `Item` kinds, their models, and `Inventory` (a hand each side plus a backpack).
   - `Businesses.cs` — `FishMarket`, and `ServiceJob`, the timed counter shift shared by the diner and the grocery store (they differ only in their goods). `Sea.cs` — fishing areas and their fish.
   - `Door.cs`, `Elevator.cs` — moving parts. They live under the layout's `Moving` group, not the town, because the town's meshes are merged and can't move.
@@ -84,6 +87,8 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - Every junction needs at least two roads, or traffic reaching a dead end has nowhere to go.
 - A roof slab must not overhang a wall with a ladder, or it blocks the climber's head.
 - Tests park their own vehicles with `Parked(kind)`; the only vehicle a new game contains is each player's bicycle.
+- `Game.Launch` turns saving on by setting `Saves.Folder`; tests set it to null in `Setup` so they never see the character list or touch real saves. `Restart()` in the tests turns it on in a temporary folder.
+- A new `Style` or `Slot` must go at the end of its enum: saves store them as numbers.
 - Tests call `game.Populate(0, 0)` first so townspeople and traffic can't wander into them.
 - In tests, queue one input event per frame (`Hold` and `Tap` do this). Two in one frame overwrite each other's key state.
 - Unity 6.7 warns on static state (UAL0010/UAL0013). Mark such types `[AutoStaticsCleanup]` and `partial`.
@@ -101,6 +106,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 | Inventory: move things between hands and backpack | I | D-pad up |
 | Step through a list (elevator floors, computer) | Space / Shift | A / B |
 | Map (then move, Space/A next place, E/Y go, Shift/B clear) | M; mouse to point, click to go, right-click to clear | Select |
+| Panels (mirror, wardrobe, clothes store, characters) | W / S choose, A / D change, E select | Stick, Y |
 | Free or recapture the mouse pointer | Esc, then click | |
 
 ## Status
@@ -114,6 +120,10 @@ Any vehicle left in a player's garage becomes theirs and is repaired. Owned vehi
 Water over a person's neck or a vehicle's wheels drains health.
 
 Players carry one item in each hand and stowable items in a 10-slot backpack. Anything picked up goes to a free hand; each hand has its own action button; the inventory screen moves things between hands and backpack. With a fishing pole in hand, Use casts from the shore into one of the bright patches (`FishingArea`); press it again on the bite to land a fish. Each patch holds five fish and restocks four minutes after it is emptied. The fish market (tower nearest the sea) buys fish at $5 and sells a pole for $1. The diner (tower north of the homes) runs a timed shift: take an order at the counter, fetch the item, hand it over with the action for the hand holding it, and get $15 an order at the end. Starting a shift stows what you hold and shuts the backpack; the grocery store (east of the park) runs the same job with apples, bread and milk. Pay is totalled at the end (about $300 for a good shift). A customer kept waiting 25 seconds, or handed the wrong dish, flashes red and leaves, and the time left in the shift is halved. Both are damage-free inside.
+
+Everyone is a jointed figure with their own height, build, skin, hair and eye colour and clothes in four layers (hat, top, bottom, shoes; a dress covers top and bottom). Townspeople get random looks. The clothes store (tower north-east of the park) sells twelve kinds of garment in eight colours; what you buy is worn at once and kept in the bedroom wardrobe, which changes one layer at a time. The bathroom mirror edits appearance and name.
+
+A save is one character: looks, clothes, cash, what they carry, home upgrades and vehicles. A joining player picks a saved character, makes a new one in the mirror's editor, or deletes one after a warning. The game writes a character's file within two seconds of any change and on quitting; the town is not saved.
 
 Nobody dies on screen. A hurt townsperson flashes yellow, then red when badly hurt, falls over at zero health, vanishes after 90 seconds and is replaced out of sight. A knocked-out player wakes at home a few seconds later and pays a hospital fee.
 

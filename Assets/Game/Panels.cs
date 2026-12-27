@@ -1,0 +1,220 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace OpenTown
+{
+    /// One line of a panel: a value to change left and right, something to select, or both.
+    public class Row
+    {
+        public string Label, Value;
+        public Action<int> Change;
+        public Action Pick;
+    }
+
+    /// A full-attention screen. While one is open the player stands still, facing the camera.
+    public class Panel
+    {
+        public string Title, Note;
+        public Func<List<Row>> Rows;
+        public int Choice;
+    }
+
+    /// The panels a player can open: the appearance editor, the wardrobe, the clothes store and the character list.
+    public static class Panels
+    {
+        static readonly string[] heights = { "Short", "Shorter", "Medium", "Taller", "Tall" }, builds = { "Slim", "Lean", "Medium", "Solid", "Broad" };
+        static readonly string[] hairs = { "Black", "Brown", "Light brown", "Blond", "Red", "Grey" }, eyes = { "Brown", "Blue", "Green", "Grey", "Hazel" };
+        static readonly string[] names = { "Alex", "Sam", "Riley", "Jordan", "Casey", "Morgan", "Robin", "Quinn", "Avery", "Jamie", "Taylor", "Skye" };
+
+        static string Title(string text) => char.ToUpper(text[0]) + text[1..];
+
+        static int Turn(int value, int by, int count, bool wrap) => wrap ? (value + by + count) % count : Math.Clamp(value + by, 0, count - 1);
+
+        /// The mirror, and the first screen of a new character: name, size and colouring.
+        public static Panel Appearance(Player player, string title, string done, Action finish)
+        {
+            var look = player.Look;
+            Row Dial(string label, string value, Action<int> change) => new()
+            {
+                Label = label, Value = value,
+                Change = by =>
+                {
+                    change(by);
+                    player.Refresh();
+                },
+            };
+            return new Panel
+            {
+                Title = title,
+                Rows = () => new List<Row>
+                {
+                    new()
+                    {
+                        Label = "Name", Value = player.Typing ? look.Name + "_" : look.Name,
+                        Change = by => look.Name = names[Turn(Array.IndexOf(names, look.Name), by, names.Length, true)],
+                        Pick = player.StartTyping,
+                    },
+                    Dial("Height", heights[look.Height], by => look.Height = Turn(look.Height, by, heights.Length, false)),
+                    Dial("Build", builds[look.Build], by => look.Build = Turn(look.Build, by, builds.Length, false)),
+                    Dial("Skin", $"Tone {look.Skin + 1}", by => look.Skin = Turn(look.Skin, by, Looks.Skins.Length, true)),
+                    Dial("Hair", hairs[look.Hair], by => look.Hair = Turn(look.Hair, by, hairs.Length, true)),
+                    Dial("Eyes", eyes[look.Eyes], by => look.Eyes = Turn(look.Eyes, by, eyes.Length, true)),
+                    new() { Label = done, Pick = finish },
+                },
+                Note = player.Pad == null ? "Select Name to type one." : null,
+            };
+        }
+
+        /// Everything the player owns, one layer to a row.
+        public static Panel Wardrobe(Player player)
+        {
+            Row Layer(Slot slot)
+            {
+                var choices = player.Closet.Where(g => g.Slot == slot).ToList();
+                var worn = player.Worn.FindIndex(g => g.Slot == slot);
+                var optional = slot is Slot.Hat or Slot.Shoes;
+                // "None" comes after the last garment for the layers that can be left off.
+                var count = choices.Count + (optional ? 1 : 0);
+                var at = worn < 0 ? choices.Count : choices.IndexOf(player.Worn[worn]);
+                var value = worn >= 0 ? Title(player.Worn[worn].Name) : optional ? "None" : "Covered by the dress";
+                return new Row
+                {
+                    Label = slot.ToString(), Value = value,
+                    Change = by =>
+                    {
+                        if (count == 0) return;
+                        var next = worn < 0 && !optional ? (by > 0 ? 0 : count - 1) : (at + by + count) % count;
+                        if (next == choices.Count) player.Worn.RemoveAll(g => g.Slot == slot);
+                        else Looks.Wear(player.Worn, choices[next], player.Closet);
+                        player.Refresh();
+                    },
+                };
+            }
+            return new Panel
+            {
+                Title = "Wardrobe",
+                Rows = () => new List<Row> { Layer(Slot.Hat), Layer(Slot.Top), Layer(Slot.Bottom), Layer(Slot.Shoes), new() { Label = "Done", Pick = () => player.Open(null) } },
+            };
+        }
+
+        /// The clothes store: pick a kind and a colour, see it on, and buy it.
+        public static Panel Store(Player player)
+        {
+            var (style, color) = (0, 0);
+            Garment Chosen() => new((Style)style, color);
+            void TryOn()
+            {
+                var outfit = new List<Garment>(player.Worn);
+                Looks.Wear(outfit, Chosen(), player.Closet);
+                player.Show(player.Look, outfit);
+            }
+            TryOn();
+            return new Panel
+            {
+                Title = "Clothes store",
+                Rows = () =>
+                {
+                    var garment = Chosen();
+                    var owned = player.Closet.Contains(garment);
+                    return new List<Row>
+                    {
+                        new()
+                        {
+                            Label = "Kind", Value = Title(Looks.StyleNames[style]),
+                            Change = by =>
+                            {
+                                style = Turn(style, by, Looks.StyleNames.Length, true);
+                                TryOn();
+                            },
+                        },
+                        new()
+                        {
+                            Label = "Colour", Value = Looks.ClothNames[color],
+                            Change = by =>
+                            {
+                                color = Turn(color, by, Looks.Cloth.Length, true);
+                                TryOn();
+                            },
+                        },
+                        new()
+                        {
+                            Label = owned ? "Wear it" : player.Cash < garment.Price ? "Not enough cash" : "Buy it", Value = owned ? "owned" : $"${garment.Price}",
+                            Pick = () =>
+                            {
+                                if (!owned && !player.Spend(garment.Price)) return;
+                                if (!owned) player.Closet.Add(garment);
+                                Looks.Wear(player.Worn, garment, player.Closet);
+                            },
+                        },
+                        new() { Label = "Leave", Pick = () => player.Open(null) },
+                    };
+                },
+                Note = "What you buy also goes to the wardrobe at home.",
+            };
+        }
+
+        /// Shown when a player joins: their saved characters, a new one, and a way to delete.
+        public static Panel Characters(Game game, Player player)
+        {
+            return new Panel
+            {
+                Title = "Choose a character",
+                Rows = () =>
+                {
+                    var saved = game.Available();
+                    var rows = saved.Select(save => new Row
+                    {
+                        Label = save.Look.Name, Value = $"${save.Cash}",
+                        Pick = () =>
+                        {
+                            game.Load(player, save);
+                            player.Open(null);
+                        },
+                    }).ToList();
+                    rows.Add(new Row { Label = "New character", Pick = () => player.Open(Fresh(game, player)) });
+                    if (saved.Count > 0) rows.Add(new Row { Label = "Delete a character...", Pick = () => player.Open(Deleting(game, player)) });
+                    return rows;
+                },
+            };
+        }
+
+        /// The appearance editor for someone new. Nothing is saved until they choose to start.
+        public static Panel Fresh(Game game, Player player) => Appearance(player, "New character", "Start playing", () =>
+        {
+            game.Enrol(player);
+            player.Open(null);
+        });
+
+        static Panel Deleting(Game game, Player player) => new()
+        {
+            Title = "Delete which character?",
+            Rows = () =>
+            {
+                var rows = game.Available().Select(save => new Row { Label = save.Look.Name, Value = $"${save.Cash}", Pick = () => player.Open(Confirm(game, player, save)) }).ToList();
+                rows.Add(new Row { Label = "Back", Pick = () => player.Open(Characters(game, player)) });
+                return rows;
+            },
+        };
+
+        /// The warning before a delete. It opens on the row that keeps the character.
+        static Panel Confirm(Game game, Player player, CharacterSave save) => new()
+        {
+            Title = $"Delete {save.Look.Name}?",
+            Note = $"{save.Look.Name} and everything they own will be gone for good. This can't be undone.",
+            Rows = () => new List<Row>
+            {
+                new() { Label = $"Keep {save.Look.Name}", Pick = () => player.Open(Characters(game, player)) },
+                new()
+                {
+                    Label = "Delete forever",
+                    Pick = () =>
+                    {
+                        Saves.Delete(save.Id);
+                        player.Open(Characters(game, player));
+                    },
+                },
+            },
+        };
+    }
+}

@@ -33,7 +33,8 @@ namespace OpenTown
             if (Status != null) Caption(Status, unit * 0.6f, area.width, text);
             if (Message != null) Caption(Message, unit * 3, area.width, text);
             // The open map's key guide sits where the inventory panel goes.
-            if (!MapOpen) DrawInventory(area, unit);
+            if (Panel != null) DrawPanel(area, unit);
+            else if (!MapOpen) DrawInventory(area, unit);
             if (Lift != null) DrawFloors(area, unit, text);
             if (Menu != null) DrawMenu(area, unit);
             DrawMapFrame(area, unit, text);
@@ -54,6 +55,28 @@ namespace OpenTown
             var width = unit * 13;
             for (var i = 0; i < lines.Length; i++)
                 GUI.Box(new Rect(area.width - width - unit, area.height - unit * (1 + (lines.Length - i) * 1.4f), width, unit * 1.3f), lines[i], small);
+        }
+
+        /// The open panel: a title, its rows with the chosen one marked, and how to work it.
+        void DrawPanel(Rect area, float unit)
+        {
+            var line = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.85f), alignment = TextAnchor.MiddleLeft };
+            var note = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.7f), alignment = TextAnchor.MiddleCenter, wordWrap = true };
+            var width = Mathf.Min(unit * 18, area.width - unit * 2);
+            var left = area.width - width - unit;
+            GUI.Box(new Rect(left, unit * 3, width, unit * 1.7f), Panel.Title, new GUIStyle(line) { alignment = TextAnchor.MiddleCenter });
+            var rows = Panel.Rows();
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                GUI.color = i == Panel.Choice ? Color.yellow : Color.white;
+                var text = row.Change != null ? $"  {row.Label}    <  {row.Value}  >" : row.Value != null ? $"  {row.Label}    {row.Value}" : "  " + row.Label;
+                GUI.Box(new Rect(left, unit * (5 + i * 1.7f), width, unit * 1.5f), text, line);
+            }
+            GUI.color = Color.white;
+            var keys = Typing ? "Type a name.   Enter: done"
+                : Pad != null ? "Stick: choose and change   Y: select" : "W / S: choose   A / D: change   E: select";
+            GUI.Box(new Rect(left, unit * (5.3f + rows.Count * 1.7f), width, unit * (Panel.Note != null ? 3.4f : 1.4f)), Panel.Note != null ? $"{Panel.Note}\n{keys}" : keys, note);
         }
 
         /// A list to choose from, with the highlighted row marked.
@@ -105,7 +128,7 @@ namespace OpenTown
             if (!MapOpen) return;
             // Key to the icons, down the right-hand side of the map.
             var entry = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.75f), alignment = TextAnchor.MiddleLeft };
-            var kinds = new[] { (MapIcon.Home, "Home"), (MapIcon.VehicleStore, "Vehicle store"), (MapIcon.FishMarket, "Fish market"), (MapIcon.Diner, "Diner"), (MapIcon.Grocery, "Grocery"), (MapIcon.Shop, "Shop") };
+            var kinds = new[] { (MapIcon.Home, "Home"), (MapIcon.VehicleStore, "Vehicle store"), (MapIcon.FishMarket, "Fish market"), (MapIcon.Diner, "Diner"), (MapIcon.Grocery, "Grocery"), (MapIcon.Clothes, "Clothes"), (MapIcon.Shop, "Shop") };
             for (var i = 0; i < kinds.Length; i++)
             {
                 var row = new Rect(frame.xMax + unit * 0.5f, frame.y + i * unit * 1.5f, unit * 7.5f, unit * 1.3f);

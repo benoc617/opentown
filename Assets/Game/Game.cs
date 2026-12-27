@@ -35,6 +35,7 @@ namespace OpenTown
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Launch()
         {
+            Saves.Folder = System.IO.Path.Combine(Application.persistentDataPath, "Characters");
             if (FindAnyObjectByType<Game>() == null) new GameObject("Game").AddComponent<Game>();
         }
 
@@ -65,6 +66,10 @@ namespace OpenTown
         int Capacity(Home home, Berth berth) => berth == Berth.Garage ? home.GarageSpots.Length : 1;
 
         IEnumerable<Vehicle> Owned(Player player, Berth berth) => Vehicles.Where(v => v.Owner == player && BerthFor(v.Kind) == berth);
+
+        const float SaveInterval = 2;
+        readonly Dictionary<Player, string> written = new();
+        float nextSave;
 
         void Awake()
         {
@@ -98,6 +103,11 @@ namespace OpenTown
         void Update()
         {
             SyncPlayers();
+            if (Time.unscaledTime >= nextSave)
+            {
+                nextSave = Time.unscaledTime + SaveInterval;
+                SaveAll();
+            }
             CaptureMouse();
             foreach (var coin in Cash) coin.Rotate(0, 120 * Time.deltaTime, 0);
             Upkeep();
@@ -258,11 +268,17 @@ namespace OpenTown
                 Players.Add(player);
                 Characters.Add(player);
                 Deliver(player, VehicleKind.Bicycle);
+                // A joining player chooses who to be; with nobody saved yet they go straight to making someone.
+                if (Saves.On) player.Open(Available().Count > 0 ? Panels.Characters(this, player) : Panels.Fresh(this, player));
             }
             while (Players.Count > wanted)
             {
                 var leaving = Players[^1];
-                foreach (var bicycle in Vehicles.Where(v => v.Owner == leaving && v.Kind == VehicleKind.Bicycle).ToList()) Remove(bicycle);
+                Save(leaving);
+                // A saved character takes everything with them, leaving the home empty for whoever joins next.
+                var theirs = Vehicles.Where(v => v.Owner == leaving && (v.Kind == VehicleKind.Bicycle || leaving.SaveId != null)).ToList();
+                foreach (var vehicle in theirs) Remove(vehicle);
+                if (leaving.SaveId != null) Furnish(leaving.Home, new List<Upgrade>());
                 Characters.Remove(leaving);
                 Players.RemoveAt(Players.Count - 1);
                 Destroy(leaving.gameObject);
@@ -273,6 +289,59 @@ namespace OpenTown
                 Players[i].View.rect = Viewport(i, Players.Count);
             }
         }
+
+        /// Saved characters nobody is playing right now.
+        public List<CharacterSave> Available() => Saves.All().Where(save => Players.All(player => player.SaveId != save.Id)).ToList();
+
+        /// Makes a new character of this player as they stand, and saves it for the first time.
+        public void Enrol(Player player)
+        {
+            player.SaveId = System.Guid.NewGuid().ToString("N");
+            Save(player);
+        }
+
+        /// Turns a player into a saved character and gives their home what that character owns.
+        public void Load(Player player, CharacterSave save)
+        {
+            player.Become(save);
+            Furnish(player.Home, save.Upgrades);
+            foreach (var vehicle in Vehicles.Where(v => v.Owner == player).ToList()) Remove(vehicle);
+            foreach (var kind in save.Vehicles) Deliver(player, kind);
+            written[player] = Record(player);
+        }
+
+        void Furnish(Home home, List<Upgrade> owned)
+        {
+            foreach (Upgrade upgrade in System.Enum.GetValues(typeof(Upgrade))) home.Install(upgrade, owned.Contains(upgrade));
+        }
+
+        string Record(Player player) => JsonUtility.ToJson(new CharacterSave
+        {
+            Id = player.SaveId, Look = player.Look, Closet = player.Closet, Worn = player.Worn, Cash = player.Cash,
+            Left = (int?)player.Pack.Left ?? -1, Right = (int?)player.Pack.Right ?? -1,
+            Pack = player.Pack.Contents.SelectMany(entry => Enumerable.Repeat(entry.item, entry.count)).ToList(),
+            Upgrades = System.Enum.GetValues(typeof(Upgrade)).Cast<Upgrade>().Where(player.Home.Owns).ToList(),
+            Vehicles = Vehicles.Where(v => v.Owner == player).Select(v => v.Kind).ToList(),
+        });
+
+        /// Writes a character's file if anything about them has changed. A shift's borrowed goods are never saved.
+        void Save(Player player)
+        {
+            if (!Saves.On || player.SaveId == null || player.Job != null) return;
+            var record = Record(player);
+            if (written.TryGetValue(player, out var last) && last == record) return;
+            written[player] = record;
+            var save = JsonUtility.FromJson<CharacterSave>(record);
+            save.Played = System.DateTime.UtcNow.Ticks;
+            Saves.Write(save);
+        }
+
+        public void SaveAll()
+        {
+            foreach (var player in Players) Save(player);
+        }
+
+        void OnApplicationQuit() => SaveAll();
 
         public static Rect Viewport(int index, int count) => count switch
         {

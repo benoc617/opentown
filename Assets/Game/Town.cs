@@ -11,7 +11,7 @@ namespace OpenTown
         /// The sea lies east of the shore; its bed slopes down to SeaDepth at the edge of the world.
         public const float Shore = 160, WaterLevel = -0.5f, SeaDepth = 4.5f;
         /// The buildings fitted out as workplaces: the one nearest the sea and the one north of the homes.
-        public static readonly Vector3 FishMarketSite = new(102, 0, 42), DinerSite = new(-78, 0, 42), GrocerySite = new(42, 0, -18);
+        public static readonly Vector3 FishMarketSite = new(102, 0, 42), DinerSite = new(-78, 0, 42), GrocerySite = new(42, 0, -18), ClothesSite = new(42, 0, 42);
 
         /// True over water deep enough to fish in.
         public static bool InSea(Vector3 point) => point.x > Shore + 3.5f && point.x < HalfSize && point.z > -HalfSize && point.z < North;
@@ -110,7 +110,7 @@ namespace OpenTown
                     if (x > 0 && z > 0)
                     {
                         var business = at == FishMarketSite ? Tower.Business.FishMarket : at == DinerSite ? Tower.Business.Diner
-                            : at == GrocerySite ? Tower.Business.Grocery : Tower.Business.Shop;
+                            : at == GrocerySite ? Tower.Business.Grocery : at == ClothesSite ? Tower.Business.Clothes : Tower.Business.Shop;
                         Tower.Create(town, layout, at, Mathf.Clamp(Mathf.RoundToInt(height / Tower.Storey), 2, 6), paint, business);
                         continue;
                     }

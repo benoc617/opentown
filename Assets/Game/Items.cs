@@ -76,6 +76,14 @@ namespace OpenTown
         public bool Has(Item item) => Holding(item) || Count(item) > 0;
         public IEnumerable<(Item item, int count)> Contents => pack.Select(entry => (entry.Key, entry.Value));
 
+        /// Replaces everything carried, for loading a saved character.
+        public void Restore(Item? left, Item? right, List<Item> packed)
+        {
+            (Left, Right) = (left, right);
+            pack.Clear();
+            foreach (var item in packed) pack[item] = Count(item) + 1;
+        }
+
         /// Puts items in the backpack; false, changing nothing, if they don't fit or can't be stowed.
         public bool Add(Item item, int count = 1)
         {

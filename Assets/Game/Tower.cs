@@ -6,7 +6,7 @@ namespace OpenTown
     /// elevator, glass windows all round, and a door out onto the roof.
     public class Tower
     {
-        public enum Business { Shop, FishMarket, Diner, Grocery }
+        public enum Business { Shop, FishMarket, Diner, Grocery, Clothes }
 
         public const float Storey = 4, Half = 9;
         const float Wall = 0.4f, Inner = Half - Wall, Line = Half - Wall / 2;
@@ -35,6 +35,24 @@ namespace OpenTown
         static float Lane(int flight) => Rises(flight) ? LaneA : LaneB;
         static float TopEnd(int flight) => Rises(flight) ? FlightHigh : FlightLow;
 
+        /// The clothes store: a clerk, dressed mannequins in the window, and a T-shirt for a sign.
+        void FitClothes(TownLayout layout)
+        {
+            Figure.Create(root, Looks.RandomLook(9), Looks.RandomOutfit(9)).Root.localPosition = new Vector3(3, 0, -7.4f);
+            for (var i = 0; i < 3; i++)
+            {
+                var stand = new Vector3(6.6f, 0.2f, 3.2f + i * 1.9f);
+                Box(stand.x, 0.1f, stand.z, 1, 0.2f, 1, wood);
+                var mannequin = Figure.Create(root, new Appearance { Skin = 0, Hair = 5 }, Looks.RandomOutfit(40 + i * 3)).Root;
+                mannequin.SetLocalPositionAndRotation(stand, Quaternion.Euler(0, 90, 0));
+            }
+            var pink = MapView.IconColor(MapIcon.Clothes);
+            Box(Half + 0.9f, 5.6f, 0, 0.2f, 2.4f, 2, pink, solid: false);
+            Box(Half + 0.9f, 6.4f, 0, 0.2f, 0.8f, 3.6f, pink, solid: false);
+            layout.ClothesCounter = Center + new Vector3(3, 0, -4.8f);
+            layout.Spots.Add(new Spot { Position = layout.ClothesCounter, Label = _ => "Browse clothes", Use = player => player.Open(Panels.Store(player)) });
+        }
+
         public static Tower Create(Transform town, TownLayout layout, Vector3 center, int floors, Color paint, Business business = Business.Shop)
         {
             var tower = new Tower { Center = center, Floors = floors, paint = paint, root = Build.Group(town, "Tower") };
@@ -44,10 +62,11 @@ namespace OpenTown
 
             // Street level: a shop floor, counter, awning and sliding entrance on the +X face.
             tower.Box(0, 0.03f, 0, Inner * 2, 0.04f, Inner * 2, floor, solid: false);
-            if (business is Business.Shop or Business.FishMarket) tower.Box(3, 0.55f, -6, 5, 1.1f, 1, wood);
+            if (business is Business.Shop or Business.FishMarket or Business.Clothes) tower.Box(3, 0.55f, -6, 5, 1.1f, 1, wood);
             if (business == Business.FishMarket) layout.FishMarket = FishMarket.Fit(tower, layout);
             if (business == Business.Diner) layout.Diner = ServiceJob.Fit(tower, layout, Item.Burger, Item.Fries, Item.Drink);
             if (business == Business.Grocery) layout.Grocery = ServiceJob.Fit(tower, layout, Item.Apple, Item.Bread, Item.Milk);
+            if (business == Business.Clothes) tower.FitClothes(layout);
             if (business != Business.Shop)
             {
                 // Workplaces are damage-free and show up as places to go on the map.
@@ -67,6 +86,7 @@ namespace OpenTown
                 Business.FishMarket => MapIcon.FishMarket,
                 Business.Diner => MapIcon.Diner,
                 Business.Grocery => MapIcon.Grocery,
+                Business.Clothes => MapIcon.Clothes,
                 _ => MapIcon.Shop,
             };
             layout.Icons.Add((center, icon, MapView.IconColor(icon)));

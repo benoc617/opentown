@@ -64,6 +64,7 @@ namespace OpenTown
 
         static float HudUnit => Mathf.Max(14f, Screen.height / 36f);
 
+        const float PanelView = 3.4f;
         const float WalkSpeed = 6, ClimbSpeed = 4, ReachDistance = 2.5f, SpotReach = 1.8f, BailSpeed = 5, BailDamage = 0.8f;
         const float CursorSpeed = 150, RouteInterval = 0.5f, CastDistance = 6, BiteWindow = 2, MessageTime = 3;
 
@@ -83,7 +84,8 @@ namespace OpenTown
             var player = Build.Group(game.transform, $"Player {home.Index + 1}", Build.ActorLayer).gameObject.AddComponent<Player>();
             player.game = game;
             player.Home = home;
-            player.CreateBody(new Appearance { Name = $"Player {home.Index + 1}" }, Looks.Starter(ShirtColors[home.Index]));
+            player.Closet = Looks.Starter(ShirtColors[home.Index]);
+            player.CreateBody(new Appearance { Name = $"Player {home.Index + 1}" }, new List<Garment>(player.Closet));
             // One hidden model of every item at each hand; ShowHands reveals whichever is held.
             for (var hand = 0; hand < 2; hand++)
                 foreach (Item item in System.Enum.GetValues(typeof(Item)))
@@ -219,6 +221,12 @@ namespace OpenTown
         {
             var controls = Controls.Read(Pad, Index == 0);
             Soak();
+            if (Panel != null)
+            {
+                RunPanel(controls);
+                Animate();
+                return;
+            }
             if (controls.Map) (MapOpen, MapCursor) = (!MapOpen, transform.position);
             if (MapOpen)
             {
@@ -394,9 +402,10 @@ namespace OpenTown
 
         void LateUpdate()
         {
-            var target = transform.position + Vector3.up * 1.6f;
-            var back = Quaternion.Euler(pitch, yaw, 0) * Vector3.back;
-            var distance = !Riding ? 7f : Vehicle.Flies ? 15f : 11f;
+            // A panel turns the camera round to look at the character from the front.
+            var target = transform.position + Vector3.up * (Panel != null ? 1.05f : 1.6f);
+            var back = Panel != null ? (model.forward + Vector3.up * 0.12f).normalized : Quaternion.Euler(pitch, yaw, 0) * Vector3.back;
+            var distance = Panel != null ? PanelView : !Riding ? 7f : Vehicle.Flies ? 15f : 11f;
             if (Physics.SphereCast(target, 0.3f, back, out var hit, distance, ~(1 << Build.ActorLayer), QueryTriggerInteraction.Ignore))
                 distance = hit.distance;
             View.transform.position = target + back * distance;
@@ -406,6 +415,7 @@ namespace OpenTown
 
         void OnDestroy()
         {
+            StopTyping();
             if (Riding) Vehicle.Driver = null;
             if (View != null) Destroy(View.gameObject);
             StopFishing();
