@@ -8,20 +8,23 @@ namespace OpenTown
     public class Signals : MonoBehaviour
     {
         public const float Green = 14, Yellow = 2.5f, AllRed = 1.5f, WalkTime = 5;
-        const float Half = Green + Yellow + AllRed, Cycle = Half * 2, Curb = 5.9f;
+        const float Half = Green + Yellow + AllRed, Cycle = Half * 2, Curb = 5.9f, MastHeight = 6.4f;
 
         /// Seconds into the cycle, and how fast it runs; a rate of zero holds the lights as they are.
         public float Clock, Rate = 1;
 
-        static readonly Color go = new(0.2f, 0.9f, 0.3f), caution = new(1, 0.8f, 0.1f), stop = new(0.95f, 0.15f, 0.15f),
-            walk = Color.white, wait = new(1, 0.45f, 0.1f);
+        static readonly Color[] lit = { new(0.95f, 0.15f, 0.15f), new(1, 0.8f, 0.1f), new(0.2f, 0.9f, 0.3f) };
+        static readonly Color[] unlit = { new(0.28f, 0.06f, 0.06f), new(0.3f, 0.24f, 0.05f), new(0.06f, 0.24f, 0.1f) };
+        static readonly Color walk = Color.white, wait = new(1, 0.45f, 0.1f);
 
-        readonly List<Renderer> northSouthLamps = new(), eastWestLamps = new(), crossNorthSouthSigns = new(), crossEastWestSigns = new();
+        /// The red, yellow and green lamps of every head facing north-south traffic, and of every east-west one.
+        readonly List<Renderer>[] northSouth = { new(), new(), new() }, eastWest = { new(), new(), new() };
+        readonly List<Renderer> crossNorthSouthSigns = new(), crossEastWestSigns = new();
 
         public static Signals Create(Transform town, TownLayout layout)
         {
             var signals = Build.Group(layout.Moving, "Signals").gameObject.AddComponent<Signals>();
-            Color steel = new(0.3f, 0.3f, 0.33f);
+            Color steel = new(0.3f, 0.3f, 0.33f), housing = new(0.12f, 0.12f, 0.14f);
             for (var node = 0; node < layout.Roads.Nodes.Count; node++)
             {
                 if (!layout.Roads.Signal[node]) continue;
@@ -29,11 +32,23 @@ namespace OpenTown
                 foreach (var z in new[] { -1, 1 })
                 {
                     var foot = layout.Roads.Nodes[node] + new Vector3(x * Curb, 0, z * Curb);
-                    Build.Part(town, PrimitiveType.Cylinder, foot + Vector3.up * 2.6f, new Vector3(0.18f, 2.6f, 0.18f), steel);
-                    Build.Part(town, PrimitiveType.Cube, foot + Vector3.up * 5.4f, new Vector3(0.7f, 0.9f, 0.7f), steel);
-                    // Drivers keep right, so the corner to their right as they arrive carries their light.
-                    var lamp = Build.Part(signals.transform, PrimitiveType.Sphere, foot + Vector3.up * 5.4f, Vector3.one * 0.85f, stop);
-                    (x * z < 0 ? signals.northSouthLamps : signals.eastWestLamps).Add(lamp.GetComponent<Renderer>());
+                    Build.Part(town, PrimitiveType.Cylinder, foot + Vector3.up * (MastHeight / 2), new Vector3(0.22f, MastHeight / 2, 0.22f), steel);
+
+                    // Drivers keep right, and their light hangs over their lane on the far side of the junction.
+                    // So each corner's arm reaches back over the lane arriving on its right-hand side.
+                    var forNorthSouth = x * z > 0;
+                    var reach = forNorthSouth ? Vector3.left * x : Vector3.back * z;
+                    var facing = forNorthSouth ? Vector3.back * z : Vector3.left * x;
+                    var span = Curb - RoadGraph.Lane;
+                    var arm = Build.Part(town, PrimitiveType.Cube, foot + reach * ((span + 0.6f) / 2) + Vector3.up * MastHeight, Vector3.one * 0.16f + new Vector3(Mathf.Abs(reach.x), 0, Mathf.Abs(reach.z)) * (span + 0.6f), steel);
+                    var head = foot + reach * span + Vector3.up * (MastHeight - 0.9f);
+                    Build.Part(town, PrimitiveType.Cube, head, new Vector3(0.55f, 1.5f, 0.55f), housing);
+                    for (var lamp = 0; lamp < 3; lamp++)
+                    {
+                        var bulb = Build.Part(signals.transform, PrimitiveType.Sphere, head + facing * 0.24f + Vector3.up * (0.48f - lamp * 0.48f), Vector3.one * 0.4f, unlit[lamp]);
+                        (forNorthSouth ? signals.northSouth : signals.eastWest)[lamp].Add(bulb.GetComponent<Renderer>());
+                    }
+
                     // Two walk signs a corner, each facing along the crossing it governs.
                     var across = Build.Part(signals.transform, PrimitiveType.Cube, foot + new Vector3(-x * 0.3f, 2.8f, 0), Vector3.one * 0.4f, wait);
                     signals.crossNorthSouthSigns.Add(across.GetComponent<Renderer>());
@@ -53,7 +68,8 @@ namespace OpenTown
         /// May a pedestrian set off across that road? Only early in the green of the traffic running alongside them.
         public bool Walk(bool crossesNorthSouth) => Phase(!crossesNorthSouth) < WalkTime;
 
-        Color Lamp(bool alongZ) => Phase(alongZ) < Green ? go : Phase(alongZ) < Green + Yellow ? caution : stop;
+        /// Which lamp is lit for that direction: 0 red, 1 yellow, 2 green.
+        int Lit(bool alongZ) => Phase(alongZ) < Green ? 2 : Phase(alongZ) < Green + Yellow ? 1 : 0;
 
         void Update()
         {
@@ -63,8 +79,11 @@ namespace OpenTown
 
         void Show()
         {
-            Paint(northSouthLamps, Lamp(true));
-            Paint(eastWestLamps, Lamp(false));
+            for (var lamp = 0; lamp < 3; lamp++)
+            {
+                Paint(northSouth[lamp], Lit(true) == lamp ? lit[lamp] : unlit[lamp]);
+                Paint(eastWest[lamp], Lit(false) == lamp ? lit[lamp] : unlit[lamp]);
+            }
             Paint(crossNorthSouthSigns, Walk(true) ? walk : wait);
             Paint(crossEastWestSigns, Walk(false) ? walk : wait);
         }
