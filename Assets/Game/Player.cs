@@ -3,63 +3,55 @@ using UnityEngine.InputSystem;
 
 namespace OpenTown
 {
-    [RequireComponent(typeof(CharacterController))]
-    public class Player : MonoBehaviour
+    public class Player : Character
     {
+        public const float MinPitch = -25, MaxPitch = 70;
+        public const int StartingCash = 50, HospitalFee = 25;
+
         public int Index { get; private set; }
         public Gamepad Pad { get; set; }
         public Camera View { get; private set; }
-        public Vehicle Vehicle { get; private set; }
+        public int Cash { get; private set; } = StartingCash;
         public string Prompt { get; private set; }
         public string Tip { get; private set; }
-        public bool Tumbling => tumble > 0;
         public bool AvatarVisible => model.gameObject.activeSelf;
 
-        const float WalkSpeed = 6, JumpSpeed = 7, Gravity = 20, ReachDistance = 2.5f;
-        public const float MinPitch = -25, MaxPitch = 70;
-        const float BailSpeed = 5, TumbleTime = 1.2f, TumbleFriction = 25;
+        const float WalkSpeed = 6, ReachDistance = 2.5f, BailSpeed = 5, BailDamage = 0.8f;
+        const float VehicleBarRange = 40, CharacterBarRange = 30;
         static readonly Color[] colors = { new(0.2f, 0.45f, 0.9f), new(0.9f, 0.3f, 0.3f), new(0.3f, 0.75f, 0.4f), new(0.65f, 0.4f, 0.85f) };
 
         Game game;
-        CharacterController body;
-        Transform model;
-        float yaw, pitch = 20, fallSpeed, tumble;
-        Vector3 momentum, rollDirection;
+        float yaw, pitch = 20;
+
+        public static Vector3 SpawnPoint(int index) => Town.ParkCenter + new Vector3(index * 2 - 3, 0, -6);
 
         public static Player Spawn(Game game, int index)
         {
             var player = Build.Group(game.transform, $"Player {index + 1}", Build.ActorLayer).gameObject.AddComponent<Player>();
             player.game = game;
             player.Index = index;
-            player.body = player.GetComponent<CharacterController>();
-            player.body.height = 1.9f;
-            player.body.radius = 0.4f;
-            player.body.center = Vector3.up * 0.95f;
-            // The default threshold drops per-frame steps at very high frame rates.
-            player.body.minMoveDistance = 0;
-
-            player.model = Build.Group(player.transform, "Model", Build.ActorLayer);
-            Build.Part(player.model, PrimitiveType.Capsule, Vector3.up * 0.7f, new Vector3(0.7f, 0.7f, 0.7f), colors[index % colors.Length]);
-            Build.Part(player.model, PrimitiveType.Sphere, Vector3.up * 1.6f, Vector3.one * 0.6f, new Color(0.96f, 0.8f, 0.65f));
+            player.CreateBody(colors[index % colors.Length]);
             Build.Part(player.model, PrimitiveType.Cube, new Vector3(0, 1.72f, 0.2f), new Vector3(0.5f, 0.1f, 0.35f), colors[index % colors.Length]);
 
             player.View = new GameObject($"Camera {index + 1}").AddComponent<Camera>();
             player.View.transform.SetParent(game.transform, false);
             player.View.farClipPlane = 600;
             if (index == 0) player.View.gameObject.AddComponent<AudioListener>();
-            player.Teleport(Town.ParkCenter + new Vector3(index * 2 - 3, 0, -6), 0);
+            player.Teleport(SpawnPoint(index), 0);
             return player;
         }
 
-        public void Teleport(Vector3 position, float facing)
+        public override void Teleport(Vector3 position, float facing)
         {
-            // A CharacterController overrides transform moves unless it is disabled first.
-            body.enabled = false;
-            transform.position = position;
-            model.localRotation = Quaternion.Euler(0, facing, 0);
+            base.Teleport(position, facing);
             yaw = facing;
-            fallSpeed = 0;
-            body.enabled = Vehicle == null;
+        }
+
+        /// Wakes up back at the park, minus the hospital's fee.
+        protected override void Recover()
+        {
+            Cash = Mathf.Max(0, Cash - HospitalFee);
+            Teleport(SpawnPoint(Index), 0);
         }
 
         void Update()
@@ -67,97 +59,51 @@ namespace OpenTown
             var controls = Controls.Read(Pad, Index == 0);
             yaw += controls.Look.x * 120 * Time.deltaTime;
             pitch = Mathf.Clamp(pitch - controls.Look.y * 90 * Time.deltaTime, MinPitch, MaxPitch);
-            if (Vehicle != null) Ride(controls);
+            if (Riding) Ride(controls);
             else Walk(controls);
         }
 
         void Walk(Controls controls)
         {
-            if (Tumbling)
-            {
-                Tumble();
-                return;
-            }
+            Prompt = null;
+            if (Incapacitated()) return;
 
             var direction = Quaternion.Euler(0, yaw, 0) * new Vector3(controls.Move.x, 0, controls.Move.y);
             if (direction.sqrMagnitude > 0.01f)
             {
-                var facing = Quaternion.LookRotation(direction);
-                model.localRotation = Quaternion.Slerp(model.localRotation, facing, 12 * Time.deltaTime);
+                Face(direction);
                 // Only forward motion pulls the camera round, so running toward it doesn't spin the view.
-                yaw = Mathf.LerpAngle(yaw, facing.eulerAngles.y, Mathf.Max(0, controls.Move.y) * 1.5f * Time.deltaTime);
+                yaw = Mathf.LerpAngle(yaw, Quaternion.LookRotation(direction).eulerAngles.y, Mathf.Max(0, controls.Move.y) * 1.5f * Time.deltaTime);
             }
-
-            if (body.isGrounded) fallSpeed = controls.Jump ? JumpSpeed : -1;
-            else fallSpeed -= Gravity * Time.deltaTime;
-            body.Move((direction * WalkSpeed + Vector3.up * fallSpeed) * Time.deltaTime);
+            body.Move((direction * WalkSpeed + Vector3.up * Fall(controls.Jump)) * Time.deltaTime);
+            Cash += game.CollectCash(transform.position);
 
             var nearby = game.FreeVehicleNear(transform.position, ReachDistance);
-            Prompt = nearby != null ? $"Drive {nearby.Kind}" : null;
-            if (nearby != null && controls.Interact) Enter(nearby);
-        }
-
-        /// Thrown clear of a moving vehicle: slide and roll with its momentum until it runs out.
-        void Tumble()
-        {
-            if (body.isGrounded)
-            {
-                fallSpeed = -1;
-                tumble -= Time.deltaTime;
-                momentum = Vector3.MoveTowards(momentum, Vector3.zero, TumbleFriction * Time.deltaTime);
-            }
-            else fallSpeed -= Gravity * Time.deltaTime;
-            body.Move((momentum + Vector3.up * fallSpeed) * Time.deltaTime);
-
-            Prompt = null;
-            model.RotateAround(transform.position + Vector3.up * 0.9f, Vector3.Cross(Vector3.up, rollDirection), 540 * Time.deltaTime);
-            if (!Tumbling) model.SetLocalPositionAndRotation(Vector3.zero, Quaternion.LookRotation(rollDirection));
+            if (nearby == null) return;
+            Prompt = $"Drive {nearby.Kind}";
+            if (controls.Interact) Board(nearby);
         }
 
         void Ride(Controls controls)
         {
             Vehicle.Input = controls;
-            transform.position = Vehicle.transform.position;
-            if (Vehicle.ShowsRider) model.SetPositionAndRotation(Vehicle.Seat, Vehicle.transform.rotation * Quaternion.Euler(15, 0, 0));
+            RideAlong();
             yaw = Mathf.LerpAngle(yaw, Vehicle.transform.eulerAngles.y, 3 * Time.deltaTime);
-            Prompt = Bailing ? "Bail out" : $"Exit {Vehicle.Kind}";
+            var bailing = Vehicle.Airborne || Vehicle.Velocity.magnitude > BailSpeed;
+            Prompt = bailing ? "Bail out" : $"Exit {Vehicle.Kind}";
             Tip = !Vehicle.Flies ? null : Pad != null ? "A up   B down" : "Space up   Shift down";
-            if (controls.Interact) Exit();
-        }
+            if (!controls.Interact) return;
 
-        bool Bailing => Vehicle.Airborne || Vehicle.Velocity.magnitude > BailSpeed;
-
-        void Enter(Vehicle vehicle)
-        {
-            Vehicle = vehicle;
-            vehicle.Driver = this;
-            body.enabled = false;
-            model.gameObject.SetActive(vehicle.ShowsRider);
-        }
-
-        void Exit()
-        {
-            var vehicle = Vehicle;
-            var thrown = Bailing;
-            vehicle.Driver = null;
-            Vehicle = null;
             Tip = null;
-            model.gameObject.SetActive(true);
-            model.localPosition = Vector3.zero;
-            Teleport(vehicle.ExitPoint(), vehicle.transform.eulerAngles.y);
-            if (!thrown) return;
-
-            momentum = Vector3.ProjectOnPlane(vehicle.Velocity, Vector3.up);
-            fallSpeed = vehicle.Velocity.y;
-            rollDirection = momentum.sqrMagnitude > 1 ? momentum.normalized : vehicle.transform.forward;
-            tumble = TumbleTime;
+            var velocity = Leave().Velocity;
+            if (bailing) Hit(Vector3.ProjectOnPlane(velocity, Vector3.up).magnitude * BailDamage, velocity);
         }
 
         void LateUpdate()
         {
             var target = transform.position + Vector3.up * 1.6f;
             var back = Quaternion.Euler(pitch, yaw, 0) * Vector3.back;
-            var distance = Vehicle == null ? 7f : Vehicle.Flies ? 15f : 11f;
+            var distance = !Riding ? 7f : Vehicle.Flies ? 15f : 11f;
             if (Physics.SphereCast(target, 0.3f, back, out var hit, distance, ~(1 << Build.ActorLayer), QueryTriggerInteraction.Ignore))
                 distance = hit.distance;
             View.transform.position = target + back * distance;
@@ -166,22 +112,54 @@ namespace OpenTown
 
         void OnDestroy()
         {
-            if (Vehicle != null) Vehicle.Driver = null;
+            if (Riding) Vehicle.Driver = null;
             if (View != null) Destroy(View.gameObject);
         }
 
         void OnGUI()
         {
-            if (Prompt == null) return;
+            if (Event.current.type != EventType.Repaint) return;
             var area = View.pixelRect;
-            var style = new GUIStyle(GUI.skin.box) { fontSize = Mathf.Max(14, Screen.height / 36), alignment = TextAnchor.MiddleCenter };
-            var key = Pad != null ? "Y" : "E";
-            var size = style.CalcSize(new GUIContent($"  {key}   {Prompt}  "));
+            var unit = Mathf.Max(14f, Screen.height / 36f);
+            var text = new GUIStyle(GUI.skin.box) { fontSize = (int)unit, alignment = TextAnchor.MiddleCenter };
             // GUI space runs top-down; camera rects run bottom-up.
-            GUI.Box(new Rect(area.center.x - size.x / 2, Screen.height - area.yMin - size.y * 2.5f, size.x, size.y * 1.4f), $"{key}   {Prompt}", style);
-            if (Tip == null) return;
-            var tipSize = style.CalcSize(new GUIContent($"  {Tip}  "));
-            GUI.Box(new Rect(area.center.x - tipSize.x / 2, Screen.height - area.yMin - size.y * 4.2f, tipSize.x, size.y * 1.4f), Tip, style);
+            GUI.BeginGroup(new Rect(area.x, Screen.height - area.yMax, area.width, area.height));
+
+            foreach (var vehicle in game.Vehicles)
+                WorldBar(vehicle.transform.position + Vector3.up * (vehicle.Height + 0.8f), vehicle.Health / Vehicle.MaxHealth, VehicleBarRange, unit);
+            foreach (var character in game.Characters)
+                if (character != this && !character.Riding && character.Health < MaxHealth)
+                    WorldBar(character.transform.position + Vector3.up * 2.3f, character.Health / MaxHealth, CharacterBarRange, unit);
+
+            Bar(new Rect(unit, unit, unit * 8, unit * 0.8f), Health / MaxHealth);
+            GUI.Box(new Rect(unit * 9.5f, unit * 0.6f, unit * 4.5f, unit * 1.6f), $"${Cash}", text);
+            if (Prompt != null) Caption($"{(Pad != null ? "Y" : "E")}   {Prompt}", area.height - unit * 3.5f, area.width, text);
+            if (Tip != null) Caption(Tip, area.height - unit * 5.8f, area.width, text);
+            GUI.EndGroup();
+        }
+
+        void WorldBar(Vector3 point, float fraction, float range, float unit)
+        {
+            var screen = View.WorldToScreenPoint(point);
+            if (screen.z < 0.5f || screen.z > range) return;
+            var area = View.pixelRect;
+            var width = unit * 4 * Mathf.Clamp(12 / screen.z, 0.4f, 1.4f);
+            Bar(new Rect(screen.x - area.x - width / 2, area.yMax - screen.y, width, unit * 0.35f), fraction);
+        }
+
+        static void Bar(Rect rect, float fraction)
+        {
+            GUI.color = new Color(0, 0, 0, 0.6f);
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            GUI.color = Color.Lerp(Color.red, Color.green, fraction);
+            GUI.DrawTexture(new Rect(rect.x + 1, rect.y + 1, (rect.width - 2) * fraction, rect.height - 2), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+        }
+
+        static void Caption(string caption, float top, float width, GUIStyle text)
+        {
+            var size = text.CalcSize(new GUIContent($"  {caption}  "));
+            GUI.Box(new Rect(width / 2 - size.x / 2, top, size.x, size.y * 1.4f), caption, text);
         }
     }
 }

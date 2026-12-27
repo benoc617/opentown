@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenTown
@@ -7,8 +8,12 @@ namespace OpenTown
     [RequireComponent(typeof(Rigidbody))]
     public class Vehicle : MonoBehaviour
     {
+        public const float MaxHealth = 100;
+
         public VehicleKind Kind { get; private set; }
-        public Player Driver { get; set; }
+        public Character Driver { get; set; }
+        public float Health { get; private set; } = MaxHealth;
+        public bool Operable => Health > 0;
         public Controls Input { get; set; }
         public float Speed { get; private set; }
         public bool Airborne { get; private set; }
@@ -16,20 +21,35 @@ namespace OpenTown
         public bool ShowsRider => Kind == VehicleKind.Motorcycle;
         public Vector3 Velocity => body.linearVelocity;
         public float HalfWidth => size.x / 2;
+        public float HalfLength => size.z / 2;
+        public float Height => size.y;
         public Vector3 Seat => transform.TransformPoint(0, 0.45f, -0.25f);
 
         const float ClimbRate = 8, SinkLimit = -10;
+        const float StrikeSpeed = 4, StrikeReach = 0.6f, StrikeDamage = 2.5f, CrashSpeed = 5, CrashDamage = 3;
+        static readonly int baseColor = Shader.PropertyToID("_BaseColor");
         const int Scenery = ~(1 << Build.ActorLayer);
 
+        Game game;
         Rigidbody body;
-        Transform model, rotor;
+        Transform model, rotor, smoke;
+        Color bodyPaint;
+        readonly List<(Renderer part, Color paint)> paintwork = new();
         Vector3 size;
         float topSpeed, acceleration, turnRate, heading;
 
-        public static Vehicle Spawn(Transform root, VehicleKind kind, Vector3 position, float heading)
+        public static Vehicle Spawn(Game game, VehicleKind kind, Vector3 position, float heading, Color? paint = null)
         {
-            var vehicle = Build.Group(root, kind.ToString(), Build.ActorLayer).gameObject.AddComponent<Vehicle>();
+            var vehicle = Build.Group(game.transform, kind.ToString(), Build.ActorLayer).gameObject.AddComponent<Vehicle>();
+            vehicle.game = game;
             vehicle.Kind = kind;
+            vehicle.bodyPaint = paint ?? kind switch
+            {
+                VehicleKind.Truck => new Color(0.2f, 0.6f, 0.35f),
+                VehicleKind.Motorcycle => new Color(0.95f, 0.5f, 0.1f),
+                VehicleKind.Helicopter => new Color(0.95f, 0.75f, 0.1f),
+                _ => new Color(0.85f, 0.2f, 0.2f),
+            };
             vehicle.heading = heading;
             (vehicle.size, vehicle.topSpeed, vehicle.acceleration, vehicle.turnRate) = kind switch
             {
@@ -57,7 +77,16 @@ namespace OpenTown
             vehicle.transform.SetPositionAndRotation(position, rotation);
             vehicle.body.position = position;
             vehicle.body.rotation = rotation;
+            game.Vehicles.Add(vehicle);
             return vehicle;
+        }
+
+        public void Damage(float amount) => Health = Mathf.Max(0, Health - amount);
+
+        void OnCollisionEnter(Collision collision)
+        {
+            var impact = collision.relativeVelocity.magnitude;
+            if (collision.collider is not CharacterController && impact > CrashSpeed) Damage((impact - CrashSpeed) * CrashDamage);
         }
 
         /// A clear spot beside the vehicle, or on top of it when both sides are blocked.
@@ -73,7 +102,8 @@ namespace OpenTown
 
         void FixedUpdate()
         {
-            var input = Driver != null ? Input : default;
+            var manned = Driver != null && Operable;
+            var input = manned ? Input : default;
             var step = Time.fixedDeltaTime;
             // Reading speed back from physics lets walls and other cars stop us.
             Speed = Vector3.Dot(body.linearVelocity, transform.forward);
@@ -84,8 +114,8 @@ namespace OpenTown
             {
                 Airborne = !Physics.Raycast(body.position + Vector3.up * 0.5f, Vector3.down, 1, Scenery);
                 // With nobody at the controls it sinks gently instead of hovering.
-                body.useGravity = Driver == null;
-                rise = Driver != null ? (input.Jump ? ClimbRate : 0) - (input.Descend ? ClimbRate : 0) : Mathf.Max(rise, SinkLimit);
+                body.useGravity = !manned;
+                rise = manned ? (input.Jump ? ClimbRate : 0) - (input.Descend ? ClimbRate : 0) : Mathf.Max(rise, SinkLimit);
                 Speed = Mathf.MoveTowards(Speed, Airborne ? input.Move.y * topSpeed : 0, acceleration * step);
                 steering = Airborne ? 1 : 0;
             }
@@ -104,13 +134,60 @@ namespace OpenTown
             var velocity = rotation * Vector3.forward * Speed;
             velocity.y = rise;
             body.linearVelocity = velocity;
+            if (Mathf.Abs(Speed) > StrikeSpeed) Strike(velocity);
+        }
+
+        /// Knocks down anyone on foot that the moving vehicle is about to touch.
+        void Strike(Vector3 velocity)
+        {
+            // Reaching two physics steps ahead lands the hit before their body can stop the vehicle.
+            var lead = Speed * Time.fixedDeltaTime * 2;
+            foreach (var character in game.Characters)
+            {
+                if (character.Riding || character.Tumbling || character.KnockedOut) continue;
+                var local = transform.InverseTransformPoint(character.transform.position);
+                var ahead = local.z - Mathf.Clamp(local.z, Mathf.Min(0, lead), Mathf.Max(0, lead));
+                if (Mathf.Abs(local.x) > HalfWidth + StrikeReach || Mathf.Abs(ahead) > HalfLength + StrikeReach) continue;
+                if (local.y < -1.9f || local.y > size.y) continue;
+                var aside = transform.right * (local.x < 0 ? -3 : 3);
+                character.Hit(Mathf.Abs(Speed) * StrikeDamage, velocity * 1.1f + Vector3.up * 4 + aside);
+            }
         }
 
         void Update()
         {
+            if (!Operable) Smoulder();
             if (!Flies) return;
-            if (Driver != null || Airborne) rotor.Rotate(0, 1080 * Time.deltaTime, 0);
+            if (Operable && (Driver != null || Airborne)) rotor.Rotate(0, 1080 * Time.deltaTime, 0);
             model.localRotation = Quaternion.Euler(Speed / topSpeed * 12, 0, 0);
+        }
+
+        /// A wreck pulses red and gives off puffs of smoke.
+        void Smoulder()
+        {
+            if (smoke == null)
+            {
+                foreach (var part in model.GetComponentsInChildren<Renderer>()) paintwork.Add((part, part.sharedMaterial.color));
+                smoke = Build.Group(transform, "Smoke", Build.ActorLayer);
+                smoke.localPosition = new Vector3(0, size.y * 0.7f, size.z * 0.25f);
+                for (var i = 0; i < 4; i++) Build.Part(smoke, PrimitiveType.Sphere, Vector3.zero, Vector3.zero, new Color(0.2f, 0.2f, 0.2f));
+            }
+
+            var glow = Mathf.PingPong(Time.time * 2, 1) * 0.8f;
+            var block = new MaterialPropertyBlock();
+            foreach (var (part, paint) in paintwork)
+            {
+                block.SetColor(baseColor, Color.Lerp(paint, Color.red, glow));
+                part.SetPropertyBlock(block);
+            }
+
+            for (var i = 0; i < smoke.childCount; i++)
+            {
+                var age = Mathf.Repeat(Time.time * 0.5f + i / (float)smoke.childCount, 1);
+                var puff = smoke.GetChild(i);
+                puff.localPosition = new Vector3(Mathf.Sin(i * 2.1f) * 0.4f * age, age * 3.5f, 0);
+                puff.localScale = Vector3.one * (Mathf.Sin(age * Mathf.PI) * 1.6f);
+            }
         }
 
         void CreateModel()
@@ -123,16 +200,16 @@ namespace OpenTown
             {
                 case VehicleKind.Truck:
                     wheel = 0.5f;
-                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 1.3f, 2.3f), new Vector3(2.3f, 1.6f, 1.7f), new Color(0.2f, 0.6f, 0.35f));
+                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 1.3f, 2.3f), new Vector3(2.3f, 1.6f, 1.7f), bodyPaint);
                     Build.Part(t, PrimitiveType.Cube, new Vector3(0, 1.75f, 2.7f), new Vector3(2.1f, 0.6f, 1), glass);
                     Build.Part(t, PrimitiveType.Cube, new Vector3(0, 1.65f, -0.9f), new Vector3(2.4f, 2.1f, 4.5f), Color.white);
                     break;
                 case VehicleKind.Motorcycle:
-                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 0.75f, 0), new Vector3(0.35f, 0.5f, 1.6f), new Color(0.95f, 0.5f, 0.1f));
+                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 0.75f, 0), new Vector3(0.35f, 0.5f, 1.6f), bodyPaint);
                     Build.Part(t, PrimitiveType.Cube, new Vector3(0, 1.15f, 0.6f), new Vector3(0.9f, 0.08f, 0.08f), dark);
                     break;
                 case VehicleKind.Helicopter:
-                    var paint = new Color(0.95f, 0.75f, 0.1f);
+                    var paint = bodyPaint;
                     Build.Part(t, PrimitiveType.Sphere, new Vector3(0, 1.4f, 0), new Vector3(2.2f, 2.1f, 3.6f), paint);
                     Build.Part(t, PrimitiveType.Sphere, new Vector3(0, 1.55f, 1), new Vector3(1.9f, 1.5f, 1.9f), glass);
                     Build.Part(t, PrimitiveType.Cube, new Vector3(0, 1.7f, -3), new Vector3(0.3f, 0.3f, 3.4f), paint);
@@ -146,7 +223,7 @@ namespace OpenTown
                     Build.Part(rotor, PrimitiveType.Cube, Vector3.zero, new Vector3(0.35f, 0.06f, 9), dark);
                     return;
                 default:
-                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 0.7f, 0), new Vector3(1.9f, 0.6f, 4.2f), new Color(0.85f, 0.2f, 0.2f));
+                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 0.7f, 0), new Vector3(1.9f, 0.6f, 4.2f), bodyPaint);
                     Build.Part(t, PrimitiveType.Cube, new Vector3(0, 1.2f, -0.2f), new Vector3(1.7f, 0.5f, 2.1f), glass);
                     break;
             }

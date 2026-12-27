@@ -39,9 +39,11 @@ The first capture after entering play mode can be flat cyan while shaders compil
 
 - `Assets/Game/` — all game code, assembly `OpenTown`.
   - `Game.cs` starts itself after scene load, builds the town, spawns vehicles, and keeps one player per gamepad (one keyboard player when there are none).
-  - `Town.cs`, `Build.cs` — the world and every model are generated from primitives at runtime.
-  - `Player.cs` — walking, riding, bailing out, follow camera, prompt HUD.
-  - `Vehicle.cs` — arcade ground vehicles and the helicopter.
+  - `Town.cs`, `Build.cs` — the world and every model are generated from primitives at runtime. Roads form a 5x5 grid; one building per block is a walk-in shop.
+  - `Character.cs` — shared by players and townspeople: health, being thrown, knockouts, riding.
+  - `Player.cs` — input, follow camera, cash, and the HUD (health, cash, prompts, health bars over vehicles and hurt characters).
+  - `Npc.cs` — townspeople who walk the sidewalk grid or drive the road grid in the right-hand lane.
+  - `Vehicle.cs` — arcade ground vehicles and the helicopter, crash damage, wrecks, and striking people on foot.
   - `Controls.cs` — reads gamepad and keyboard directly.
 - `Assets/Tests/` — PlayMode tests that drive real input through `InputTestFixture`.
 - `Assets/Scenes/SampleScene.unity` — template scene; the game does not depend on its contents.
@@ -57,6 +59,9 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - Runtime materials must come from `Resources/Paint.mat`. A primitive's built-in default material does not render in URP player builds.
 - Place a `Rigidbody` by setting `body.position` and `body.rotation` as well as the transform, or interpolation snaps it back to the origin.
 - `CharacterController.minMoveDistance` must be 0, or movement stalls at very high frame rates.
+- A vehicle must strike a person before their collider touches it (`Vehicle.Strike` reaches ahead), or the body stops the vehicle dead.
+- Avoid `ParticleSystem` until it has its own material asset; smoke is built from primitives for the same reason as `Paint.mat`.
+- Tests call `game.Populate(0, 0)` first so townspeople and traffic can't wander into them.
 - In tests, queue one input event per frame (`Hold` and `Tap` do this). Two in one frame overwrite each other's key state.
 - Unity 6.7 warns on static state (UAL0010/UAL0013). Mark such types `[AutoStaticsCleanup]` and `partial`.
 
@@ -72,9 +77,11 @@ The first capture after entering play mode can be flat cyan while shaders compil
 
 ## Status
 
-Playable on Mac: town, walking, car, truck, motorcycle, helicopter, bail-out tumble, split-screen for up to four gamepads.
+Playable on Mac: a 16-block town with walk-in shops, walking, car, truck, motorcycle, helicopter, bail-out tumble, townspeople on foot and in traffic, health and knockouts for everyone, vehicle health and wrecks, cash pickups, split-screen for up to four gamepads.
 
-Not done yet: iOS and tvOS builds, touch controls, Windows build, mouse look, NPCs, missions, tools, planes, online multiplayer, audio, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
+Nobody dies: at zero health a character is knocked out for a few seconds. Townspeople get back up; players wake at the park and pay a hospital fee. Wrecked vehicles stay wrecked.
+
+Not done yet: iOS and tvOS builds, touch controls, Windows build, mouse look, missions, tools, planes, vehicle repair or respawn, ways to spend cash, online multiplayer, audio, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
 
 ## Only the user can
 
