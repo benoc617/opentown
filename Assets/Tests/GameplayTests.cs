@@ -11,6 +11,9 @@ namespace OpenTown.Tests
 {
     public class GameplayTests : InputTestFixture
     {
+        /// What a car or bicycle starts with; trucks and motorcycles differ.
+        const float StandardHealth = 100;
+
         Game game;
         Keyboard keys;
 
@@ -109,7 +112,7 @@ namespace OpenTown.Tests
             var driven = Vector3.Dot(car.transform.position - start, car.transform.forward);
             Assert.That(driven, Is.GreaterThan(15));
             // The run ends against a building, which costs the car some health but doesn't wreck it.
-            Assert.That(car.Health, Is.InRange(1, Vehicle.MaxHealth - 10));
+            Assert.That(car.Health, Is.InRange(1, StandardHealth - 10));
             Assert.That(player.transform.position, Is.EqualTo(car.transform.position).Using(new Vector3EqualityComparer(0.5f)));
 
             yield return Hold(keys.spaceKey, 1.5f);
@@ -124,7 +127,9 @@ namespace OpenTown.Tests
         /// A vehicle of this kind on the grass by the park, created the first time it is asked for.
         Vehicle Parked(VehicleKind kind)
         {
-            var bay = new Vector3(-42 + 12 * (int)kind, 0, kind == VehicleKind.Helicopter ? -40 : -12);
+            // The first five kinds are 12 m apart; the later, narrower ones go in the gaps between them.
+            var slot = (int)kind < 5 ? (int)kind : (int)kind - 4.5f;
+            var bay = new Vector3(-42 + 12 * slot, 0, kind == VehicleKind.Helicopter ? -40 : -12);
             if (!parked.ContainsKey(kind)) parked[kind] = Vehicle.Spawn(game, kind, bay, 0);
             return parked[kind];
         }
@@ -225,7 +230,7 @@ namespace OpenTown.Tests
             float OffRoad(Vector3 p) => Town.RoadLines.Min(line => Mathf.Min(Mathf.Abs(p.x - line), Mathf.Abs(p.z - line)));
             Assert.That(cars.Select((c, i) => Vector3.Distance(c.transform.position, before[i])), Has.All.GreaterThan(25));
             Assert.That(cars.Select(c => OffRoad(c.transform.position)), Has.All.LessThan(Town.RoadWidth / 2));
-            Assert.That(cars.Select(c => c.Health), Has.All.EqualTo(Vehicle.MaxHealth));
+            Assert.That(cars.Select(c => c.Health / c.MaxHealth), Has.All.EqualTo(1));
         }
 
         [UnityTest]
@@ -395,12 +400,12 @@ namespace OpenTown.Tests
             player.Teleport(bay + Vector3.back * 5, 0);
             yield return null;
 
-            car.Damage(Vehicle.MaxHealth);
+            car.Damage(StandardHealth);
             yield return new WaitForSeconds(1.5f);
             Assert.That(car == null, Is.True, "the wreck is gone");
             // Five metres from a ten-metre blast is half its damage; the truck is out of range.
             Assert.That(new[] { player.Health, near.Health }, Has.All.EqualTo(40).Within(15));
-            Assert.That(far.Health, Is.EqualTo(Vehicle.MaxHealth));
+            Assert.That(far.Health, Is.EqualTo(far.MaxHealth));
             Assert.That(Vector3.Distance(player.transform.position, bay), Is.GreaterThan(6), "the blast throws the player back");
         }
 
@@ -479,7 +484,7 @@ namespace OpenTown.Tests
             player.Hit(60, Vector3.forward * 5);
             car.Damage(60);
             yield return null;
-            Assert.That((player.Health, player.Tumbling, car.Health), Is.EqualTo((Character.MaxHealth, false, Vehicle.MaxHealth)));
+            Assert.That((player.Health, player.Tumbling, car.Health), Is.EqualTo((Character.MaxHealth, false, StandardHealth)));
         }
 
         [UnityTest]
@@ -496,7 +501,7 @@ namespace OpenTown.Tests
             Assert.That((player.AvatarVisible, Vector3.Distance(bicycle.transform.position, stand) > 5), Is.EqualTo((true, true)));
 
             bicycle.Place(openRoad, 0);
-            bicycle.Damage(Vehicle.MaxHealth * 5);
+            bicycle.Damage(StandardHealth * 5);
             Assert.That(bicycle.Operable, Is.True);
         }
 
@@ -509,7 +514,7 @@ namespace OpenTown.Tests
             yield return Board(bicycle);
             yield return Hold(keys.wKey, 3);
 
-            Assert.That((player.Vehicle, bicycle.Driver, bicycle.Health), Is.EqualTo(((Vehicle)null, (Character)null, Vehicle.MaxHealth)));
+            Assert.That((player.Vehicle, bicycle.Driver, bicycle.Health), Is.EqualTo(((Vehicle)null, (Character)null, StandardHealth)));
             Assert.That(player.Health, Is.InRange(60, 90), "thrown and hurt, the bicycle unharmed");
         }
 
@@ -523,11 +528,11 @@ namespace OpenTown.Tests
             car.Damage(60);
             car.Place(home.Garage, home.Yaw);
             yield return new WaitForSeconds(0.5f);
-            Assert.That((car.Owner, car.Health), Is.EqualTo((player, Vehicle.MaxHealth)));
+            Assert.That((car.Owner, car.Health), Is.EqualTo((player, StandardHealth)));
 
             car.Place(openRoad, 0);
             yield return null;
-            car.Damage(Vehicle.MaxHealth);
+            car.Damage(StandardHealth);
             yield return new WaitForSeconds(2.5f);
             var returned = game.Vehicles.Single(v => v.Kind == VehicleKind.Car);
             Assert.That((car == null, returned.Owner), Is.EqualTo((true, player)));
@@ -554,7 +559,8 @@ namespace OpenTown.Tests
             }
 
             player.Spend(player.Cash);
-            Assert.That(game.PriceTags.Select(tag => tag.text), Is.EqualTo(new[] { "Bicycle  $100", "Motorcycle  $1,000", "Car  $3,000", "Truck  $5,000", "Helicopter  $10,000" }));
+            Assert.That(game.PriceTags.Select(tag => tag.text), Is.EqualTo(new[]
+                { "Bicycle  $100", "Motorcycle  $1,000", "Sport bike  $4,000", "Car  $3,000", "Sports car  $8,000", "Truck  $5,000", "Helicopter  $10,000" }));
             yield return Shop(VehicleKind.Car, "Not enough cash");
             Assert.That(game.Vehicles.Select(v => v.Kind), Is.EqualTo(new[] { VehicleKind.Bicycle }));
 
@@ -585,7 +591,7 @@ namespace OpenTown.Tests
             // A second under: 15 health for a person over their neck, 25 for a vehicle over its wheels.
             Assert.That(player.Health, Is.EqualTo(85).Within(5));
             Assert.That(sunk.Health, Is.EqualTo(75).Within(8));
-            Assert.That((paddling.Health, player.Tumbling), Is.EqualTo((Vehicle.MaxHealth, false)));
+            Assert.That((paddling.Health, player.Tumbling), Is.EqualTo((StandardHealth, false)));
         }
 
         [UnityTest]
@@ -931,7 +937,7 @@ namespace OpenTown.Tests
             var player = game.Players[0];
             var car = Parked(VehicleKind.Car);
             yield return Board(VehicleKind.Car);
-            car.Damage(Vehicle.MaxHealth);
+            car.Damage(StandardHealth);
             var parked = car.transform.position;
 
             yield return Hold(keys.wKey, 1);
@@ -1058,6 +1064,9 @@ namespace OpenTown.Tests
             player.Pack.Give(Item.FishingPole);
             player.Home.Install(Upgrade.Couch);
             game.Buy(player, VehicleKind.Motorcycle);
+            var bike = game.Vehicles.First(v => v.Kind == VehicleKind.Motorcycle);
+            bike.Repaint(6);
+            bike.Tuning[(int)Tune.Engine] = 2;
             game.SaveAll();
 
             player = Restart();
@@ -1067,7 +1076,8 @@ namespace OpenTown.Tests
             Assert.That((player.Panel, player.Look.Name, player.Look.Hair, player.Cash, player.Worn.Contains(hat), player.Closet.Count),
                 Is.EqualTo(((Panel)null, "Robin", 3, Player.StartingCash + 1000, true, 4)));
             Assert.That((player.Pack.Count(Item.Fish), player.Pack.Holding(Item.FishingPole), player.Home.Owns(Upgrade.Couch)), Is.EqualTo((2, true, true)));
-            Assert.That(game.Vehicles.Where(v => v.Owner == player).Select(v => v.Kind), Is.EquivalentTo(new[] { VehicleKind.Bicycle, VehicleKind.Motorcycle }));
+            Assert.That(game.Vehicles.Where(v => v.Owner == player).Select(v => (v.Kind, v.PaintIndex, v.Tuning[(int)Tune.Engine])),
+                Is.EquivalentTo(new[] { (VehicleKind.Bicycle, -1, 0), (VehicleKind.Motorcycle, 6, 2) }));
         }
 
         [UnityTest]
@@ -1129,6 +1139,55 @@ namespace OpenTown.Tests
             Assert.That((walker.Sitting, bench.Free), Is.EqualTo(((Seat)null, true)));
             yield return new WaitForSeconds(2);
             Assert.That(Vector3.Distance(walker.transform.position, bench.StandAt), Is.GreaterThan(1.5f), "they walk on afterwards");
+        }
+
+        [UnityTest]
+        public IEnumerator TheSportModelsOutrunTheRegularOnes()
+        {
+            var reached = new Dictionary<VehicleKind, float>();
+            foreach (var kind in new[] { VehicleKind.Car, VehicleKind.SportsCar, VehicleKind.Motorcycle, VehicleKind.SportBike })
+            {
+                var vehicle = Parked(kind);
+                vehicle.Place(openRoad, 90);
+                yield return Board(vehicle);
+                yield return Hold(keys.wKey, 2.5f);
+                reached[kind] = vehicle.Speed;
+                // Stop before getting out, or it counts as bailing out at speed.
+                yield return Hold(keys.spaceKey, 2);
+                yield return Tap(keys.eKey);
+                vehicle.Place(new Vector3(0, 0, -150), 0);
+                yield return new WaitForSeconds(1);
+            }
+            // Each reaches its own model's top speed, and the sport models' is half as much again.
+            Assert.That(reached.Select(entry => entry.Value / VehicleSpecs.Of(entry.Key).TopSpeed), Has.All.EqualTo(1).Within(0.05f));
+            Assert.That((reached[VehicleKind.SportsCar] > reached[VehicleKind.Car] * 1.3f, reached[VehicleKind.SportBike] > reached[VehicleKind.Motorcycle] * 1.3f),
+                Is.EqualTo((true, true)));
+        }
+
+        [UnityTest]
+        public IEnumerator TheAutoShopRepairsRepaintsAndTunesAnOwnedVehicle()
+        {
+            var player = game.Players[0];
+            var car = Parked(VehicleKind.Car);
+            car.Damage(40);
+            car.Place(game.Layout.AutoShop.Bay, 90);
+            yield return Board(car);
+            yield return null;
+            Assert.That((car.Health, player.Tip), Is.EqualTo((60f, (string)null)), "someone else's car gets nothing");
+
+            car.Owner = player;
+            player.Earn(1000);
+            yield return null;
+            yield return null;
+            Assert.That((car.Health, player.Tip), Is.EqualTo((car.MaxHealth, "I: Auto shop")));
+
+            // Paint one step on, then two engine levels: $300, then $600.
+            foreach (var key in new[] { keys.iKey, keys.dKey, keys.sKey, keys.eKey, keys.eKey }) yield return Tap(key);
+            Assert.That((player.Panel.Title, car.PaintIndex, car.Tuning[(int)Tune.Engine], player.Cash, car.TopSpeed),
+                Is.EqualTo(("Auto shop: Car", 0, 2, Player.StartingCash + 100, car.Spec.TopSpeed * 1.16f)));
+            for (var i = 0; i < 4; i++) yield return Tap(keys.sKey);
+            yield return Tap(keys.eKey);
+            Assert.That((player.Panel, player.Vehicle), Is.EqualTo(((Panel)null, car)));
         }
     }
 }

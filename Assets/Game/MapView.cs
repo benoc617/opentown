@@ -5,7 +5,7 @@ using UnityEngine.Rendering.Universal;
 namespace OpenTown
 {
     /// The kinds of place that get a symbol on the map.
-    public enum MapIcon { Home, VehicleStore, FishMarket, Diner, Grocery, Clothes, Shop }
+    public enum MapIcon { Home, VehicleStore, FishMarket, Diner, Grocery, Clothes, AutoShop, Shop }
 
     /// One player's map: a camera looking straight down on the real town, turned so the way they are
     /// looking is up, plus markers on a layer only that camera draws.
@@ -18,6 +18,7 @@ namespace OpenTown
             MapIcon.Diner => new Color(0.9f, 0.25f, 0.2f),
             MapIcon.Grocery => new Color(0.25f, 0.7f, 0.35f),
             MapIcon.Clothes => new Color(0.9f, 0.45f, 0.7f),
+            MapIcon.AutoShop => new Color(0.95f, 0.55f, 0.15f),
             MapIcon.Shop => new Color(0.45f, 0.45f, 0.5f),
             _ => Color.white,
         };
@@ -91,6 +92,12 @@ namespace OpenTown
                     // An apple.
                     Shape(PrimitiveType.Sphere, 0, -0.04f, 0.46f, 0.44f, Color.white);
                     Shape(PrimitiveType.Cube, 0.04f, 0.24f, 0.07f, 0.16f, ink, turn: 20);
+                    break;
+                case MapIcon.AutoShop:
+                    // A spanner.
+                    Shape(PrimitiveType.Cube, 0, 0, 0.14f, 0.5f, Color.white, turn: 45);
+                    Shape(PrimitiveType.Cube, 0.2f, 0.2f, 0.28f, 0.28f, Color.white, turn: 45);
+                    Shape(PrimitiveType.Cube, -0.2f, -0.2f, 0.28f, 0.28f, Color.white, turn: 45);
                     break;
                 case MapIcon.Clothes:
                     // A T-shirt.

@@ -70,6 +70,7 @@ namespace OpenTown
         public ServiceJob Diner, Grocery;
         public Sea Sea;
         public Vector3 ClothesCounter;
+        public AutoShop AutoShop;
         public RoadGraph Roads;
         public Signals Signals;
         /// Places worth a symbol on the map.

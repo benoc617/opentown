@@ -31,7 +31,7 @@ namespace OpenTown
         /// True while the pointer is captured for looking around, not free to click.
         public bool MouseHeld { get; private set; }
 
-        readonly List<(Player owner, VehicleKind kind, float due)> lost = new();
+        readonly List<(Player owner, VehicleSave vehicle, float due)> lost = new();
         int walkerGoal, driverGoal, spawned;
         bool mouseFreed;
 
@@ -42,20 +42,13 @@ namespace OpenTown
             if (FindAnyObjectByType<Game>() == null) new GameObject("Game").AddComponent<Game>();
         }
 
-        public static int Price(VehicleKind kind) => kind switch
-        {
-            VehicleKind.Bicycle => 100,
-            VehicleKind.Motorcycle => 1000,
-            VehicleKind.Car => 3000,
-            VehicleKind.Truck => 5000,
-            _ => 10000,
-        };
+        public static int Price(VehicleKind kind) => VehicleSpecs.Of(kind).Price;
 
         /// Where at home a kind of vehicle lives. Each place holds one.
         enum Berth { Garage, Roof, Stand }
 
         static Berth BerthFor(VehicleKind kind) =>
-            kind == VehicleKind.Helicopter ? Berth.Roof : kind == VehicleKind.Bicycle ? Berth.Stand : Berth.Garage;
+            VehicleSpecs.Of(kind).Flies ? Berth.Roof : kind == VehicleKind.Bicycle ? Berth.Stand : Berth.Garage;
 
         /// A free place for that berth at the home, or null when it is occupied.
         Vector3? Place(Home home, Berth berth)
@@ -85,7 +78,7 @@ namespace OpenTown
                 Layout.Spots.Add(new Spot
                 {
                     Position = position + Vector3.forward * 3.5f,
-                    Label = player => Refusal(player, kind) ?? $"Buy {kind} ${Price(kind)}",
+                    Label = player => Refusal(player, kind) ?? $"Buy {VehicleSpecs.Of(kind).Name} ${Price(kind)}",
                     Use = player => Buy(player, kind),
                 });
             }
@@ -138,9 +131,10 @@ namespace OpenTown
         }
 
         /// A label to float over each vehicle for sale, so its price shows whatever the player can afford.
-        public IEnumerable<(Vector3 at, string text)> PriceTags => Layout.Displays.Select(display =>
-            (display.position + Vector3.up * (display.kind == VehicleKind.Helicopter ? 4.4f : display.kind == VehicleKind.Truck ? 3.8f : display.kind == VehicleKind.Motorcycle ? 3.4f : display.kind == VehicleKind.Car ? 2.7f : 2.1f),
-                $"{display.kind}  ${Price(display.kind):N0}"));
+        public IEnumerable<(Vector3 at, string text)> PriceTags => Layout.Displays.Select((display, index) =>
+            // Neighbouring tags sit at different heights so they don't run together.
+            (display.position + Vector3.up * (VehicleSpecs.Of(display.kind).Size.y + 1.3f + index % 2 * 0.7f),
+                $"{VehicleSpecs.Of(display.kind).Name}  ${Price(display.kind):N0}"));
 
         /// Why this player can't buy that kind of vehicle right now, or null if they can.
         public string Refusal(Player player, VehicleKind kind)
@@ -190,12 +184,20 @@ namespace OpenTown
                 }
             }
 
+            // The auto shop mends any owned vehicle that is brought in, and tells its owner.
+            foreach (var vehicle in Vehicles)
+            {
+                if (vehicle.Health >= vehicle.MaxHealth || !Layout.AutoShop.Serves(vehicle)) continue;
+                vehicle.Repair();
+                vehicle.Owner.Say($"{vehicle.Name} repaired");
+            }
+
             for (var i = lost.Count - 1; i >= 0; i--)
             {
-                var (owner, kind, due) = lost[i];
+                var (owner, vehicle, due) = lost[i];
                 if (owner != null && Time.time < due) continue;
                 lost.RemoveAt(i);
-                if (owner != null) Deliver(owner, kind);
+                if (owner != null) Deliver(owner, vehicle);
             }
 
             if (Count(riding: false) < walkerGoal)
@@ -214,13 +216,19 @@ namespace OpenTown
         }
 
         /// Puts an owned vehicle in its place at home, or on the driveway if something is in the garage.
-        void Deliver(Player owner, VehicleKind kind)
+        void Deliver(Player owner, VehicleKind kind) => Deliver(owner, new VehicleSave { Kind = kind });
+
+        /// The same, for a vehicle that keeps the paint and upgrades it had.
+        void Deliver(Player owner, VehicleSave saved)
         {
+            var kind = saved.Kind;
             var home = owner.Home;
             var berth = BerthFor(kind);
             // A vehicle coming back to a garage that has filled up waits on the driveway.
             var place = Place(home, berth) ?? (berth == Berth.Roof ? home.Roof : berth == Berth.Stand ? home.BikeStand : home.Driveway);
-            Vehicle.Spawn(this, kind, place, home.Yaw + (berth == Berth.Stand ? 90 : 0)).Owner = owner;
+            var vehicle = Vehicle.Spawn(this, kind, place, home.Yaw + (berth == Berth.Stand ? 90 : 0));
+            vehicle.Owner = owner;
+            vehicle.Restore(saved);
         }
 
         int Count(bool riding) => Townspeople.Count(n => n.Riding == riding);
@@ -252,7 +260,7 @@ namespace OpenTown
         {
             var center = vehicle.transform.position;
             if (vehicle.Driver != null) vehicle.Driver.Dismount();
-            if (vehicle.Owner != null) lost.Add((vehicle.Owner, vehicle.Kind, Time.time + RespawnDelay));
+            if (vehicle.Owner != null) lost.Add((vehicle.Owner, vehicle.State, Time.time + RespawnDelay));
             Remove(vehicle);
             Blast.Spawn(transform, center);
 
@@ -314,7 +322,9 @@ namespace OpenTown
             player.Become(save);
             Furnish(player.Home, save.Upgrades);
             foreach (var vehicle in Vehicles.Where(v => v.Owner == player).ToList()) Remove(vehicle);
-            foreach (var kind in save.Vehicles) Deliver(player, kind);
+            // Saves from before the auto shop list only the kinds.
+            foreach (var kind in save.Garage.Count == 0 ? save.Vehicles : new List<VehicleKind>()) Deliver(player, kind);
+            foreach (var saved in save.Garage) Deliver(player, saved);
             written[player] = Record(player);
         }
 
@@ -329,7 +339,7 @@ namespace OpenTown
             Left = (int?)player.Pack.Left ?? -1, Right = (int?)player.Pack.Right ?? -1,
             Pack = player.Pack.Contents.SelectMany(entry => Enumerable.Repeat(entry.item, entry.count)).ToList(),
             Upgrades = System.Enum.GetValues(typeof(Upgrade)).Cast<Upgrade>().Where(player.Home.Owns).ToList(),
-            Vehicles = Vehicles.Where(v => v.Owner == player).Select(v => v.Kind).ToList(),
+            Garage = Vehicles.Where(v => v.Owner == player).Select(v => v.State).ToList(),
         });
 
         /// Writes a character's file if anything about them has changed. A shift's borrowed goods are never saved.

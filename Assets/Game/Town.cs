@@ -11,7 +11,7 @@ namespace OpenTown
         /// The sea lies east of the shore; its bed slopes down to SeaDepth at the edge of the world.
         public const float Shore = 160, WaterLevel = -0.5f, SeaDepth = 4.5f;
         /// The buildings fitted out as workplaces: the one nearest the sea and the one north of the homes.
-        public static readonly Vector3 FishMarketSite = new(102, 0, 42), DinerSite = new(-78, 0, 42), GrocerySite = new(42, 0, -18), ClothesSite = new(42, 0, 42);
+        public static readonly Vector3 FishMarketSite = new(102, 0, 42), DinerSite = new(-78, 0, 42), GrocerySite = new(42, 0, -18), ClothesSite = new(42, 0, 42), AutoSite = new(42, 0, -42);
 
         /// True over water deep enough to fish in.
         public static bool InSea(Vector3 point) => point.x > Shore + 3.5f && point.x < HalfSize && point.z > -HalfSize && point.z < North;
@@ -112,6 +112,11 @@ namespace OpenTown
                         var business = at == FishMarketSite ? Tower.Business.FishMarket : at == DinerSite ? Tower.Business.Diner
                             : at == GrocerySite ? Tower.Business.Grocery : at == ClothesSite ? Tower.Business.Clothes : Tower.Business.Shop;
                         Tower.Create(town, layout, at, Mathf.Clamp(Mathf.RoundToInt(height / Tower.Storey), 2, 6), paint, business);
+                        continue;
+                    }
+                    if (at == AutoSite)
+                    {
+                        AutoShop.Create(town, layout, at);
                         continue;
                     }
                     Build.Part(town, PrimitiveType.Cube, at + Vector3.up * (height / 2f), new Vector3(18, height, 18), paint, solid: true);
@@ -226,8 +231,8 @@ namespace OpenTown
             Build.Part(town, PrimitiveType.Cube, lot + new Vector3(21, 6, 20), new Vector3(1, 12, 1), steel, solid: true);
             Build.Part(town, PrimitiveType.Cube, lot + new Vector3(21, 11, 20), new Vector3(1.4f, 3, 6), brand);
 
-            var kinds = new[] { VehicleKind.Bicycle, VehicleKind.Motorcycle, VehicleKind.Car, VehicleKind.Truck, VehicleKind.Helicopter };
-            var bays = new[] { -16f, -12, -7, -1, 10 };
+            var kinds = new[] { VehicleKind.Bicycle, VehicleKind.Motorcycle, VehicleKind.SportBike, VehicleKind.Car, VehicleKind.SportsCar, VehicleKind.Truck, VehicleKind.Helicopter };
+            var bays = new[] { -17.5f, -14.5f, -11.5f, -7.5f, -3, 2, 11 };
             for (var i = 0; i < kinds.Length; i++) layout.Displays.Add((kinds[i], lot + new Vector3(bays[i], 0, -1)));
         }
 

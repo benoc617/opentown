@@ -18,7 +18,7 @@ namespace OpenTown
 
             foreach (var vehicle in game.Vehicles)
                 if (vehicle.Destructible)
-                    WorldBar(vehicle.transform.position + Vector3.up * (vehicle.Height + 0.8f), vehicle.Health / Vehicle.MaxHealth, VehicleBarRange, unit);
+                    WorldBar(vehicle.transform.position + Vector3.up * (vehicle.Height + 0.8f), vehicle.Health / vehicle.MaxHealth, VehicleBarRange, unit);
             // Townspeople show their health by flashing instead.
             foreach (var other in game.Players)
                 if (other != this && !other.Riding && other.Health < MaxHealth)
@@ -78,7 +78,7 @@ namespace OpenTown
             GUI.color = Color.white;
             var keys = Typing ? "Type a name.   Enter: done"
                 : Pad != null ? "Stick: choose and change   Y: select" : "W / S: choose   A / D: change   E: select";
-            GUI.Box(new Rect(left, unit * (5.3f + rows.Count * 1.7f), width, unit * (Panel.Note != null ? 3.4f : 1.4f)), Panel.Note != null ? $"{Panel.Note}\n{keys}" : keys, note);
+            GUI.Box(new Rect(left, unit * (5.3f + rows.Count * 1.7f), width, unit * (Panel.Note == null ? 1.4f : Panel.Note.Length > 90 ? 5 : 3.4f)), Panel.Note != null ? $"{Panel.Note}\n{keys}" : keys, note);
         }
 
         /// A list to choose from, with the highlighted row marked.
@@ -130,7 +130,7 @@ namespace OpenTown
             if (!MapOpen) return;
             // Key to the icons, down the right-hand side of the map.
             var entry = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.75f), alignment = TextAnchor.MiddleLeft };
-            var kinds = new[] { (MapIcon.Home, "Home"), (MapIcon.VehicleStore, "Vehicle store"), (MapIcon.FishMarket, "Fish market"), (MapIcon.Diner, "Diner"), (MapIcon.Grocery, "Grocery"), (MapIcon.Clothes, "Clothes"), (MapIcon.Shop, "Shop") };
+            var kinds = new[] { (MapIcon.Home, "Home"), (MapIcon.VehicleStore, "Vehicle store"), (MapIcon.FishMarket, "Fish market"), (MapIcon.Diner, "Diner"), (MapIcon.Grocery, "Grocery"), (MapIcon.Clothes, "Clothes"), (MapIcon.AutoShop, "Auto shop"), (MapIcon.Shop, "Shop") };
             for (var i = 0; i < kinds.Length; i++)
             {
                 var row = new Rect(frame.xMax + unit * 0.5f, frame.y + i * unit * 1.5f, unit * 7.5f, unit * 1.3f);

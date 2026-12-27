@@ -3,26 +3,110 @@ using UnityEngine;
 
 namespace OpenTown
 {
-    public enum VehicleKind { Car, Truck, Motorcycle, Helicopter, Bicycle }
+    /// New kinds go at the end: saves store these as numbers.
+    public enum VehicleKind { Car, Truck, Motorcycle, Helicopter, Bicycle, SportsCar, SportBike }
+
+    /// The parts the auto shop upgrades: top speed, acceleration, braking and turning, in that order.
+    public enum Tune { Engine, Transmission, Brakes, Steering }
+
+    /// What one model of vehicle is like before any tuning. Speeds are metres a second, turning degrees a second.
+    public class VehicleSpec
+    {
+        public string Name;
+        public int Price;
+        public Vector3 Size;
+        public Color Paint;
+        public float Health = 100, TopSpeed, Acceleration, Braking = 30, Turning;
+        public bool ShowsRider, Flies, Destructible = true;
+    }
+
+    /// One vehicle's kind, paint and upgrades, as kept in a save and for a wreck's replacement.
+    [System.Serializable]
+    public class VehicleSave
+    {
+        public VehicleKind Kind;
+        /// An entry in VehicleSpecs.Paints, or -1 for the model's own colour.
+        public int Paint = -1;
+        public int[] Tuning = new int[4];
+    }
+
+    public static class VehicleSpecs
+    {
+        public const int MaxTune = 3;
+        /// How much of the model's own figure each upgrade level adds.
+        public const float TuneGain = 0.08f;
+
+        public static readonly (string name, Color color)[] Paints =
+        {
+            ("Red", new(0.85f, 0.2f, 0.2f)), ("Blue", new(0.15f, 0.4f, 0.9f)), ("Green", new(0.2f, 0.6f, 0.35f)), ("Yellow", new(0.95f, 0.75f, 0.1f)),
+            ("Orange", new(0.95f, 0.5f, 0.1f)), ("Teal", new(0.2f, 0.7f, 0.75f)), ("Black", new(0.1f, 0.1f, 0.12f)), ("White", new(0.93f, 0.93f, 0.93f)),
+            ("Silver", new(0.7f, 0.72f, 0.75f)), ("Pink", new(0.95f, 0.5f, 0.7f)), ("Purple", new(0.55f, 0.3f, 0.8f)),
+        };
+
+        static readonly Dictionary<VehicleKind, VehicleSpec> specs = new()
+        {
+            [VehicleKind.Car] = new() { Name = "Car", Price = 3000, Size = new(1.9f, 1.4f, 4.2f), Paint = Paints[0].color, TopSpeed = 28, Acceleration = 14, Turning = 110 },
+            [VehicleKind.SportsCar] = new()
+            {
+                Name = "Sports car", Price = 8000, Size = new(2, 1.2f, 4.3f), Paint = Paints[1].color,
+                Health = 90, TopSpeed = 40, Acceleration = 20, Braking = 38, Turning = 125,
+            },
+            [VehicleKind.Truck] = new()
+            {
+                Name = "Truck", Price = 5000, Size = new(2.4f, 2.6f, 6.4f), Paint = Paints[2].color,
+                Health = 150, TopSpeed = 20, Acceleration = 9, Braking = 22, Turning = 80,
+            },
+            [VehicleKind.Motorcycle] = new()
+            {
+                Name = "Motorcycle", Price = 1000, Size = new(0.8f, 1.3f, 2.2f), Paint = Paints[4].color,
+                Health = 80, TopSpeed = 26, Acceleration = 13, Braking = 28, Turning = 130, ShowsRider = true,
+            },
+            [VehicleKind.SportBike] = new()
+            {
+                Name = "Sport bike", Price = 4000, Size = new(0.8f, 1.25f, 2.2f), Paint = new(0.45f, 0.85f, 0.15f),
+                Health = 80, TopSpeed = 42, Acceleration = 22, Braking = 36, Turning = 150, ShowsRider = true,
+            },
+            [VehicleKind.Helicopter] = new() { Name = "Helicopter", Price = 10000, Size = new(2.2f, 2.4f, 4.6f), Paint = Paints[3].color, TopSpeed = 24, Acceleration = 14, Turning = 90, Flies = true },
+            // Bicycles shrug off everything, so a player's first vehicle can't be lost.
+            [VehicleKind.Bicycle] = new()
+            {
+                Name = "Bicycle", Price = 100, Size = new(0.6f, 1.2f, 1.8f), Paint = Paints[5].color,
+                TopSpeed = 11, Acceleration = 8, Turning = 150, ShowsRider = true, Destructible = false,
+            },
+        };
+
+        public static VehicleSpec Of(VehicleKind kind) => specs[kind];
+
+        /// What the next upgrade level costs: a tenth of the vehicle's price for the first, more for each after.
+        public static int TunePrice(VehicleKind kind, int level) => Mathf.Max(50, Of(kind).Price / 10) * (level + 1);
+    }
 
     [RequireComponent(typeof(Rigidbody))]
     public class Vehicle : MonoBehaviour
     {
-        public const float MaxHealth = 100;
-
         public VehicleKind Kind { get; private set; }
+        public VehicleSpec Spec { get; private set; }
+        public string Name => Spec.Name;
+        public float MaxHealth => Spec.Health;
+        /// Upgrade level of each part, indexed by Tune.
+        public int[] Tuning { get; } = new int[4];
+        public int PaintIndex { get; private set; } = -1;
+        public float TopSpeed => Tuned(Spec.TopSpeed, Tune.Engine);
+        public float Acceleration => Tuned(Spec.Acceleration, Tune.Transmission);
+        public float Braking => Tuned(Spec.Braking, Tune.Brakes);
+        public float Turning => Tuned(Spec.Turning, Tune.Steering);
+        public VehicleSave State => new() { Kind = Kind, Paint = PaintIndex, Tuning = (int[])Tuning.Clone() };
         public Character Driver { get; set; }
         /// The player whose home this vehicle returns to when destroyed.
         public Player Owner { get; set; }
-        public float Health { get; private set; } = MaxHealth;
+        public float Health { get; private set; }
         public bool Operable => Health > 0;
         public Controls Input { get; set; }
         public float Speed { get; private set; }
         public bool Airborne { get; private set; }
-        public bool Flies => Kind == VehicleKind.Helicopter;
-        public bool ShowsRider => Kind is VehicleKind.Motorcycle or VehicleKind.Bicycle;
-        /// Bicycles shrug off everything, so a player's first vehicle can't be lost.
-        public bool Destructible => Kind != VehicleKind.Bicycle;
+        public bool Flies => Spec.Flies;
+        public bool ShowsRider => Spec.ShowsRider;
+        public bool Destructible => Spec.Destructible;
         public Vector3 Velocity => body.linearVelocity;
         public float HalfWidth => size.x / 2;
         public float HalfLength => size.z / 2;
@@ -41,30 +125,32 @@ namespace OpenTown
         List<(Renderer part, Color paint)> paintwork;
         float wreckedFor;
         Vector3 size;
-        float topSpeed, acceleration, turnRate, heading, wheelTop = 0.5f;
+        float heading, wheelTop = 0.5f;
+
+        float Tuned(float figure, Tune part) => figure * (1 + VehicleSpecs.TuneGain * Tuning[(int)part]);
+
+        /// Takes on a saved vehicle's paint and upgrades.
+        public void Restore(VehicleSave saved)
+        {
+            for (var part = 0; part < Tuning.Length && part < saved.Tuning.Length; part++) Tuning[part] = Mathf.Clamp(saved.Tuning[part], 0, VehicleSpecs.MaxTune);
+            if (saved.Paint >= 0 && saved.Paint < VehicleSpecs.Paints.Length) Repaint(saved.Paint);
+        }
+
+        /// Rebuilds the model in one of the shop's colours.
+        public void Repaint(int paint)
+        {
+            (PaintIndex, bodyPaint) = (paint, VehicleSpecs.Paints[paint].color);
+            foreach (Transform part in model) Destroy(part.gameObject);
+            CreateModel();
+        }
 
         public static Vehicle Spawn(Game game, VehicleKind kind, Vector3 position, float heading, Color? paint = null)
         {
             var vehicle = Build.Group(game.transform, kind.ToString(), Build.ActorLayer).gameObject.AddComponent<Vehicle>();
             vehicle.game = game;
             vehicle.Kind = kind;
-            vehicle.bodyPaint = paint ?? kind switch
-            {
-                VehicleKind.Truck => new Color(0.2f, 0.6f, 0.35f),
-                VehicleKind.Motorcycle => new Color(0.95f, 0.5f, 0.1f),
-                VehicleKind.Helicopter => new Color(0.95f, 0.75f, 0.1f),
-                VehicleKind.Bicycle => new Color(0.2f, 0.7f, 0.75f),
-                _ => new Color(0.85f, 0.2f, 0.2f),
-            };
-            vehicle.heading = heading;
-            (vehicle.size, vehicle.topSpeed, vehicle.acceleration, vehicle.turnRate) = kind switch
-            {
-                VehicleKind.Truck => (new Vector3(2.4f, 2.6f, 6.4f), 20f, 9f, 80f),
-                VehicleKind.Motorcycle => (new Vector3(0.8f, 1.3f, 2.2f), 34f, 18f, 140f),
-                VehicleKind.Helicopter => (new Vector3(2.2f, 2.4f, 4.6f), 24f, 14f, 90f),
-                VehicleKind.Bicycle => (new Vector3(0.6f, 1.2f, 1.8f), 11f, 8f, 150f),
-                _ => (new Vector3(1.9f, 1.4f, 4.2f), 28f, 14f, 110f),
-            };
+            var spec = vehicle.Spec = VehicleSpecs.Of(kind);
+            (vehicle.bodyPaint, vehicle.size, vehicle.Health, vehicle.heading) = (paint ?? spec.Paint, spec.Size, spec.Health, heading);
             vehicle.model = Build.Group(vehicle.transform, "Model", Build.ActorLayer);
             vehicle.CreateModel();
 
@@ -149,18 +235,18 @@ namespace OpenTown
                 // With nobody at the controls it sinks gently instead of hovering.
                 body.useGravity = !manned;
                 rise = manned ? (input.Jump ? ClimbRate : 0) - (input.Descend ? ClimbRate : 0) : Mathf.Max(rise, SinkLimit);
-                Speed = Mathf.MoveTowards(Speed, Airborne ? drive * topSpeed : 0, acceleration * step);
+                Speed = Mathf.MoveTowards(Speed, Airborne ? drive * TopSpeed : 0, Acceleration * step);
                 steering = Airborne ? 1 : 0;
             }
             else
             {
-                if (input.Jump) Speed = Mathf.MoveTowards(Speed, 0, 30 * step);
-                else if (Mathf.Abs(drive) > 0.05f) Speed += drive * acceleration * step;
+                if (input.Jump) Speed = Mathf.MoveTowards(Speed, 0, Braking * step);
+                else if (Mathf.Abs(drive) > 0.05f) Speed += drive * Acceleration * step;
                 else Speed = Mathf.MoveTowards(Speed, 0, 6 * step);
-                Speed = Mathf.Clamp(Speed, -topSpeed * 0.35f, topSpeed);
+                Speed = Mathf.Clamp(Speed, -TopSpeed * 0.35f, TopSpeed);
             }
 
-            heading += input.Move.x * turnRate * steering * step;
+            heading += input.Move.x * Turning * steering * step;
             var rotation = Quaternion.Euler(0, heading, 0);
             body.MoveRotation(rotation);
             body.angularVelocity = Vector3.zero;
@@ -194,7 +280,7 @@ namespace OpenTown
             if (!Operable) Smoulder();
             if (!Flies) return;
             if (Operable && (Driver != null || Airborne)) rotor.Rotate(0, 1080 * Time.deltaTime, 0);
-            model.localRotation = Quaternion.Euler(Speed / topSpeed * 12, 0, 0);
+            model.localRotation = Quaternion.Euler(Speed / TopSpeed * 12, 0, 0);
         }
 
         /// A wreck smokes and pulses red, faster and faster until it blows up.
@@ -352,6 +438,45 @@ namespace OpenTown
                     Build.Part(rotor, PrimitiveType.Cube, Vector3.zero, new Vector3(9, 0.05f, 0.32f), dark);
                     Build.Part(rotor, PrimitiveType.Cube, Vector3.zero, new Vector3(0.32f, 0.05f, 9), dark);
                     return;
+                case VehicleKind.SportsCar:
+                    wheel = 0.38f;
+                    // Low and wide: a sloping bonnet, a small cabin set back under a raked screen, and a rear wing.
+                    Box(0, 0.5f, 0, 1.96f, 0.34f, 4.3f, bodyPaint);
+                    Box(0, 0.69f, 1.25f, 1.8f, 0.1f, 1.7f, bodyPaint, tilt: 5);
+                    Box(0, 0.74f, -1.55f, 1.84f, 0.16f, 1.1f, bodyPaint);
+                    Box(0, 0.92f, -0.4f, 1.5f, 0.34f, 1.4f, glass);
+                    Box(0, 1.11f, -0.45f, 1.46f, 0.05f, 1.05f, bodyPaint);
+                    Box(0, 0.93f, 0.48f, 1.46f, 0.5f, 0.05f, glass, tilt: -55);
+                    Pair(0.72f, 0.92f, -1, 0.06f, 0.34f, 0.3f, bodyPaint);
+                    Box(0, 1.1f, -1.95f, 1.84f, 0.05f, 0.42f, trim);
+                    Pair(0.8f, 0.95f, -1.95f, 0.05f, 0.28f, 0.1f, trim);
+                    Pair(0.2f, 0.75f, 1.25f, 0.14f, 0.02f, 1.7f, Color.white, tilt: 5);
+                    Pair(0.7f, 0.56f, 2.155f, 0.42f, 0.1f, 0.04f, lamp);
+                    Box(0, 0.44f, 2.16f, 1.2f, 0.14f, 0.03f, dark);
+                    Box(0, 0.31f, 2.08f, 1.9f, 0.05f, 0.3f, dark);
+                    Pair(0.68f, 0.62f, -2.155f, 0.46f, 0.08f, 0.04f, red);
+                    Box(0, 0.36f, -2.14f, 1.2f, 0.12f, 0.05f, dark);
+                    Tube(0.4f, 0.36f, -2.16f, 0.13f, 0.2f, chrome);
+                    Tube(-0.4f, 0.36f, -2.16f, 0.13f, 0.2f, chrome);
+                    Pair(0.985f, 0.52f, -0.2f, 0.02f, 0.1f, 1.5f, dark);
+                    Pair(0.96f, 0.88f, 0.3f, 0.14f, 0.08f, 0.06f, bodyPaint);
+                    break;
+                case VehicleKind.SportBike:
+                    // A full fairing with a screen, low bars, and a tail that kicks up behind the seat.
+                    Box(0, 0.52f, 0, 0.3f, 0.36f, 0.6f, dark);
+                    Ball(0, 0.92f, 0.2f, 0.42f, 0.34f, 0.8f, bodyPaint);
+                    Box(0, 0.74f, 0.56f, 0.36f, 0.6f, 0.5f, bodyPaint, tilt: 25);
+                    Box(0, 0.58f, 0.1f, 0.34f, 0.3f, 0.8f, trim);
+                    Box(0, 1.13f, 0.7f, 0.3f, 0.26f, 0.04f, glass, tilt: -30);
+                    Box(0, 0.9f, -0.38f, 0.28f, 0.1f, 0.56f, dark);
+                    Box(0, 0.99f, -0.85f, 0.24f, 0.14f, 0.5f, bodyPaint, tilt: -12);
+                    Box(0, 0.98f, -1.1f, 0.16f, 0.06f, 0.04f, red);
+                    Pair(0.1f, 0.74f, 0.62f, 0.05f, 0.74f, 0.05f, chrome, tilt: 22);
+                    Box(0, 1.05f, 0.5f, 0.62f, 0.05f, 0.05f, dark);
+                    Ball(0, 0.9f, 0.82f, 0.22f, 0.14f, 0.1f, lamp);
+                    Tube(0.17f, 0.64f, -0.7f, 0.13f, 0.6f, chrome);
+                    Pair(0.09f, 0.42f, -0.42f, 0.04f, 0.06f, 0.6f, dark);
+                    break;
                 default:
                     // Body with a raised bonnet line, then the cabin: glass with a roof, pillars and a beltline.
                     Box(0, 0.6f, 0, 1.86f, 0.44f, 4.2f, bodyPaint);

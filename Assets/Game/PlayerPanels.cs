@@ -25,7 +25,7 @@ namespace OpenTown
             StopTyping();
             Panel = panel;
             Refresh();
-            if (panel != null) FaceRoom();
+            if (panel != null && !Riding) FaceRoom();
         }
 
         public void Refresh() => Show(Look, Worn);
@@ -64,7 +64,7 @@ namespace OpenTown
         {
             Prompt = Tip = null;
             Menu = null;
-            body.Move(Vector3.up * Fall() * Time.deltaTime);
+            if (!Riding) body.Move(Vector3.up * Fall() * Time.deltaTime);
             if (Typing)
             {
                 if (Keyboard.current.backspaceKey.wasPressedThisFrame && Look.Name.Length > 0) Look.Name = Look.Name[..^1];

@@ -58,7 +58,8 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `PlayerHud.cs` — the on-screen display: health, cash, prompts, health bars, and the map's rim and compass.
   - `MapView.cs` — each player's map: an overhead camera turned to their view, with markers on a private layer (27 to 30).
   - `Npc.cs` — townspeople who walk the sidewalks or drive in the right-hand lane. Drivers stop for red and yellow lights; walkers only start a signalled crossing on a walk sign.
-  - `Vehicle.cs` — arcade ground vehicles and the helicopter, crash damage, wrecks, and striking people on foot.
+  - `Vehicle.cs` — `VehicleSpecs` holds one `VehicleSpec` per model (price, size, hit points, top speed, acceleration, braking, turning, flags); a new model is an entry there plus a case in `CreateModel`. Also arcade ground vehicles and the helicopter, crash damage, wrecks, and striking people on foot.
+  - `AutoShop.cs` — the drive-in garage (`Town.AutoSite`): repairs any owned vehicle inside its `Zone`; its panel repaints and sells `Tune` levels.
   - `Blast.cs` — the explosion effect. `Game.Explode` applies the damage; `Game.Upkeep` keeps the town stocked.
   - `Controls.cs` — reads gamepad and keyboard directly.
 - `Assets/Tests/` — PlayMode tests that drive real input through `InputTestFixture`.
@@ -91,6 +92,8 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - Tests park their own vehicles with `Parked(kind)`; the only vehicle a new game contains is each player's bicycle.
 - `Game.Launch` turns saving on by setting `Saves.Folder`; tests set it to null in `Setup` so they never see the character list or touch real saves. `Restart()` in the tests turns it on in a temporary folder.
 - A new `Style` or `Slot` must go at the end of its enum: saves store them as numbers.
+- The auto shop is a safe zone like the workplaces, so a test must damage a vehicle before placing it there.
+- A new `VehicleKind` goes at the end of the enum (saves store the number), and tests' `Parked` needs a bay for it.
 - Tests call `game.Populate(0, 0)` first so townspeople and traffic can't wander into them.
 - In tests, queue one input event per frame (`Hold` and `Tap` do this). Two in one frame overwrite each other's key state.
 - Unity 6.7 warns on static state (UAL0010/UAL0013). Mark such types `[AutoStaticsCleanup]` and `partial`.
@@ -108,6 +111,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 | Inventory: move things between hands and backpack | I | D-pad up |
 | Step through a list (elevator floors, computer) | Space / Shift | A / B |
 | Map (then move, Space/A next place, E/Y go, Shift/B clear) | M; mouse to point, click to go, right-click to clear | Select |
+| Auto shop menu (stopped inside, in your own vehicle) | I | D-pad up |
 | Sit (bench, chair, couch); again to stand | E | Y |
 | Panels (mirror, wardrobe, clothes store, characters) | W / S choose, A / D change, E select | Stick, Y |
 | Free or recapture the mouse pointer | Esc, then click | |
@@ -118,7 +122,9 @@ Playable on Mac: a 16-block grid with sidewalks, traffic lights and walk signs, 
 
 Each player has a two-storey home (living room, kitchen, half bath; bedroom and bathroom upstairs) with a garage, a roof helipad and a bicycle stand. It starts with only a mattress, kitchen cabinets and bathrooms; the computer upstairs sells a refrigerator, couch, TV and second garage spot (`Upgrade`). Nothing takes damage on a home lot. Doors open as a player approaches; a home's front and garage doors open only for its owner. The mattress, and the refrigerator once bought, restore health. Players start with only a bicycle, which can't be destroyed. A crash on a bicycle or motorcycle throws the rider off and hurts them.
 
-Any vehicle left in a player's garage becomes theirs and is repaired. Owned vehicles come back home 20 seconds after being destroyed: garage (or driveway), roof pad for a helicopter. The vehicle store sells a bicycle for $100, motorcycle $1,000, car $3,000, truck $5,000 and helicopter $10,000, and delivers to the buyer's home, which holds one garage vehicle, one helicopter on the roof and one bicycle. Parking another vehicle in the garage makes that one the player's instead.
+Any vehicle left in a player's garage becomes theirs and is repaired. Owned vehicles come back home 20 seconds after being destroyed: garage (or driveway), roof pad for a helicopter. The vehicle store sells a bicycle for $100, motorcycle $1,000, car $3,000, sport bike $4,000, truck $5,000, sports car $8,000 and helicopter $10,000, and delivers to the buyer's home, which holds one garage vehicle, one helicopter on the roof and one bicycle. Parking another vehicle in the garage makes that one the player's instead.
+
+The auto shop (south-east of the park, spanner icon) mends any vehicle you own as soon as it is inside. Stopped there in your own vehicle, I (D-pad up) opens its menu: free repaints in eleven colours, and up to three levels each of engine (top speed), transmission (acceleration), brakes and steering, 8% a level, priced at a tenth of the vehicle's price times the level. Paint and upgrades are saved with the character and survive the vehicle being destroyed.
 
 Water over a person's neck or a vehicle's wheels drains health.
 

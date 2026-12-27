@@ -11,7 +11,7 @@ namespace OpenTown
     [Serializable]
     public class CharacterSave
     {
-        public const int Current = 1;
+        public const int Current = 2;
 
         public int Version = Current;
         public string Id;
@@ -24,7 +24,9 @@ namespace OpenTown
         public int Left = -1, Right = -1;
         public List<Item> Pack = new();
         public List<Upgrade> Upgrades = new();
+        /// Version 1 listed owned vehicles by kind alone; version 2 keeps each one's paint and upgrades in Garage.
         public List<VehicleKind> Vehicles = new();
+        public List<VehicleSave> Garage = new();
     }
 
     /// Character files on this device, one JSON file each.

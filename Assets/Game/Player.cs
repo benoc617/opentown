@@ -223,6 +223,12 @@ namespace OpenTown
             Soak();
             if (Panel != null)
             {
+                // In a vehicle the panel is the auto shop's: hold the brakes while it is open.
+                if (Riding)
+                {
+                    Vehicle.Input = new Controls { Jump = true };
+                    RideAlong();
+                }
                 RunPanel(controls);
                 Animate();
                 return;
@@ -349,7 +355,7 @@ namespace OpenTown
             var nearby = game.FreeVehicleNear(transform.position, ReachDistance);
             if (nearby != null)
             {
-                Prompt = $"{(nearby.ShowsRider ? "Ride" : "Drive")} {nearby.Kind}";
+                Prompt = $"{(nearby.ShowsRider ? "Ride" : "Drive")} {nearby.Name}";
                 if (!controls.Interact) return;
                 StopFishing();
                 Board(nearby);
@@ -417,8 +423,18 @@ namespace OpenTown
             RideAlong();
             yaw = Mathf.LerpAngle(yaw, Vehicle.transform.eulerAngles.y, 3 * Time.deltaTime);
             var bailing = Vehicle.Airborne || Vehicle.Velocity.magnitude > BailSpeed;
-            Prompt = bailing ? "Bail out" : $"Exit {Vehicle.Kind}";
+            Prompt = bailing ? "Bail out" : $"Exit {Vehicle.Name}";
             Tip = !Vehicle.Flies ? null : Pad != null ? "A up   B down" : "Space up   Shift down";
+            // Stopped in the auto shop in a vehicle of their own, the inventory button opens its menu.
+            if (game.Layout.AutoShop.Serves(Vehicle) && Vehicle.Owner == this && Vehicle.Operable && !Vehicle.Airborne && Mathf.Abs(Vehicle.Speed) < 1)
+            {
+                Tip = Pad != null ? "D-pad up: Auto shop" : "I: Auto shop";
+                if (controls.Inventory)
+                {
+                    Open(Panels.AutoShop(this, Vehicle));
+                    return;
+                }
+            }
             if (!controls.Interact) return;
 
             var velocity = Leave().Velocity;
@@ -429,8 +445,9 @@ namespace OpenTown
         {
             // A panel turns the camera round to look at the character from the front.
             var target = transform.position + Vector3.up * (Panel != null ? 1.05f : 1.6f);
-            var back = Panel != null ? (model.forward + Vector3.up * 0.12f).normalized : Quaternion.Euler(pitch, yaw, 0) * Vector3.back;
-            var distance = Panel != null ? PanelView : !Riding ? 7f : Vehicle.Flies ? 15f : 11f;
+            var front = Riding ? Vehicle.transform.forward + Vehicle.transform.right * 0.9f + Vector3.up * 0.4f : model.forward + Vector3.up * 0.12f;
+            var back = Panel != null ? front.normalized : Quaternion.Euler(pitch, yaw, 0) * Vector3.back;
+            var distance = Panel != null && !Riding ? PanelView : !Riding ? 7f : Panel != null ? 8.5f : Vehicle.Flies ? 15f : 11f;
             if (Physics.SphereCast(target, 0.3f, back, out var hit, distance, ~(1 << Build.ActorLayer), QueryTriggerInteraction.Ignore))
                 distance = hit.distance;
             View.transform.position = target + back * distance;

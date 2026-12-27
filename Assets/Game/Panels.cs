@@ -154,6 +154,40 @@ namespace OpenTown
             };
         }
 
+        /// The auto shop's menu for the vehicle the player has driven in.
+        public static Panel AutoShop(Player player, Vehicle vehicle)
+        {
+            Row Upgrade(Tune part)
+            {
+                var level = vehicle.Tuning[(int)part];
+                var price = VehicleSpecs.TunePrice(vehicle.Kind, level);
+                var full = level >= VehicleSpecs.MaxTune;
+                return new Row
+                {
+                    Label = part.ToString(), Value = $"{level} of {VehicleSpecs.MaxTune}" + (full ? "" : $"    next ${price:N0}"),
+                    Pick = () =>
+                    {
+                        if (!full && player.Spend(price)) vehicle.Tuning[(int)part]++;
+                    },
+                };
+            }
+            return new Panel
+            {
+                Title = $"Auto shop: {vehicle.Name}",
+                Note = "Engine: top speed. Transmission: acceleration. Brakes: stopping. Steering: turning. Each level adds 8%. Repairs and paint are free.",
+                Rows = () => new List<Row>
+                {
+                    new()
+                    {
+                        Label = "Paint", Value = vehicle.PaintIndex < 0 ? "Original" : VehicleSpecs.Paints[vehicle.PaintIndex].name,
+                        Change = by => vehicle.Repaint(Turn(vehicle.PaintIndex, by, VehicleSpecs.Paints.Length, true)),
+                    },
+                    Upgrade(Tune.Engine), Upgrade(Tune.Transmission), Upgrade(Tune.Brakes), Upgrade(Tune.Steering),
+                    new() { Label = "Done", Pick = () => player.Open(null) },
+                },
+            };
+        }
+
         /// Shown when a player joins: their saved characters, a new one, and a way to delete.
         public static Panel Characters(Game game, Player player)
         {
