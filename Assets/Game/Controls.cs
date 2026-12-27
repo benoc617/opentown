@@ -14,8 +14,11 @@ namespace OpenTown
         public bool Interact;
         /// Opens or closes the map.
         public bool Map;
-        /// Jump as a single press, for stepping through choices.
-        public bool Next;
+        /// Jump and Descend as single presses, for stepping through choices.
+        public bool Next, Previous;
+        /// Uses whatever is in hand.
+        public bool Use;
+        public bool CycleLeft, CycleRight;
 
         public static Controls Read(Gamepad pad, bool useKeyboard)
         {
@@ -30,6 +33,10 @@ namespace OpenTown
                 controls.Interact = pad.buttonNorth.wasPressedThisFrame;
                 controls.Map = pad.selectButton.wasPressedThisFrame;
                 controls.Next = pad.buttonSouth.wasPressedThisFrame;
+                controls.Previous = pad.buttonEast.wasPressedThisFrame;
+                controls.Use = pad.buttonWest.wasPressedThisFrame;
+                controls.CycleLeft = pad.leftShoulder.wasPressedThisFrame;
+                controls.CycleRight = pad.rightShoulder.wasPressedThisFrame;
             }
             if (useKeyboard && Keyboard.current is { } keys)
             {
@@ -40,6 +47,10 @@ namespace OpenTown
                 controls.Interact |= keys.eKey.wasPressedThisFrame;
                 controls.Map |= keys.mKey.wasPressedThisFrame;
                 controls.Next |= keys.spaceKey.wasPressedThisFrame;
+                controls.Previous |= keys.leftShiftKey.wasPressedThisFrame;
+                controls.Use |= keys.fKey.wasPressedThisFrame;
+                controls.CycleLeft |= keys.qKey.wasPressedThisFrame;
+                controls.CycleRight |= keys.rKey.wasPressedThisFrame;
             }
             controls.Move = Vector2.ClampMagnitude(controls.Move, 1);
             return controls;

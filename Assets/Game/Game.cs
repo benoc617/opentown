@@ -9,10 +9,13 @@ namespace OpenTown
     {
         public const int MaxPlayers = 4, Walkers = 40, Drivers = 10, DriverSlots = 10, CashValue = 10;
         public const float BlastRadius = 10, BlastDamage = 120;
-        const float CashReach = 1.5f, ClearRoad = 12, OutOfSight = 40, ClearBay = 4;
+        const float CashReach = 1.5f, ClearRoad = 12, OutOfSight = 40, ClearBay = 4, ClearSpot = 1.6f;
 
         /// Seconds until a wreck explodes, a downed townsperson vanishes, and an owned vehicle returns home.
         public float FuseTime = 30, VanishAfter = 90, RespawnDelay = 20;
+        /// How long a shift at the diner lasts, and the range of seconds a fish takes to bite.
+        public float ShiftLength = 180;
+        public Vector2 BiteWait = new(2, 6);
 
         public readonly List<Player> Players = new();
         public readonly List<Npc> Townspeople = new();
@@ -38,8 +41,18 @@ namespace OpenTown
         static Berth BerthFor(VehicleKind kind) =>
             kind == VehicleKind.Helicopter ? Berth.Roof : kind == VehicleKind.Bicycle ? Berth.Stand : Berth.Garage;
 
-        static Vector3 Place(Home home, Berth berth) =>
-            berth == Berth.Roof ? home.Roof : berth == Berth.Stand ? home.BikeStand : home.Garage;
+        /// A free place for that berth at the home, or null when it is occupied.
+        Vector3? Place(Home home, Berth berth)
+        {
+            if (berth != Berth.Garage) return Clear(berth == Berth.Roof ? home.Roof : home.BikeStand) ? berth == Berth.Roof ? home.Roof : home.BikeStand : null;
+            foreach (var spot in home.GarageSpots)
+                if (Clear(spot, ClearSpot)) return spot;
+            return null;
+        }
+
+        int Capacity(Home home, Berth berth) => berth == Berth.Garage ? home.GarageSpots.Length : 1;
+
+        IEnumerable<Vehicle> Owned(Player player, Berth berth) => Vehicles.Where(v => v.Owner == player && BerthFor(v.Kind) == berth);
 
         void Awake()
         {
@@ -77,11 +90,13 @@ namespace OpenTown
             Upkeep();
         }
 
-        /// True on any home's lot, where nothing takes damage.
+        /// True on any home's lot and inside the workplaces, where nothing takes damage.
         public bool IsSafe(Vector3 point)
         {
             foreach (var home in Layout.Homes)
                 if (home.Contains(point)) return true;
+            foreach (var zone in Layout.SafeZones)
+                if (zone.Contains(point)) return true;
             return false;
         }
 
@@ -89,7 +104,7 @@ namespace OpenTown
         public string Refusal(Player player, VehicleKind kind)
         {
             var berth = BerthFor(kind);
-            var taken = Vehicles.Any(v => v.Owner == player && BerthFor(v.Kind) == berth) || !Clear(Place(player.Home, berth));
+            var taken = Owned(player, berth).Count() >= Capacity(player.Home, berth) || Place(player.Home, berth) == null;
             if (taken) return berth == Berth.Roof ? "Roof pad full" : berth == Berth.Stand ? "Bicycle stand full" : "Garage full";
             return player.Cash < Price(kind) ? "Not enough cash" : null;
         }
@@ -100,7 +115,7 @@ namespace OpenTown
             if (Refusal(player, kind) == null && player.Spend(Price(kind))) Deliver(player, kind);
         }
 
-        bool Clear(Vector3 point) => !Vehicles.Any(v => Vector3.Distance(v.transform.position, point) < ClearBay);
+        bool Clear(Vector3 point, float radius = ClearBay) => !Vehicles.Any(v => Vector3.Distance(v.transform.position, point) < radius);
 
         /// Sets how many townspeople are on foot and how many are driving, and makes it so at once.
         public void Populate(int onFoot, int driving)
@@ -126,8 +141,9 @@ namespace OpenTown
                     if (vehicle.Driver != null || !home.InGarage(vehicle.transform.position)) continue;
                     vehicle.Repair();
                     if (owner == null || vehicle.Owner == owner || BerthFor(vehicle.Kind) != Berth.Garage) continue;
-                    // The garage holds one vehicle, so whatever is parked in it replaces the last one owned.
-                    foreach (var previous in Vehicles.Where(v => v.Owner == owner && BerthFor(v.Kind) == Berth.Garage)) previous.Owner = null;
+                    // The garage is full of what's parked in it, so a newcomer displaces vehicles left elsewhere first.
+                    var displaced = Owned(owner, Berth.Garage).OrderBy(v => home.InGarage(v.transform.position)).ToList();
+                    foreach (var previous in displaced.Take(displaced.Count - home.GarageSpots.Length + 1)) previous.Owner = null;
                     vehicle.Owner = owner;
                 }
             }
@@ -160,7 +176,8 @@ namespace OpenTown
         {
             var home = owner.Home;
             var berth = BerthFor(kind);
-            var place = berth == Berth.Garage && !Clear(home.Garage) ? home.Driveway : Place(home, berth);
+            // A vehicle coming back to a garage that has filled up waits on the driveway.
+            var place = Place(home, berth) ?? (berth == Berth.Roof ? home.Roof : berth == Berth.Stand ? home.BikeStand : home.Driveway);
             Vehicle.Spawn(this, kind, place, home.Yaw + (berth == Berth.Stand ? 90 : 0)).Owner = owner;
         }
 

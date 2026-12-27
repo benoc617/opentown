@@ -9,6 +9,41 @@ namespace OpenTown
         public Vector3 Position;
         public System.Func<Player, string> Label;
         public System.Action<Player> Use;
+        /// For a spot that offers a list: each row as shown, with what Interact would do for it.
+        public System.Func<Player, (string row, string offer)[]> Options;
+        public System.Action<Player, int> Choose;
+    }
+
+    /// Things a player can buy for their home from its computer.
+    public enum Upgrade { Refrigerator, Couch, TV, GarageSpot }
+
+    public static class Upgrades
+    {
+        public static string Name(Upgrade upgrade) => upgrade == Upgrade.GarageSpot ? "Second garage spot" : upgrade.ToString();
+
+        public static int Price(Upgrade upgrade) => upgrade switch
+        {
+            Upgrade.Refrigerator => 20,
+            Upgrade.Couch => 15,
+            Upgrade.TV => 25,
+            _ => 40,
+        };
+    }
+
+    /// A ladder up a wall: where its foot is, which way it faces, and the zone in which a character can climb it.
+    public class Ladder
+    {
+        public Vector3 Foot, Outward;
+        public float Height;
+        public Bounds Zone;
+
+        public float Top => Foot.y + Height;
+        /// Where a climber hangs: just clear of the wall.
+        public Vector3 Rail => Foot + Outward * 0.55f;
+
+        /// The zone reaches over the roof edge at the top, but below that only the outside of the wall counts.
+        public bool Reaches(Vector3 position) =>
+            Zone.Contains(position + Vector3.up * 0.5f) && (position.y > Top - 0.3f || Vector3.Dot(position - Foot, Outward) > 0);
     }
 
     public class TownLayout
@@ -17,22 +52,27 @@ namespace OpenTown
         public readonly List<Vector3> Shops = new();
         public readonly List<Vector3> CashSpots = new();
         public readonly List<Home> Homes = new();
-        public readonly List<Bounds> Ladders = new();
+        public readonly List<Ladder> Ladders = new();
         public readonly List<Spot> Spots = new();
         public readonly List<(Vector3 center, Vector2 size, Color color)> Footprints = new();
         public readonly List<(VehicleKind kind, Vector3 position)> Displays = new();
         public readonly List<Tower> Towers = new();
         public readonly List<Door> Doors = new();
         public readonly List<Elevator> Elevators = new();
+        /// Places the map cursor can jump to, and volumes besides homes where nothing takes damage.
+        public readonly List<Vector3> Landmarks = new();
+        public readonly List<Bounds> SafeZones = new();
+        public FishMarket FishMarket;
+        public Diner Diner;
         /// Parent for doors and elevator cars, kept out of the town so merging its meshes leaves them free to move.
         public Transform Moving;
         public Vector3 Store;
 
-        public bool OnLadder(Vector3 position)
+        public Ladder LadderAt(Vector3 position)
         {
             foreach (var ladder in Ladders)
-                if (ladder.Contains(position + Vector3.up * 0.5f)) return true;
-            return false;
+                if (ladder.Reaches(position)) return ladder;
+            return null;
         }
 
         public Elevator ElevatorAt(Vector3 position)
@@ -42,11 +82,15 @@ namespace OpenTown
             return null;
         }
 
-        public Spot SpotNear(Vector3 position, float reach)
+        /// The closest spot in reach that has something to offer this player.
+        public Spot SpotNear(Player player, float reach)
         {
             Spot nearest = null;
             foreach (var spot in Spots)
-                if (Vector3.Distance(spot.Position, position) < reach) (nearest, reach) = (spot, Vector3.Distance(spot.Position, position));
+            {
+                var distance = Vector3.Distance(spot.Position, player.transform.position);
+                if (distance < reach && spot.Label(player) != null) (nearest, reach) = (spot, distance);
+            }
             return nearest;
         }
     }
@@ -64,7 +108,10 @@ namespace OpenTown
         public float Yaw => root.eulerAngles.y;
         public Vector3 Center => At(HouseOffset, 0, 0);
         public Vector3 Spawn => At(-0.4f, 0, 8);
-        public Vector3 Garage => At(7.75f, 0, 0);
+        /// The first parking spot, to one side so a second fits beside it later.
+        public Vector3 Garage => At(6.45f, 0, 0);
+        public Vector3 Desk => At(0.6f, StoreyHeight, 2.3f);
+        public Vector3[] GarageSpots => Owns(Upgrade.GarageSpot) ? new[] { Garage, At(9, 0, 0) } : new[] { Garage };
         public Vector3 Driveway => At(7.75f, 0, 8.5f);
         public Vector3 BikeStand => At(-3.2f, 0, 7.2f);
         public Vector3 Roof => At(0, RoofHeight, 0);
@@ -75,6 +122,11 @@ namespace OpenTown
         public Door GarageDoor { get; private set; }
 
         Transform root;
+        readonly Dictionary<Upgrade, GameObject> fittings = new();
+
+        public bool Owns(Upgrade upgrade) => fittings[upgrade].activeSelf;
+
+        public void Install(Upgrade upgrade) => fittings[upgrade].SetActive(true);
 
         public Vector3 At(float x, float y, float z) => root.TransformPoint(x, y, z);
 
@@ -98,9 +150,39 @@ namespace OpenTown
             home.Construct(town, layout, Player.Colors[index]);
             layout.Homes.Add(home);
             layout.Footprints.Add((home.Center, Size, Player.Colors[index]));
-            layout.Spots.Add(new Spot { Position = home.Fridge, Label = _ => "Eat", Use = player => player.Heal() });
+            layout.Spots.Add(new Spot { Position = home.Fridge, Label = _ => home.Owns(Upgrade.Refrigerator) ? "Eat" : null, Use = player => player.Heal() });
             layout.Spots.Add(new Spot { Position = home.Bed, Label = _ => "Sleep", Use = player => player.Heal() });
+            layout.Spots.Add(new Spot { Position = home.Desk, Label = player => player.Home == home ? "Computer" : null, Options = home.Catalog, Choose = home.Order });
             return home;
+        }
+
+        /// The computer's shopping list for this home.
+        (string row, string offer)[] Catalog(Player player)
+        {
+            var catalog = new List<(string, string)>();
+            foreach (Upgrade upgrade in System.Enum.GetValues(typeof(Upgrade)))
+            {
+                var (name, price) = (Upgrades.Name(upgrade), Upgrades.Price(upgrade));
+                var offer = Owns(upgrade) ? $"{name}: owned" : player.Cash < price ? "Not enough cash" : $"Buy {name} ${price}";
+                catalog.Add(($"{name}   {(Owns(upgrade) ? "owned" : "$" + price)}", offer));
+            }
+            return catalog.ToArray();
+        }
+
+        void Order(Player player, int choice)
+        {
+            var upgrade = (Upgrade)choice;
+            if (!Owns(upgrade) && player.Spend(Upgrades.Price(upgrade))) Install(upgrade);
+        }
+
+        /// Builds something the home doesn't have yet. It stays hidden until bought, outside the merged town meshes.
+        void Fitting(TownLayout layout, Upgrade upgrade, params (Vector3 at, Vector3 size, Color color, bool solid)[] parts)
+        {
+            var group = Build.Group(layout.Moving, Upgrades.Name(upgrade));
+            group.SetPositionAndRotation(root.position, root.rotation);
+            foreach (var (at, size, color, solid) in parts) Build.Part(group, PrimitiveType.Cube, at, size, color, solid);
+            group.gameObject.SetActive(false);
+            fittings[upgrade] = group.gameObject;
         }
 
         void Box(float x, float y, float z, float sx, float sy, float sz, Color color, bool solid = true) =>
@@ -129,7 +211,8 @@ namespace OpenTown
         void Construct(Transform town, TownLayout layout, Color trim)
         {
             Color walls = new(0.93f, 0.9f, 0.82f), inner = new(0.86f, 0.84f, 0.8f), wood = new(0.55f, 0.4f, 0.25f),
-                white = new(0.95f, 0.95f, 0.95f), concrete = new(0.62f, 0.62f, 0.6f), fabric = new(0.35f, 0.45f, 0.6f);
+                white = new(0.95f, 0.95f, 0.95f), concrete = new(0.62f, 0.62f, 0.6f), fabric = new(0.35f, 0.45f, 0.6f),
+                dark = new(0.12f, 0.12f, 0.14f);
             var full = StoreyHeight * 2;
             var edge = 4 - Thick / 2;
             var side = 5 - Thick / 2;
@@ -166,18 +249,31 @@ namespace OpenTown
             Box(1.5f, 1.4f, -0.5f, 3, 2.8f, 0.2f, inner);
             Box(4.35f, 1.4f, -0.5f, 0.9f, 2.8f, 0.2f, inner);
             Box(2.2f, 1.4f, -2.125f, 0.2f, 2.8f, 3.25f, inner);
-            Box(2, 0.4f, 3, 2.4f, 0.8f, 0.9f, fabric);
-            Box(2, 0.25f, 1.2f, 1.2f, 0.5f, 0.7f, wood);
-            Box(-2.8f, 0.95f, -3.4f, 0.9f, 1.9f, 0.8f, white);
+            // A new home is nearly bare: kitchen cabinets and bathrooms, nothing else downstairs.
             Box(0, 0.45f, -3.5f, 3, 0.9f, 0.7f, wood);
+            Box(0, 1.9f, -3.6f, 3, 0.7f, 0.4f, wood);
             Box(4.2f, 0.25f, -3.3f, 0.5f, 0.5f, 0.7f, white);
             Box(2.8f, 0.45f, -3.6f, 0.6f, 0.9f, 0.5f, white);
 
             // Upstairs: bedroom and bathroom.
             Box(1.5f, 4.4f, -1.875f, 0.2f, 2.8f, 3.75f, inner);
             Box(1.5f, 4.4f, 2.375f, 0.2f, 2.8f, 2.75f, inner);
-            Box(-1.5f, 3.3f, -2.6f, 1.8f, 0.6f, 2.2f, fabric);
-            Box(-1.5f, 3.7f, -3.4f, 1.4f, 0.2f, 0.5f, white);
+            // A mattress on the floor to sleep on, and a desk with the computer that orders everything else.
+            Box(-1.5f, 3.1f, -2.6f, 1.8f, 0.2f, 2.2f, fabric);
+            Box(0.6f, 3.4f, 3.3f, 1.4f, 0.8f, 0.7f, wood);
+            Box(0.6f, 4.05f, 3.45f, 0.7f, 0.5f, 0.08f, dark);
+            Box(0.6f, 4.05f, 3.4f, 0.6f, 0.4f, 0.02f, new Color(0.5f, 0.8f, 1), solid: false);
+
+            Fitting(layout, Upgrade.Refrigerator, (new Vector3(-2.8f, 0.95f, -3.4f), new Vector3(0.9f, 1.9f, 0.8f), white, true));
+            Fitting(layout, Upgrade.Couch,
+                (new Vector3(1.5f, 0.4f, 2.8f), new Vector3(2.4f, 0.8f, 0.9f), fabric, true),
+                (new Vector3(1.5f, 0.9f, 3.2f), new Vector3(2.4f, 0.6f, 0.25f), fabric, false));
+            Fitting(layout, Upgrade.TV,
+                (new Vector3(1.5f, 0.3f, -0.15f), new Vector3(1.8f, 0.6f, 0.4f), wood, true),
+                (new Vector3(1.5f, 1.2f, -0.3f), new Vector3(1.6f, 0.9f, 0.08f), dark, false));
+            Fitting(layout, Upgrade.GarageSpot,
+                (new Vector3(7.75f, 0.05f, 0), new Vector3(0.12f, 0.02f, 7), new Color(0.95f, 0.8f, 0.2f), false),
+                (new Vector3(7.75f, 2.3f, -3.55f), new Vector3(4.5f, 0.1f, 0.5f), wood, false));
             Box(3.4f, 3.3f, -3.2f, 2.6f, 0.6f, 1.1f, white);
             Box(4.2f, 3.25f, 1, 0.5f, 0.5f, 0.7f, white);
             Box(2.2f, 3.45f, 3.4f, 0.6f, 0.9f, 0.5f, white);

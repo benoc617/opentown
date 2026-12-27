@@ -10,6 +10,9 @@ namespace OpenTown
         /// The floor the car is stopped at, or was last stopped at while it moves.
         public int Floor { get; private set; }
         public bool Moving => !Mathf.Approximately(height, target * Tower.Storey);
+        public int Floors => gates.Length;
+
+        public static string Name(int floor) => floor == 0 ? "G" : floor.ToString();
 
         Game game;
         Vector3 foot;
@@ -39,11 +42,6 @@ namespace OpenTown
             }
             layout.Elevators.Add(car);
             return car;
-        }
-
-        public void Go(int floors)
-        {
-            if (!Moving) Call(target + floors);
         }
 
         public void Call(int floor) => target = Mathf.Clamp(floor, 0, gates.Length - 1);

@@ -279,13 +279,18 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
-        public IEnumerator HomesHaveStairsAndAFridgeAndBedThatHeal()
+        public IEnumerator HomesHaveStairsAndAMattressAndBoughtFridgeThatHeal()
         {
             var player = game.Players[0];
             var home = player.Home;
             player.Teleport(home.StairFoot, home.Yaw + 180);
             yield return Hold(keys.wKey, 2.5f);
             Assert.That(player.transform.position.y, Is.EqualTo(Home.StoreyHeight).Within(0.3f));
+
+            player.Teleport(home.Fridge, 0);
+            yield return null;
+            Assert.That(player.Prompt, Is.Null, "a new home has no refrigerator");
+            home.Install(Upgrade.Refrigerator);
 
             foreach (var (place, label) in new[] { (home.Bed, "Sleep"), (home.Fridge, "Eat") })
             {
@@ -297,6 +302,46 @@ namespace OpenTown.Tests
                 yield return Tap(keys.eKey);
                 Assert.That(player.Health, Is.EqualTo(Character.MaxHealth));
             }
+        }
+
+        [UnityTest]
+        public IEnumerator TheHomeComputerSellsFurnishings()
+        {
+            var player = game.Players[0];
+            var home = player.Home;
+            player.Teleport(home.Desk, 0);
+            yield return null;
+            Assert.That(player.Menu, Is.EqualTo(new[] { "Refrigerator   $20", "Couch   $15", "TV   $25", "Second garage spot   $40" }));
+            Assert.That(player.Prompt, Is.EqualTo("Buy Refrigerator $20"));
+
+            yield return Tap(keys.eKey);
+            yield return Tap(keys.spaceKey);
+            yield return Tap(keys.eKey);
+            yield return Tap(keys.spaceKey);
+            yield return null;
+            // $50 buys the refrigerator and the couch; the TV is then out of reach.
+            Assert.That((home.Owns(Upgrade.Refrigerator), home.Owns(Upgrade.Couch), home.Owns(Upgrade.TV), player.Cash, player.Prompt),
+                Is.EqualTo((true, true, false, Player.StartingCash - 35, "Not enough cash")));
+            Assert.That(player.Menu[0], Is.EqualTo("Refrigerator   owned"));
+            Assert.That(player.transform.position.y, Is.EqualTo(Home.StoreyHeight).Within(0.2f), "choosing with Space doesn't jump");
+        }
+
+        [UnityTest]
+        public IEnumerator ASecondGarageSpotHoldsASecondVehicle()
+        {
+            var player = game.Players[0];
+            var home = player.Home;
+            game.Buy(player, VehicleKind.Car);
+            Assert.That(game.Refusal(player, VehicleKind.Truck), Is.EqualTo("Garage full"));
+
+            home.Install(Upgrade.GarageSpot);
+            game.Buy(player, VehicleKind.Truck);
+            yield return new WaitForSeconds(0.5f);
+            var parked = game.Vehicles.Where(v => v.Owner == player && v.Kind != VehicleKind.Bicycle).ToList();
+            Assert.That(parked.Select(v => v.Kind), Is.EquivalentTo(new[] { VehicleKind.Car, VehicleKind.Truck }));
+            Assert.That(parked.Select(v => home.InGarage(v.transform.position)), Has.All.True);
+            Assert.That(Vector3.Distance(parked[0].transform.position, parked[1].transform.position), Is.GreaterThan(1.8f));
+            Assert.That(game.Refusal(player, VehicleKind.Motorcycle), Is.EqualTo("Garage full"));
         }
 
         [UnityTest]
@@ -454,23 +499,28 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
-        public IEnumerator ElevatorsCarryPlayersAndCanBeCalled()
+        public IEnumerator ElevatorsGoToTheChosenFloorAndCanBeCalled()
         {
             var player = game.Players[0];
             var lift = game.Layout.Towers[0].Lift;
             var shaft = lift.transform.position;
-            WaitForSeconds Ride() => new(Tower.Storey / Elevator.Speed + 0.5f);
+            WaitForSeconds Ride(int floors) => new(floors * Tower.Storey / Elevator.Speed + 0.5f);
 
             player.Teleport(shaft, 0);
             yield return null;
-            Assert.That(player.Tip, Is.EqualTo("Space up   Shift down"));
             yield return Tap(keys.spaceKey);
-            yield return Ride();
-            Assert.That((lift.Floor, player.Health), Is.EqualTo((1, Character.MaxHealth)));
-            Assert.That(player.transform.position.y, Is.EqualTo(Tower.Storey).Within(0.3f));
+            yield return Tap(keys.spaceKey);
+            Assert.That((player.LiftChoice, player.Prompt), Is.EqualTo((2, "Go to floor 2")));
+            yield return Tap(keys.eKey);
+            yield return Ride(2);
+            Assert.That((lift.Floor, player.Health), Is.EqualTo((2, Character.MaxHealth)));
+            Assert.That(player.transform.position.y, Is.EqualTo(2 * Tower.Storey).Within(0.3f));
 
-            yield return Hold(keys.leftShiftKey, 0.1f);
-            yield return Ride();
+            yield return Tap(keys.leftShiftKey);
+            yield return Tap(keys.leftShiftKey);
+            Assert.That(player.Prompt, Is.EqualTo("Go to floor G"));
+            yield return Tap(keys.eKey);
+            yield return Ride(2);
             Assert.That(lift.Floor, Is.EqualTo(0));
             Assert.That(player.transform.position.y, Is.EqualTo(0).Within(0.3f));
 
@@ -478,12 +528,105 @@ namespace OpenTown.Tests
             yield return null;
             Assert.That(player.Prompt, Is.EqualTo("Call elevator"));
             yield return Tap(keys.eKey);
-            yield return Ride();
+            yield return Ride(1);
             Assert.That(lift.Floor, Is.EqualTo(1));
         }
 
         [UnityTest]
-        public IEnumerator LaddersLeadToTheRoof()
+        public IEnumerator HandsCycleThroughTheBackpack()
+        {
+            var pack = game.Players[0].Pack;
+            pack.Add(Item.FishingPole);
+            pack.Add(Item.Fish, 2);
+            Assert.That(pack.Add(Item.Burger), Is.False, "food can't be packed");
+
+            (Item? left, Item? right, int packed) Carrying() => (pack.Left, pack.Right, pack.Packed);
+            yield return Tap(keys.rKey);
+            Assert.That(Carrying(), Is.EqualTo(((Item?)null, (Item?)Item.FishingPole, 2)));
+            yield return Tap(keys.qKey);
+            Assert.That(Carrying(), Is.EqualTo(((Item?)Item.Fish, (Item?)Item.FishingPole, 1)));
+            yield return Tap(keys.rKey);
+            Assert.That(Carrying(), Is.EqualTo(((Item?)Item.Fish, (Item?)Item.Fish, 1)));
+            yield return Tap(keys.rKey);
+            Assert.That(Carrying(), Is.EqualTo(((Item?)Item.Fish, (Item?)null, 2)));
+        }
+
+        [UnityTest]
+        public IEnumerator FishingFromTheShoreCatchesFish()
+        {
+            game.BiteWait = Vector2.one * 0.4f;
+            var player = game.Players[0];
+            player.Pack.Give(Item.FishingPole);
+
+            player.Teleport(openRoad, 90);
+            yield return Tap(keys.fKey);
+            Assert.That((player.Fishing, player.Message), Is.EqualTo((false, "Cast into the sea to fish")));
+
+            player.Teleport(new Vector3(Town.Shore, 0, 0), 90);
+            yield return Tap(keys.fKey);
+            Assert.That((player.Fishing, player.Tip), Is.EqualTo((true, "Waiting for a bite...")));
+            yield return new WaitForSeconds(0.6f);
+            Assert.That(player.Tip, Is.EqualTo("Bite! Press F"));
+            yield return Tap(keys.fKey);
+            Assert.That((player.Fishing, player.Message, player.Pack.Count(Item.Fish)), Is.EqualTo((false, "Caught a fish", 1)));
+        }
+
+        [UnityTest]
+        public IEnumerator TheFishMarketSellsAPoleAndBuysFish()
+        {
+            var player = game.Players[0];
+            var market = game.Layout.FishMarket;
+            player.Teleport(market.PoleSpot, 180);
+            yield return null;
+            Assert.That(player.Prompt, Is.EqualTo("Buy fishing pole $1"));
+            yield return Tap(keys.eKey);
+            yield return null;
+            Assert.That((player.Cash, player.Pack.Count(Item.FishingPole), player.Prompt),
+                Is.EqualTo((Player.StartingCash - 1, 1, "You have a fishing pole")));
+
+            player.Pack.Add(Item.Fish, 3);
+            player.Hit(50, Vector3.zero);
+            player.Teleport(market.SellSpot, 180);
+            yield return null;
+            Assert.That((player.Prompt, player.Health), Is.EqualTo(("Sell 3 fish for $15", Character.MaxHealth)), "and it is damage-free inside");
+            yield return Tap(keys.eKey);
+            Assert.That((player.Cash, player.Pack.Count(Item.Fish)), Is.EqualTo((Player.StartingCash - 1 + 15, 0)));
+        }
+
+        [UnityTest]
+        public IEnumerator ADinerShiftPaysForOrdersServed()
+        {
+            game.ShiftLength = 6;
+            var player = game.Players[0];
+            var diner = game.Layout.Diner;
+            IEnumerator Do(Vector3 spot, string offer)
+            {
+                player.Teleport(spot, 0);
+                yield return null;
+                Assert.That(player.Prompt, Is.EqualTo(offer));
+                yield return Tap(keys.eKey);
+            }
+
+            yield return Do(diner.StartSpot, "Start shift");
+            yield return new WaitForSeconds(1.8f);
+            Assert.That(player.Status, Does.StartWith("Shift 0:0").And.EndsWith("Orders 0"));
+
+            // The first customer always wants a burger; fetch it from the first station and serve it.
+            yield return Do(diner.Counter[0], "Take order");
+            yield return Do(diner.Stations[0], "Pick up Burger");
+            Assert.That(player.Pack.Right, Is.EqualTo(Item.Burger));
+            yield return Do(diner.Counter[0], "Serve Burger");
+            yield return Do(diner.Stations[1], "Pick up Fries");
+            Assert.That((diner.Served, player.Pack.Right), Is.EqualTo((1, (Item?)Item.Fries)));
+
+            yield return new WaitForSeconds(5);
+            Assert.That((diner.Worker, player.Status, player.Pack.Right, player.Cash),
+                Is.EqualTo(((Player)null, (string)null, (Item?)null, Player.StartingCash + Diner.Pay)));
+            Assert.That(player.Message, Is.EqualTo("Shift over: 1 orders, $8"));
+        }
+
+        [UnityTest]
+        public IEnumerator LaddersClimbToTheRoofAndBackDown()
         {
             var player = game.Players[0];
             var home = player.Home;
@@ -492,6 +635,12 @@ namespace OpenTown.Tests
             yield return new WaitForSeconds(0.5f);
             Assert.That(player.transform.position.y, Is.EqualTo(Home.RoofHeight).Within(0.3f));
             Assert.That(Vector3.Distance(player.transform.position, home.Roof), Is.LessThan(5.5f));
+
+            // Back down: stand at the top of the ladder and pull back. Arriving unhurt means it was a climb, not a fall.
+            player.Teleport(home.At(-4.6f, Home.RoofHeight, -2.5f), home.Yaw + 90);
+            yield return Hold(keys.sKey, 2.6f);
+            Assert.That(player.transform.position.y, Is.LessThan(0.3f));
+            Assert.That((player.Health, player.Tumbling), Is.EqualTo((Character.MaxHealth, false)));
         }
 
         [Test]

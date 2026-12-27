@@ -18,6 +18,18 @@ namespace OpenTown
         public string Prompt { get; private set; }
         public string Tip { get; private set; }
         public bool AvatarVisible => model.gameObject.activeSelf;
+        public Inventory Pack { get; } = new();
+        /// A standing line of text set by whatever the player is busy with, such as a job.
+        public string Status { get; set; }
+        /// The latest passing message, while it is still on screen.
+        public string Message => Time.time < messageUntil ? message : null;
+        public bool Fishing => bobber != null;
+        /// The elevator the player is standing in, and the floor they have highlighted.
+        public Elevator Lift { get; private set; }
+        public int LiftChoice { get; private set; }
+        /// The list offered by the spot the player is at, such as the home computer, and the highlighted row.
+        public string[] Menu { get; private set; }
+        public int MenuChoice { get; private set; }
 
         /// Where the player has asked to be guided, and the road route there.
         public Vector3? Destination { get; private set; }
@@ -42,10 +54,15 @@ namespace OpenTown
         static float HudUnit => Mathf.Max(14f, Screen.height / 36f);
 
         const float WalkSpeed = 6, ClimbSpeed = 4, ReachDistance = 2.5f, SpotReach = 1.8f, BailSpeed = 5, BailDamage = 0.8f;
-        const float CursorSpeed = 150, RouteInterval = 0.5f;
+        const float CursorSpeed = 150, RouteInterval = 0.5f, CastDistance = 6, BiteWindow = 2, MessageTime = 3;
 
         MapView map;
-        float yaw, pitch = 20, routeAge;
+        Spot menuSpot;
+        Transform bobber;
+        readonly Dictionary<Item, Transform>[] hands = { new(), new() };
+        Vector3 castFrom;
+        string message;
+        float yaw, pitch = 20, routeAge, biteAt, messageUntil;
         int landmark;
 
         public static Player Spawn(Game game, Home home)
@@ -55,6 +72,15 @@ namespace OpenTown
             player.Home = home;
             player.CreateBody(Colors[home.Index]);
             Build.Part(player.model, PrimitiveType.Cube, new Vector3(0, 1.72f, 0.2f), new Vector3(0.5f, 0.1f, 0.35f), Colors[home.Index]);
+            // One hidden model of every item at each hand; ShowHands reveals whichever is held.
+            for (var hand = 0; hand < 2; hand++)
+                foreach (Item item in System.Enum.GetValues(typeof(Item)))
+                {
+                    var held = Items.Model(player.model, item);
+                    held.localPosition = new Vector3(hand == 0 ? -0.45f : 0.45f, 1, 0.25f);
+                    player.hands[hand][item] = held;
+                }
+            player.ShowHands();
 
             player.View = new GameObject($"Camera {home.Index + 1}").AddComponent<Camera>();
             player.View.transform.SetParent(game.transform, false);
@@ -70,6 +96,49 @@ namespace OpenTown
         {
             base.Teleport(position, facing);
             yaw = facing;
+        }
+
+        public void Earn(int amount) => Cash += amount;
+
+        public void Say(string text) => (message, messageUntil) = (text, Time.time + MessageTime);
+
+        void ShowHands()
+        {
+            foreach (var (item, held) in hands[0]) held.gameObject.SetActive(Pack.Left == item);
+            foreach (var (item, held) in hands[1]) held.gameObject.SetActive(Pack.Right == item);
+        }
+
+        /// Casting, waiting for a bite and reeling in, all on the Use button with a pole in hand.
+        void Fish(Controls controls)
+        {
+            var hasPole = Pack.Holding(Item.FishingPole);
+            if (Fishing)
+            {
+                var biting = Time.time >= biteAt;
+                if (!hasPole || Vector3.Distance(transform.position, castFrom) > 1) StopFishing();
+                else if (biting && Time.time > biteAt + BiteWindow) StopFishing("It got away");
+                else if (controls.Use) StopFishing(!biting ? null : Pack.Add(Item.Fish) ? "Caught a fish" : "Backpack full");
+                else Tip = biting ? $"Bite! Press {(Pad != null ? "X" : "F")}" : "Waiting for a bite...";
+                return;
+            }
+            if (!controls.Use || !hasPole) return;
+
+            var target = transform.position + Vector3.ProjectOnPlane(Facing, Vector3.up).normalized * CastDistance;
+            if (!Town.InSea(target))
+            {
+                Say("Cast into the sea to fish");
+                return;
+            }
+            castFrom = transform.position;
+            biteAt = Time.time + Random.Range(game.BiteWait.x, game.BiteWait.y);
+            bobber = Build.Part(game.Layout.Moving, PrimitiveType.Sphere, new Vector3(target.x, Town.WaterLevel, target.z), Vector3.one * 0.3f, Color.red).transform;
+        }
+
+        void StopFishing(string outcome = null)
+        {
+            if (outcome != null) Say(outcome);
+            if (bobber != null) Destroy(bobber.gameObject);
+            bobber = null;
         }
 
         public bool Spend(int amount)
@@ -113,8 +182,10 @@ namespace OpenTown
             var cursor = MapCursor + Quaternion.Euler(0, yaw, 0) * new Vector3(controls.Move.x, 0, controls.Move.y) * (CursorSpeed * Time.unscaledDeltaTime);
             if (controls.Next)
             {
-                var landmarks = new[] { Home.Spawn, game.Layout.Store, Town.ParkCenter };
-                cursor = landmarks[landmark++ % landmarks.Length];
+                // Home first, then the town's landmarks in turn.
+                var places = game.Layout.Landmarks;
+                cursor = landmark % (places.Count + 1) == 0 ? Home.Spawn : places[landmark % (places.Count + 1) - 1];
+                landmark++;
             }
             MapCursor = new Vector3(Mathf.Clamp(cursor.x, -reach, reach), 0, Mathf.Clamp(cursor.z, -reach, reach));
 
@@ -141,7 +212,25 @@ namespace OpenTown
         void Walk(Controls controls)
         {
             Prompt = Tip = null;
-            if (Incapacitated()) return;
+            Menu = null;
+            if (Incapacitated())
+            {
+                StopFishing();
+                return;
+            }
+
+            if (controls.CycleLeft) Pack.Cycle(right: false);
+            if (controls.CycleRight) Pack.Cycle(right: true);
+            ShowHands();
+            Fish(controls);
+
+            // Elevators and menus borrow the jump and descend buttons to step through their choices.
+            var lift = game.Layout.ElevatorAt(transform.position);
+            var spot = lift == null ? game.Layout.SpotNear(this, SpotReach) : null;
+            var step = (controls.Next ? 1 : 0) - (controls.Previous ? 1 : 0);
+            if (lift != Lift) (Lift, LiftChoice) = (lift, lift != null ? lift.Floor : 0);
+            if (spot != menuSpot) (menuSpot, MenuChoice) = (spot, 0);
+            var choosing = lift != null || spot?.Options != null;
 
             var direction = Quaternion.Euler(0, yaw, 0) * new Vector3(controls.Move.x, 0, controls.Move.y);
             if (direction.sqrMagnitude > 0.01f)
@@ -150,33 +239,61 @@ namespace OpenTown
                 // Only forward motion pulls the camera round, so running toward it doesn't spin the view.
                 yaw = Mathf.LerpAngle(yaw, Quaternion.LookRotation(direction).eulerAngles.y, Mathf.Max(0, controls.Move.y) * 1.5f * Time.deltaTime);
             }
+            if (!ClimbLadder(controls, direction))
+                body.Move((direction * WalkSpeed + Vector3.up * Fall(controls.Jump && !choosing)) * Time.deltaTime);
+            Cash += game.CollectCash(transform.position);
 
-            // In an elevator the jump and descend buttons call the next floor up or down.
-            var lift = game.Layout.ElevatorAt(transform.position);
+            var hint = Pad != null ? "A / B: choose" : "Space / Shift: choose";
             if (lift != null)
             {
-                Tip = Pad != null ? "A up   B down" : "Space up   Shift down";
-                if (controls.Next) lift.Go(1);
-                else if (controls.Descend) lift.Go(-1);
+                LiftChoice = Mathf.Clamp(LiftChoice + step, 0, lift.Floors - 1);
+                (Tip, Prompt) = (hint, $"Go to floor {Elevator.Name(LiftChoice)}");
+                if (controls.Interact) lift.Call(LiftChoice);
+                return;
             }
-
-            // On a ladder, forward and back mean up and down.
-            var climbing = game.Layout.OnLadder(transform.position);
-            var rise = climbing ? Climb(Mathf.Abs(controls.Move.y) > 0.1f ? Mathf.Sign(controls.Move.y) * ClimbSpeed : 0) : Fall(controls.Jump && lift == null);
-            body.Move((direction * (climbing ? WalkSpeed * 0.4f : WalkSpeed) + Vector3.up * rise) * Time.deltaTime);
-            Cash += game.CollectCash(transform.position);
 
             var nearby = game.FreeVehicleNear(transform.position, ReachDistance);
             if (nearby != null)
             {
                 Prompt = $"{(nearby.ShowsRider ? "Ride" : "Drive")} {nearby.Kind}";
-                if (controls.Interact) Board(nearby);
+                if (!controls.Interact) return;
+                StopFishing();
+                Board(nearby);
             }
-            else if (game.Layout.SpotNear(transform.position, SpotReach) is { } spot)
+            else if (spot?.Options != null)
+            {
+                // Space moves down the list, as it reads on screen.
+                var options = spot.Options(this);
+                MenuChoice = Mathf.Clamp(MenuChoice + step, 0, options.Length - 1);
+                Menu = System.Array.ConvertAll(options, option => option.row);
+                (Tip, Prompt) = (hint, options[MenuChoice].offer);
+                if (controls.Interact) spot.Choose(this, MenuChoice);
+            }
+            else if (spot != null)
             {
                 Prompt = spot.Label(this);
                 if (controls.Interact) spot.Use(this);
             }
+        }
+
+        /// On a ladder, forward is up and back is down whichever way the camera faces. False when not climbing.
+        bool ClimbLadder(Controls controls, Vector3 direction)
+        {
+            var ladder = game.Layout.LadderAt(transform.position);
+            if (ladder == null) return false;
+            var height = transform.position.y - ladder.Foot.y;
+            var push = controls.Move.y;
+            // At the foot you only start climbing by walking at the wall; pulling back there just walks away.
+            if (height < 0.3f && (push < 0.1f || Vector3.Dot(direction, ladder.Outward) > -0.5f)) return false;
+
+            Tip = Pad != null ? "Stick: up / down" : "W up   S down";
+            var overTop = height > ladder.Height + 0.1f;
+            Vector3 sideways;
+            if (overTop && push > 0.1f) sideways = -ladder.Outward * 3;
+            else sideways = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(ladder.Rail - transform.position, Vector3.up) * 8, 4);
+            var rise = Mathf.Abs(push) < 0.1f || (overTop && push > 0) ? 0 : Mathf.Sign(push) * ClimbSpeed;
+            body.Move((sideways + Vector3.up * Climb(rise)) * Time.deltaTime);
+            return true;
         }
 
         void Ride(Controls controls)
@@ -209,6 +326,7 @@ namespace OpenTown
         {
             if (Riding) Vehicle.Driver = null;
             if (View != null) Destroy(View.gameObject);
+            StopFishing();
             map?.Destroy();
         }
     }

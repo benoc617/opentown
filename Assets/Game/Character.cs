@@ -35,9 +35,7 @@ namespace OpenTown
             // The default threshold drops per-frame steps at very high frame rates.
             body.minMoveDistance = 0;
 
-            model = Build.Group(transform, "Model", Build.ActorLayer);
-            Build.Part(model, PrimitiveType.Capsule, Vector3.up * 0.7f, new Vector3(0.7f, 0.7f, 0.7f), shirt);
-            Build.Part(model, PrimitiveType.Sphere, Vector3.up * 1.6f, Vector3.one * 0.6f, new Color(0.96f, 0.8f, 0.65f));
+            model = Build.Person(transform, shirt);
         }
 
         public virtual void Teleport(Vector3 position, float facing)

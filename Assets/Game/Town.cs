@@ -7,6 +7,11 @@ namespace OpenTown
         public const float HalfSize = 190, RoadWidth = 10, RoadReach = 155;
         /// The sea lies east of the shore; its bed slopes down to SeaDepth at the edge of the world.
         public const float Shore = 160, WaterLevel = -0.5f, SeaDepth = 4.5f;
+        /// The buildings fitted out as workplaces: the one nearest the sea and the one north of the homes.
+        public static readonly Vector3 FishMarketSite = new(102, 0, 42), DinerSite = new(-78, 0, 42);
+
+        /// True over water deep enough to fish in.
+        public static bool InSea(Vector3 point) => point.x > Shore + 3.5f && Mathf.Abs(point.x) < HalfSize && Mathf.Abs(point.z) < HalfSize;
         public const float ShopHalf = 9, DoorWidth = 3;
         public static readonly float[] RoadLines = { -120, -60, 0, 60, 120 };
         public static readonly Vector3 ParkCenter = new(-30, 0, -30), HomesCenter = new(-90, 0, -30), StoreCenter = new(-30, 0, -90);
@@ -16,7 +21,7 @@ namespace OpenTown
         static readonly Color grass = new(0.36f, 0.62f, 0.33f), park = new(0.45f, 0.72f, 0.38f),
             asphalt = new(0.25f, 0.26f, 0.28f), paving = new(0.7f, 0.7f, 0.68f), trunk = new(0.45f, 0.3f, 0.18f),
             leaves = new(0.2f, 0.5f, 0.25f), glass = new(0.35f, 0.5f, 0.66f), steel = new(0.3f, 0.3f, 0.33f),
-            block = new(0.55f, 0.55f, 0.6f), sand = new(0.87f, 0.8f, 0.58f), sea = new(0.2f, 0.48f, 0.78f);
+            block = new(0.55f, 0.55f, 0.6f), sand = new(0.87f, 0.8f, 0.58f), sea = new(0.2f, 0.48f, 0.78f, 0.6f);
 
         static readonly Color[] paints =
         {
@@ -69,7 +74,8 @@ namespace OpenTown
                     // One building per block can be entered; the rest are solid with painted-on windows.
                     if (x > 0 && z > 0)
                     {
-                        Tower.Create(town, layout, at, Mathf.Clamp(Mathf.RoundToInt(height / Tower.Storey), 2, 6), paint);
+                        var business = at == FishMarketSite ? Tower.Business.FishMarket : at == DinerSite ? Tower.Business.Diner : Tower.Business.Shop;
+                        Tower.Create(town, layout, at, Mathf.Clamp(Mathf.RoundToInt(height / Tower.Storey), 2, 6), paint, business);
                         continue;
                     }
                     Build.Part(town, PrimitiveType.Cube, at + Vector3.up * (height / 2f), new Vector3(18, height, 18), paint, solid: true);
@@ -87,6 +93,8 @@ namespace OpenTown
                 Home.Create(town, layout, home, lot, south ? 180 : 0);
             }
             Dealership(town, layout);
+            Sea.Create(layout);
+            layout.Landmarks.InsertRange(0, new[] { layout.Store, ParkCenter });
 
             foreach (var offset in new[] { new Vector3(-22, 0, 0), new Vector3(22, 0, 0), new Vector3(0, 0, -22) })
                 Tree(town, ParkCenter + offset);
@@ -143,9 +151,10 @@ namespace OpenTown
             for (var y = 0.4f; y < height; y += 0.4f)
                 Build.Part(town, PrimitiveType.Cube, foot + outward * 0.15f + Vector3.up * y, rung, steel);
 
-            // Reaches a little over the roof edge so the climber can step off the top.
-            var reach = new Vector3(Mathf.Abs(outward.x), 0, Mathf.Abs(outward.z)) * 1.4f + spread * 1.2f + Vector3.up * (height + 0.7f);
-            layout.Ladders.Add(new Bounds(foot + outward * 0.4f + Vector3.up * ((height + 0.7f) / 2), reach));
+            // Reaches a little over the roof edge, so a climber can step off the top or start down from it.
+            var reach = new Vector3(Mathf.Abs(outward.x), 0, Mathf.Abs(outward.z)) * 2 + spread * 1.4f + Vector3.up * (height + 0.9f);
+            var zone = new Bounds(foot + outward * 0.2f + Vector3.up * ((height + 0.9f) / 2), reach);
+            layout.Ladders.Add(new Ladder { Foot = foot, Outward = outward, Height = height, Zone = zone });
         }
 
         /// The vehicle store: an office, a canopy over the vehicles for sale, and bays where purchases appear.

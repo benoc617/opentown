@@ -6,6 +6,8 @@ namespace OpenTown
     /// elevator, glass windows all round, and a door out onto the roof.
     public class Tower
     {
+        public enum Business { Shop, FishMarket, Diner }
+
         public const float Storey = 4, Half = 9;
         const float Wall = 0.4f, Inner = Half - Wall, Line = Half - Wall / 2;
         // The stairwell has two lanes side by side; flights alternate between them, zig-zagging up.
@@ -21,6 +23,8 @@ namespace OpenTown
         public Vector3 StairFoot => Center + new Vector3(LaneA, 0, -8);
         public Vector3 RoofLanding => Center + new Vector3(Lane(Floors - 1), RoofHeight, TopEnd(Floors - 1) + (Rises(Floors - 1) ? 0.7f : -0.7f));
 
+        public Transform Root => root;
+
         Transform root;
         Color paint;
         static readonly Color inner = new(0.86f, 0.84f, 0.8f), floor = new(0.8f, 0.72f, 0.58f), wood = new(0.5f, 0.35f, 0.22f),
@@ -31,7 +35,7 @@ namespace OpenTown
         static float Lane(int flight) => Rises(flight) ? LaneA : LaneB;
         static float TopEnd(int flight) => Rises(flight) ? FlightHigh : FlightLow;
 
-        public static Tower Create(Transform town, TownLayout layout, Vector3 center, int floors, Color paint)
+        public static Tower Create(Transform town, TownLayout layout, Vector3 center, int floors, Color paint, Business business = Business.Shop)
         {
             var tower = new Tower { Center = center, Floors = floors, paint = paint, root = Build.Group(town, "Tower") };
             tower.root.localPosition = center;
@@ -40,7 +44,15 @@ namespace OpenTown
 
             // Street level: a shop floor, counter, awning and sliding entrance on the +X face.
             tower.Box(0, 0.03f, 0, Inner * 2, 0.04f, Inner * 2, floor, solid: false);
-            tower.Box(3, 0.55f, -6, 5, 1.1f, 1, wood);
+            if (business != Business.Diner) tower.Box(3, 0.55f, -6, 5, 1.1f, 1, wood);
+            if (business == Business.FishMarket) layout.FishMarket = FishMarket.Fit(tower, layout);
+            if (business == Business.Diner) layout.Diner = Diner.Fit(tower, layout);
+            if (business != Business.Shop)
+            {
+                // Workplaces are damage-free and show up as places to go on the map.
+                layout.SafeZones.Add(new Bounds(center + Vector3.up * (tower.RoofHeight / 2), new Vector3(Half * 2, tower.RoofHeight, Half * 2)));
+                layout.Landmarks.Add(center + Vector3.right * (Half + 3));
+            }
             tower.Box(Half + 0.8f, 3.3f, 0, 1.6f, 0.15f, Town.DoorWidth + 1, awning, solid: false);
             Door.Create(layout, center + new Vector3(Line, 1.5f, 0), new Vector3(0.1f, 3, Town.DoorWidth), Vector3.forward, awning, reach: 6);
 

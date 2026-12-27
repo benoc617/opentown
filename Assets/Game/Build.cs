@@ -97,6 +97,15 @@ namespace OpenTown
             Piece(reached, length, bottom, top, thickness, color);
         }
 
+        /// The capsule-and-head figure every character shares.
+        public static Transform Person(Transform parent, Color shirt)
+        {
+            var person = Group(parent, "Model", parent.gameObject.layer);
+            Part(person, PrimitiveType.Capsule, Vector3.up * 0.7f, new Vector3(0.7f, 0.7f, 0.7f), shirt);
+            Part(person, PrimitiveType.Sphere, Vector3.up * 1.6f, Vector3.one * 0.6f, new Color(0.96f, 0.8f, 0.65f));
+            return person;
+        }
+
         /// Every renderer under a model with its own colour, ready for Tint.
         public static List<(Renderer part, Color paint)> Paintwork(Transform model)
         {

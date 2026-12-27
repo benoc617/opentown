@@ -41,6 +41,8 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Game.cs` starts itself after scene load, builds the town, spawns vehicles, and keeps one player per gamepad (one keyboard player when there are none).
   - `Town.cs`, `Build.cs` — the world and every model are generated from primitives at runtime. Roads form a 5x5 grid. `Build.Wall` builds a wall round door and window gaps.
   - `Tower.cs` — the one building per block you can enter: shop at street level, floors joined by a zig-zag stairwell and an elevator, glass all round, a hut with a door onto the roof. Another building per block is solid with a roof ladder.
+  - `Items.cs` — the `Item` kinds, their models, and `Inventory` (a hand each side plus a backpack).
+  - `Businesses.cs` — `FishMarket` and `Diner`, fitted into two towers' ground floors. `Sea.cs` — the decorative fish.
   - `Door.cs`, `Elevator.cs` — moving parts. They live under the layout's `Moving` group, not the town, because the town's meshes are merged and can't move.
   - `Places.cs` — `TownLayout` (what the town contains), interaction `Spot`s, and each player's `Home`.
   - `Routing.cs` — shortest route along the road grid, used by the map.
@@ -72,6 +74,8 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - Avoid `ParticleSystem` until it has its own material asset; smoke is built from primitives for the same reason as `Paint.mat`.
 - IMGUI can't clip rotated drawing (the clip turns with it), which is why the map is a camera and not drawn in `OnGUI`.
 - Interior floors and partitions must stop at the inside face of outer walls, or they show through outside.
+- A ladder's zone must not reach through the wall below roof level (`Ladder.Reaches`), or stairs just inside become a ladder.
+- Things that appear later (bought furniture, customers) go under `Moving`, built inactive; anything under the town is merged at start-up.
 - A roof slab must not overhang a wall with a ladder, or it blocks the climber's head.
 - Tests park their own vehicles with `Parked(kind)`; the only vehicle a new game contains is each player's bicycle.
 - Tests call `game.Populate(0, 0)` first so townspeople and traffic can't wander into them.
@@ -86,18 +90,23 @@ The first capture after entering play mode can be flat cyan while shaders compil
 | Look | Arrow keys | Right stick |
 | Jump / brake / climb | Space | A |
 | Descend (helicopter) | Left Shift | B |
-| Enter, exit, bail out, use | E | Y |
+| Enter, exit, bail out, interact | E | Y |
+| Use what's in hand (cast, reel in) | F | X |
+| Change left / right hand | Q / R | LB / RB |
+| Step through a list (elevator floors, computer) | Space / Shift | A / B |
 | Map (then move, Space/A next place, E/Y go, Shift/B clear) | M | Select |
 
 ## Status
 
 Playable on Mac: a 16-block town with roof ladders and, in each block, a building to go inside (shop, upper floors, stairs, elevator, roof door, real glass); townspeople on foot and in traffic; health, knockouts, wrecks and explosions; cash pickups; a GPS-style map (view direction up, compass, road routing to a chosen destination); a sea on the east edge; split-screen for up to four gamepads.
 
-Each player has a two-storey home (living room, kitchen, half bath; bedroom and bathroom upstairs) with a garage, a roof helipad and a bicycle stand. Nothing takes damage on a home lot. Doors open as a player approaches; a home's front and garage doors open only for its owner. The bed and fridge restore health. Players start with only a bicycle, which can't be destroyed.
+Each player has a two-storey home (living room, kitchen, half bath; bedroom and bathroom upstairs) with a garage, a roof helipad and a bicycle stand. It starts with only a mattress, kitchen cabinets and bathrooms; the computer upstairs sells a refrigerator, couch, TV and second garage spot (`Upgrade`). Nothing takes damage on a home lot. Doors open as a player approaches; a home's front and garage doors open only for its owner. The mattress, and the refrigerator once bought, restore health. Players start with only a bicycle, which can't be destroyed.
 
 Any vehicle left in a player's garage becomes theirs and is repaired. Owned vehicles come back home 20 seconds after being destroyed: garage (or driveway), roof pad for a helicopter. The vehicle store sells every kind for $1 and delivers to the buyer's home, which holds one garage vehicle, one helicopter on the roof and one bicycle. Parking another vehicle in the garage makes that one the player's instead.
 
 Water over a person's neck or a vehicle's wheels drains health.
+
+Players carry one item in each hand and stowable items in a 10-slot backpack. With a fishing pole in hand, Use casts from the shore; press it again on the bite to land a fish. The fish market (tower nearest the sea) buys fish at $5 and sells a pole for $1. The diner (tower north of the homes) runs a timed shift: take an order at the counter, fetch the dish from the kitchen, serve it, and get $8 an order at the end. Both are damage-free inside.
 
 Nobody dies on screen. A hurt townsperson flashes yellow, then red when badly hurt, falls over at zero health, vanishes after 90 seconds and is replaced out of sight. A knocked-out player wakes at home a few seconds later and pays a hospital fee.
 
@@ -105,7 +114,7 @@ A wrecked vehicle smokes and flashes red for 30 seconds, then explodes, hurting 
 
 Deferred ideas live in `TODO.md`.
 
-Not done yet: iOS and tvOS builds, touch controls, Windows build, mouse look, missions and jobs, tools, planes, online multiplayer, audio, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
+Not done yet: iOS and tvOS builds, touch controls, Windows build, mouse look, missions, tools beyond the fishing pole, planes, online multiplayer, audio, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
 
 ## Only the user can
 

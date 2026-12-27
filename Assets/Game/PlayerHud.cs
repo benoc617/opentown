@@ -29,8 +29,53 @@ namespace OpenTown
             if (Prompt != null) Caption($"{(Pad != null ? "Y" : "E")}   {Prompt}", area.height - unit * 3.5f, area.width, text);
             if (Tip != null) Caption(Tip, area.height - unit * 5.8f, area.width, text);
 
+            if (Status != null) Caption(Status, unit * 0.6f, area.width, text);
+            if (Message != null) Caption(Message, unit * 3, area.width, text);
+            DrawInventory(area, unit);
+            if (Lift != null) DrawFloors(area, unit, text);
+            if (Menu != null) DrawMenu(area, unit);
             DrawMapFrame(area, unit, text);
             GUI.EndGroup();
+        }
+
+        /// What is in each hand and the backpack, at the bottom right.
+        void DrawInventory(Rect area, float unit)
+        {
+            var small = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.75f), alignment = TextAnchor.MiddleLeft };
+            string Hand(string key, Item? held) => $" {key}  {(held is { } item ? Items.Name(item) : "empty")}";
+            var contents = string.Join(", ", System.Linq.Enumerable.Select(Pack.Contents, entry => $"{Items.Name(entry.item)} x{entry.count}"));
+            var lines = new[]
+            {
+                Hand(Pad != null ? "LB" : "Q", Pack.Left), Hand(Pad != null ? "RB" : "R", Pack.Right),
+                $" Backpack {Pack.Packed}/{Inventory.Capacity}{(contents == "" ? "" : ": " + contents)}",
+            };
+            var width = unit * 13;
+            for (var i = 0; i < lines.Length; i++)
+                GUI.Box(new Rect(area.width - width - unit, area.height - unit * (1 + (lines.Length - i) * 1.4f), width, unit * 1.3f), lines[i], small);
+        }
+
+        /// A list to choose from, with the highlighted row marked.
+        void DrawMenu(Rect area, float unit)
+        {
+            var row = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.85f), alignment = TextAnchor.MiddleLeft };
+            for (var i = 0; i < Menu.Length; i++)
+            {
+                GUI.color = i == MenuChoice ? Color.yellow : Color.white;
+                GUI.Box(new Rect(area.width - unit * 15, unit * (3 + i * 1.7f), unit * 14, unit * 1.5f), "  " + Menu[i], row);
+            }
+            GUI.color = Color.white;
+        }
+
+        /// The elevator's floor buttons, top floor first, with the highlighted one marked.
+        void DrawFloors(Rect area, float unit, GUIStyle text)
+        {
+            for (var floor = Lift.Floors - 1; floor >= 0; floor--)
+            {
+                var box = new Rect(area.width - unit * 4, unit * (3 + (Lift.Floors - 1 - floor) * 1.7f), unit * 3, unit * 1.5f);
+                GUI.color = floor == LiftChoice ? Color.yellow : floor == Lift.Floor ? Color.green : Color.white;
+                GUI.Box(box, Elevator.Name(floor), text);
+            }
+            GUI.color = Color.white;
         }
 
         /// The map itself is a camera (see MapView); this adds its rim, the compass and, when open, the key guide.
