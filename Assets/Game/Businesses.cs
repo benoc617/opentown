@@ -14,8 +14,7 @@ namespace OpenTown
         public static FishMarket Fit(Tower tower, TownLayout layout)
         {
             var market = new FishMarket { SellSpot = tower.Center + new Vector3(2, 0, -4.8f), PoleSpot = tower.Center + new Vector3(4.5f, 0, -4.8f) };
-            var clerk = Build.Person(tower.Root, new Color(0.25f, 0.5f, 0.65f));
-            clerk.localPosition = new Vector3(3, 0, -7.4f);
+            Figure.Create(tower.Root, Looks.RandomLook(5), Looks.RandomOutfit(5)).Root.localPosition = new Vector3(3, 0, -7.4f);
             Items.Model(tower.Root, Item.Fish).localPosition = new Vector3(1.6f, 1.2f, -6);
             Items.Model(tower.Root, Item.FishingPole).localPosition = new Vector3(4.6f, 1.1f, -6.3f);
             var sign = Items.Model(tower.Root, Item.Fish);
@@ -224,7 +223,7 @@ namespace OpenTown
                 else if (Time.time >= seat.NextAt)
                 {
                     seat.Order = goods[orders++ % goods.Length];
-                    seat.Customer = Build.Person(transform, Color.HSVToRGB(orders * 0.29f % 1, 0.5f, 0.8f)).gameObject;
+                    seat.Customer = Figure.Create(transform, Looks.RandomLook(orders * 13), Looks.RandomOutfit(orders * 13)).Root.gameObject;
                     seat.Customer.transform.SetPositionAndRotation(seat.Stand, Quaternion.Euler(0, 180, 0));
                     seat.Paintwork = Build.Paintwork(seat.Customer.transform);
                     seat.LeaveBy = Time.time + game.CustomerPatience;

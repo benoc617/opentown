@@ -27,7 +27,8 @@ namespace OpenTown
         public float HalfWidth => size.x / 2;
         public float HalfLength => size.z / 2;
         public float Height => size.y;
-        public Vector3 Seat => transform.TransformPoint(0, 0.45f, -0.25f);
+        /// Where a rider's feet would be if they stood; the riding pose folds the legs up from there.
+        public Vector3 Seat => transform.TransformPoint(0, 0.05f, -0.2f);
 
         const float ClimbRate = 8, SinkLimit = -10, FloodRate = 25;
         const float StrikeSpeed = 4, StrikeReach = 0.6f, StrikeDamage = 2.5f, CrashSpeed = 5, CrashDamage = 3, RiderDamage = 4;

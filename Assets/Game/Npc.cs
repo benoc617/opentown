@@ -17,12 +17,6 @@ namespace OpenTown
 
         const float CruiseSpeed = 10, CornerSpeed = 5, LookAhead = 8, Patience = 4, StopLine = 9.5f;
 
-        static readonly Color[] shirts =
-        {
-            new(0.85f, 0.55f, 0.2f), new(0.3f, 0.6f, 0.6f), new(0.75f, 0.75f, 0.3f), new(0.55f, 0.35f, 0.6f),
-            new(0.9f, 0.9f, 0.9f), new(0.35f, 0.35f, 0.4f), new(0.8f, 0.4f, 0.55f),
-        };
-
         static readonly VehicleKind[] rides = { VehicleKind.Car, VehicleKind.Truck, VehicleKind.Car, VehicleKind.Motorcycle, VehicleKind.Car };
 
         /// The place being headed for and the one just left: sidewalk points on foot, junctions when driving.
@@ -77,7 +71,8 @@ namespace OpenTown
             var npc = Build.Group(game.transform, "Townsperson", Build.ActorLayer).gameObject.AddComponent<Npc>();
             npc.game = game;
             npc.pace = 1.6f + index % 4 * 0.25f;
-            npc.CreateBody(shirts[index % shirts.Length]);
+            // Every townsperson gets their own body and outfit, the same each time for the same number.
+            npc.CreateBody(Looks.RandomLook(index + 1), Looks.RandomOutfit(index + 1));
             npc.paintwork = Build.Paintwork(npc.model);
             return npc;
         }
@@ -97,6 +92,7 @@ namespace OpenTown
             wasRiding = Riding;
             if (Riding) Drive();
             else Walk();
+            Animate();
         }
 
         void Walk()

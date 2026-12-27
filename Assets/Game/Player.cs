@@ -10,6 +10,8 @@ namespace OpenTown
         public const float MinPitch = -25, MaxPitch = 70, ArrivalDistance = 8;
         public const int StartingCash = 50, HospitalFee = 25;
         public static readonly Color[] Colors = { new(0.2f, 0.45f, 0.9f), new(0.9f, 0.3f, 0.3f), new(0.3f, 0.75f, 0.4f), new(0.65f, 0.4f, 0.85f) };
+        /// The cloth colour nearest each player's own, for the T-shirt they start in.
+        static readonly int[] ShirtColors = { 1, 0, 2, 7 };
 
         public int Index => Home.Index;
         public Home Home { get; private set; }
@@ -81,15 +83,12 @@ namespace OpenTown
             var player = Build.Group(game.transform, $"Player {home.Index + 1}", Build.ActorLayer).gameObject.AddComponent<Player>();
             player.game = game;
             player.Home = home;
-            player.CreateBody(Colors[home.Index]);
-            Build.Part(player.model, PrimitiveType.Cube, new Vector3(0, 1.72f, 0.2f), new Vector3(0.5f, 0.1f, 0.35f), Colors[home.Index]);
+            player.CreateBody(new Appearance { Name = $"Player {home.Index + 1}" }, Looks.Starter(ShirtColors[home.Index]));
             // One hidden model of every item at each hand; ShowHands reveals whichever is held.
             for (var hand = 0; hand < 2; hand++)
                 foreach (Item item in System.Enum.GetValues(typeof(Item)))
                 {
-                    var held = Items.Model(player.model, item);
-                    held.localPosition = new Vector3(hand == 0 ? -0.45f : 0.45f, 1, 0.25f);
-                    player.hands[hand][item] = held;
+                    player.hands[hand][item] = Items.Model(hand == 0 ? player.figure.LeftHand : player.figure.RightHand, item);
                 }
             player.ShowHands();
 
@@ -234,6 +233,7 @@ namespace OpenTown
             if (Riding) Ride(controls);
             else Walk(controls);
             Navigate();
+            Animate();
         }
 
         /// Map controls: move the cursor, step through landmarks, set or clear the destination.
@@ -368,6 +368,7 @@ namespace OpenTown
             if (height < 0.3f && (push < 0.1f || Vector3.Dot(direction, ladder.Outward) > -0.5f)) return false;
 
             Tip = Pad != null ? "Stick: up / down" : "W up   S down";
+            climbing = true;
             var overTop = height > ladder.Height + 0.1f;
             Vector3 sideways;
             if (overTop && push > 0.1f) sideways = -ladder.Outward * 3;

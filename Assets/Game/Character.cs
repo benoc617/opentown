@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenTown
@@ -20,14 +21,23 @@ namespace OpenTown
         const float JumpSpeed = 7, Gravity = 20, TumbleTime = 1.2f, TumbleFriction = 25;
         const float SafeLanding = 12, LandingDamage = 3, NeckHeight = 1.45f, DrownRate = 15;
 
+        public Appearance Look { get; private set; }
+        /// What the character has on, which the figure shows.
+        public List<Garment> Worn { get; private set; }
+
         protected Game game;
         protected CharacterController body;
         protected Transform model;
+        protected Figure figure;
+        /// Set for the frame by whoever is climbing, so the figure can show it.
+        protected bool climbing;
+        Vector3 lastPlace;
         float fallSpeed, tumble, recovery;
         Vector3 momentum, rollDirection = Vector3.forward;
 
-        protected void CreateBody(Color shirt)
+        protected void CreateBody(Appearance look, List<Garment> worn)
         {
+            (Look, Worn) = (look, worn);
             body = GetComponent<CharacterController>();
             body.height = 1.9f;
             body.radius = 0.4f;
@@ -35,7 +45,8 @@ namespace OpenTown
             // The default threshold drops per-frame steps at very high frame rates.
             body.minMoveDistance = 0;
 
-            model = Build.Person(transform, shirt);
+            figure = Figure.Create(transform, look, worn);
+            model = figure.Root;
         }
 
         public virtual void Teleport(Vector3 position, float facing)
@@ -63,6 +74,23 @@ namespace OpenTown
         }
 
         public void Heal() => Health = MaxHealth;
+
+        /// Shows the figure with a different body or different clothes, without changing what the character has.
+        public void Show(Appearance look, List<Garment> worn)
+        {
+            figure.Apply(look);
+            figure.Dress(worn);
+        }
+
+        /// Poses the figure for what the character is doing. Call at the end of every frame.
+        protected void Animate()
+        {
+            var moved = Vector3.ProjectOnPlane(transform.position - lastPlace, Vector3.up).magnitude / Mathf.Max(Time.deltaTime, 0.0001f);
+            lastPlace = transform.position;
+            var pose = Tumbling ? Pose.Tumble : KnockedOut ? Pose.Down : Riding ? Pose.Ride : climbing ? Pose.Climb : moved > 0.4f ? Pose.Walk : Pose.Stand;
+            figure.Animate(pose, moved);
+            climbing = false;
+        }
 
         /// Moves a character standing on something that moves, such as an elevator.
         public void Carry(Vector3 delta)
@@ -138,19 +166,19 @@ namespace OpenTown
                 }
                 body.Move((momentum + Vector3.up * vertical) * Time.deltaTime);
                 model.RotateAround(transform.position + Vector3.up * 0.9f, Vector3.Cross(Vector3.up, rollDirection), 540 * Time.deltaTime);
-                if (!Tumbling) Pose(lying: KnockedOut);
+                if (!Tumbling) Settle(lying: KnockedOut);
             }
             else if ((recovery -= Time.deltaTime) <= 0)
             {
                 Health = MaxHealth;
-                Pose(lying: false);
+                Settle(lying: false);
                 Recover();
             }
             body.detectCollisions = !Tumbling && !KnockedOut;
             return true;
         }
 
-        void Pose(bool lying)
+        void Settle(bool lying)
         {
             var upright = Quaternion.LookRotation(rollDirection);
             if (lying) model.SetLocalPositionAndRotation(Vector3.up * 0.35f, upright * Quaternion.Euler(-90, 0, 0));

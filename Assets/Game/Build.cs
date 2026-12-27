@@ -13,6 +13,7 @@ namespace OpenTown
         public const int ActorLayer = 2;
 
         static readonly Dictionary<Color, Material> materials = new();
+        static readonly Dictionary<string, Mesh> lathes = new();
         // A primitive's built-in default material doesn't render in URP player builds.
         /// Any colour with alpha below one is drawn with the see-through glass material.
         public static readonly Color Glass = new(0.6f, 0.8f, 0.95f, 0.3f);
@@ -146,13 +147,46 @@ namespace OpenTown
             return prism;
         }
 
-        /// The capsule-and-head figure every character shares.
-        public static Transform Person(Transform parent, Color shirt)
+        /// A smooth shape turned on a lathe: rings at the given heights and radii, squashed front to back by depth.
+        /// Meshes are shared by name, so every figure reuses the same few.
+        public static Mesh Lathe(string name, (float y, float r)[] profile, float depth)
         {
-            var person = Group(parent, "Model", parent.gameObject.layer);
-            Part(person, PrimitiveType.Capsule, Vector3.up * 0.7f, new Vector3(0.7f, 0.7f, 0.7f), shirt);
-            Part(person, PrimitiveType.Sphere, Vector3.up * 1.6f, Vector3.one * 0.6f, new Color(0.96f, 0.8f, 0.65f));
-            return person;
+            if (lathes.TryGetValue(name, out var made) && made != null) return made;
+            const int Around = 14;
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+            foreach (var (y, r) in profile)
+                for (var step = 0; step <= Around; step++)
+                {
+                    var angle = step * Mathf.PI * 2 / Around;
+                    vertices.Add(new Vector3(Mathf.Cos(angle) * r, y, Mathf.Sin(angle) * r * depth));
+                }
+            for (var ring = 0; ring < profile.Length - 1; ring++)
+            for (var step = 0; step < Around; step++)
+            {
+                int a = ring * (Around + 1) + step, b = a + 1, c = a + Around + 1, d = c + 1;
+                // A profile can run up or down; wind the faces outward either way.
+                var rising = profile[ring + 1].y > profile[ring].y;
+                triangles.AddRange(rising ? new[] { a, c, b, b, c, d } : new[] { a, b, c, b, d, c });
+            }
+            var mesh = new Mesh { name = name, vertices = vertices.ToArray(), triangles = triangles.ToArray() };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return lathes[name] = mesh;
+        }
+
+        /// An object showing a mesh, with no collider.
+        public static GameObject Shape(Transform parent, Mesh mesh, Color color)
+        {
+            var shape = new GameObject(mesh.name);
+            if (parent != null)
+            {
+                shape.transform.SetParent(parent, false);
+                shape.layer = parent.gameObject.layer;
+            }
+            shape.AddComponent<MeshFilter>().sharedMesh = mesh;
+            shape.AddComponent<MeshRenderer>().sharedMaterial = Paint(color);
+            return shape;
         }
 
         /// Every renderer under a model with its own colour, ready for Tint.
