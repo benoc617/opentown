@@ -102,7 +102,7 @@ namespace OpenTown
 
             if (!MapOpen) return;
             var keys = Pad != null ? "Stick: move   A: next place   Y: go there   B: clear   Select: close"
-                : "WASD: move   Space: next place   E: go there   Shift: clear   M: close";
+                : "Mouse or WASD: move   Space: next place   Click or E: go there   Right-click or Shift: clear   M: close";
             Caption(keys, frame.yMax + unit * 0.3f, area.width, text);
         }
 

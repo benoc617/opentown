@@ -8,6 +8,9 @@ namespace OpenTown
         public Vector2 Move;
         /// X turns the camera, Y tilts it (up looks up).
         public Vector2 Look;
+        /// Degrees the mouse has turned the view this frame, and where its pointer is on screen.
+        public Vector2 MouseLook, Pointer;
+        public bool Click, AltClick;
         /// Jump on foot, brake in a ground vehicle, climb in an aircraft.
         public bool Jump;
         public bool Descend;
@@ -19,6 +22,9 @@ namespace OpenTown
         /// Uses whatever is in hand.
         public bool Use;
         public bool CycleLeft, CycleRight;
+
+        /// Degrees of turn per pixel of mouse travel.
+        public const float MouseSensitivity = 0.15f;
 
         public static Controls Read(Gamepad pad, bool useKeyboard)
         {
@@ -51,6 +57,13 @@ namespace OpenTown
                 controls.Use |= keys.fKey.wasPressedThisFrame;
                 controls.CycleLeft |= keys.qKey.wasPressedThisFrame;
                 controls.CycleRight |= keys.rKey.wasPressedThisFrame;
+            }
+            if (useKeyboard && Mouse.current is { } mouse)
+            {
+                controls.MouseLook = mouse.delta.ReadValue() * MouseSensitivity;
+                controls.Pointer = mouse.position.ReadValue();
+                controls.Click = mouse.leftButton.wasPressedThisFrame;
+                controls.AltClick = mouse.rightButton.wasPressedThisFrame;
             }
             controls.Move = Vector2.ClampMagnitude(controls.Move, 1);
             return controls;

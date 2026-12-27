@@ -87,14 +87,15 @@ The first capture after entering play mode can be flat cyan while shaders compil
 | | Keyboard | Gamepad |
 |---|---|---|
 | Move / steer | W A S D | Left stick; triggers accelerate and reverse |
-| Look | Arrow keys | Right stick |
+| Look | Mouse or arrow keys | Right stick |
 | Jump / brake / climb | Space | A |
 | Descend (helicopter) | Left Shift | B |
 | Enter, exit, bail out, interact | E | Y |
 | Use what's in hand (cast, reel in) | F | X |
 | Change left / right hand | Q / R | LB / RB |
 | Step through a list (elevator floors, computer) | Space / Shift | A / B |
-| Map (then move, Space/A next place, E/Y go, Shift/B clear) | M | Select |
+| Map (then move, Space/A next place, E/Y go, Shift/B clear) | M; mouse to point, click to go, right-click to clear | Select |
+| Free or recapture the mouse pointer | Esc, then click | |
 
 ## Status
 
@@ -114,7 +115,7 @@ A wrecked vehicle smokes and flashes red for 30 seconds, then explodes, hurting 
 
 Deferred ideas live in `TODO.md`.
 
-Not done yet: iOS and tvOS builds, touch controls, Windows build, mouse look, missions, tools beyond the fishing pole, planes, online multiplayer, audio, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
+Not done yet: iOS and tvOS builds, touch controls, Windows build, missions, tools beyond the fishing pole, planes, online multiplayer, audio, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
 
 ## Only the user can
 

@@ -38,6 +38,9 @@ namespace OpenTown
         public Vector3 MapCursor { get; private set; }
         public float Yaw => yaw;
 
+        /// Where a point in the town appears on this player's map, in screen pixels.
+        public Vector2 MapScreenPoint(Vector3 world) => map.ScreenAt(world);
+
         /// Where the map sits on screen, in pixels from the bottom left: a corner inset, or large when open.
         public Rect MapFrame
         {
@@ -61,6 +64,7 @@ namespace OpenTown
         Transform bobber;
         readonly Dictionary<Item, Transform>[] hands = { new(), new() };
         Vector3 castFrom;
+        Vector2 lastPointer;
         string message;
         float yaw, pitch = 20, routeAge, biteAt, messageUntil;
         int landmark;
@@ -167,8 +171,9 @@ namespace OpenTown
                 controls = default;
             }
 
-            yaw += controls.Look.x * 120 * Time.deltaTime;
-            pitch = Mathf.Clamp(pitch - controls.Look.y * 90 * Time.deltaTime, MinPitch, MaxPitch);
+            if (!game.MouseHeld) controls.MouseLook = default;
+            yaw += controls.Look.x * 120 * Time.deltaTime + controls.MouseLook.x;
+            pitch = Mathf.Clamp(pitch - controls.Look.y * 90 * Time.deltaTime - controls.MouseLook.y, MinPitch, MaxPitch);
             if (Riding) Ride(controls);
             else Walk(controls);
             Navigate();
@@ -187,10 +192,14 @@ namespace OpenTown
                 cursor = landmark % (places.Count + 1) == 0 ? Home.Spawn : places[landmark % (places.Count + 1) - 1];
                 landmark++;
             }
+            // Moving the mouse over the map takes the cursor with it; a click there counts as choosing.
+            var pointed = map.WorldAt(controls.Pointer);
+            if (pointed is { } under && controls.Pointer != lastPointer) cursor = under;
+            lastPointer = controls.Pointer;
             MapCursor = new Vector3(Mathf.Clamp(cursor.x, -reach, reach), 0, Mathf.Clamp(cursor.z, -reach, reach));
 
-            if (controls.Descend) (Destination, Route) = (null, null);
-            if (!controls.Interact) return;
+            if (controls.Descend || controls.AltClick) (Destination, Route) = (null, null);
+            if (!controls.Interact && !(controls.Click && pointed != null)) return;
             Destination = MapCursor;
             routeAge = RouteInterval;
             MapOpen = false;

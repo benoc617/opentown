@@ -73,6 +73,22 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
+        public IEnumerator TheMouseTurnsAndTiltsTheView()
+        {
+            var mouse = InputSystem.AddDevice<Mouse>();
+            var view = game.Players[0].View.transform;
+            yield return null;
+            var before = view.eulerAngles;
+
+            // 200 pixels right and 100 up, at 0.15 degrees a pixel.
+            Set(mouse.delta, new Vector2(200, 100), queueEventOnly: true);
+            yield return null;
+            yield return null;
+            Assert.That(Mathf.DeltaAngle(before.y, view.eulerAngles.y), Is.EqualTo(30).Within(2));
+            Assert.That(Mathf.DeltaAngle(before.x, view.eulerAngles.x), Is.EqualTo(-15).Within(2));
+        }
+
+        [UnityTest]
         public IEnumerator DrivingACarFromEntryToExit()
         {
             var player = game.Players[0];
@@ -447,6 +463,28 @@ namespace OpenTown.Tests
             Assert.That(player.Health, Is.EqualTo(85).Within(5));
             Assert.That(sunk.Health, Is.EqualTo(75).Within(8));
             Assert.That((paddling.Health, player.Tumbling), Is.EqualTo((Vehicle.MaxHealth, false)));
+        }
+
+        [UnityTest]
+        public IEnumerator PointingAndClickingOnTheMapSetsTheDestination()
+        {
+            var mouse = InputSystem.AddDevice<Mouse>();
+            var player = game.Players[0];
+            var store = game.Layout.Store;
+            yield return Tap(keys.mKey);
+            yield return null;
+
+            Set(mouse.position, player.MapScreenPoint(store), queueEventOnly: true);
+            yield return null;
+            yield return null;
+            Assert.That(player.MapCursor, Is.EqualTo(store).Using(new Vector3EqualityComparer(3)));
+
+            Press(mouse.leftButton, queueEventOnly: true);
+            yield return null;
+            Release(mouse.leftButton, queueEventOnly: true);
+            yield return null;
+            Assert.That(player.MapOpen, Is.False);
+            Assert.That(player.Destination.Value, Is.EqualTo(store).Using(new Vector3EqualityComparer(3)));
         }
 
         [UnityTest]

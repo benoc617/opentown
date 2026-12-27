@@ -43,6 +43,15 @@ namespace OpenTown
 
         public void Destroy() => Object.Destroy(root.gameObject);
 
+        /// The ground point under a screen position, or null if that isn't on the map.
+        public Vector3? WorldAt(Vector2 screen)
+        {
+            if (!camera.pixelRect.Contains(screen)) return null;
+            return Vector3.ProjectOnPlane(camera.ScreenToWorldPoint(new Vector3(screen.x, screen.y, CameraHeight)), Vector3.up);
+        }
+
+        public Vector2 ScreenAt(Vector3 world) => camera.WorldToScreenPoint(world);
+
         /// Call once a frame after the player has moved.
         public void Refresh()
         {

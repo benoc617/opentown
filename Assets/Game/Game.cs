@@ -23,9 +23,12 @@ namespace OpenTown
         public readonly List<Vehicle> Vehicles = new();
         public readonly List<Transform> Cash = new();
         public TownLayout Layout { get; private set; }
+        /// True while the pointer is captured for looking around, not free to click.
+        public bool MouseHeld { get; private set; }
 
         readonly List<(Player owner, VehicleKind kind, float due)> lost = new();
         int walkerGoal, driverGoal, spawned;
+        bool mouseFreed;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Launch()
@@ -86,8 +89,20 @@ namespace OpenTown
         void Update()
         {
             SyncPlayers();
+            CaptureMouse();
             foreach (var coin in Cash) coin.Rotate(0, 120 * Time.deltaTime, 0);
             Upkeep();
+        }
+
+        /// Holds the pointer for mouse look, and frees it for the map. Escape lets go; a click takes it back.
+        void CaptureMouse()
+        {
+            if (Mouse.current == null) return;
+            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) mouseFreed = true;
+            else if (Mouse.current.leftButton.wasPressedThisFrame) mouseFreed = false;
+            MouseHeld = !mouseFreed && !Players[0].MapOpen;
+            Cursor.lockState = MouseHeld ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !MouseHeld;
         }
 
         /// True on any home's lot and inside the workplaces, where nothing takes damage.
