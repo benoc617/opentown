@@ -308,6 +308,19 @@ namespace OpenTown
             Lamp(0.5f, 2.4f, 1.5f);
             Lamp(-0.5f, 5.3f, 0.5f);
 
+            // Shutters and sills at the front windows, shrubs beneath, a step, a porch lamp and a mailbox.
+            foreach (var (x, y) in new[] { (2.6f, 1.5f), (2.6f, up + 1.5f), (-3, up + 1.5f) })
+            {
+                foreach (var offset in new[] { -1.2f, 1.2f }) Box(x + offset, y, 4.03f, 0.36f, 1.3f, 0.05f, trim, solid: false);
+                Box(x, y - 0.66f, 4.07f, 2.3f, 0.08f, 0.16f, inner, solid: false);
+            }
+            foreach (var x in new[] { 1.9f, 3.3f })
+                Build.Part(root, PrimitiveType.Sphere, new Vector3(x, 0.4f, 4.6f), new Vector3(1.5f, 1, 1), new Color(0.22f, 0.5f, 0.25f));
+            Box(-0.4f, 0.08f, 4.5f, 1.8f, 0.16f, 0.9f, concrete, solid: false);
+            Box(0.75f, 2, 4.06f, 0.16f, 0.26f, 0.12f, new Color(1, 0.95f, 0.7f), solid: false);
+            Box(0.9f, 0.5f, 10.6f, 0.08f, 1, 0.08f, wood, solid: false);
+            Box(0.9f, 1.08f, 10.6f, 0.26f, 0.22f, 0.46f, trim, solid: false);
+
             // Outside: a door frame in the player's colour, a path, and a helipad on the roof.
             Box(-0.4f, 2.3f, 4.1f, 1.6f, 0.15f, 0.2f, trim, solid: false);
             Box(-0.4f, 0.03f, 7.5f, 1.4f, 0.04f, 7, concrete, solid: false);

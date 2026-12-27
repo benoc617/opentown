@@ -26,6 +26,7 @@ Ideas parked for later, roughly in the order they came up.
 
 ## Done
 
+- More detailed vehicles, three kinds of tree, shore palms, a park fountain, and trim, entrances and roof plant on buildings.
 - Sitting: benches in the park and by the sea, chairs, the couch; townspeople rest on benches.
 - Detailed furniture in homes, shops and offices; price tags over the vehicles for sale.
 - Jointed toy figures with walk, ride, climb and tumble poses; townspeople with random looks and outfits.

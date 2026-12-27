@@ -86,6 +86,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - The world is no longer square: Z runs from `-Town.HalfSize` to `Town.North`. Use `Town.Center`, `Town.Length` and `Town.MapSpan`, not `HalfSize`, for anything that spans it.
 - Ground slabs are layered by height: paving, then asphalt, then painted markings (`Town.PavingHeight`, `RoadHeight`, `MarkingHeight`). Asphalt over paving is what stops a sidewalk showing across a street it meets.
 - Every junction needs at least two roads, or traffic reaching a dead end has nowhere to go.
+- Trim on a building with a ladder (piers, cornice, base course) has no collider and stands out only a few centimetres, for the same reason as the next line.
 - A roof slab must not overhang a wall with a ladder, or it blocks the climber's head.
 - Tests park their own vehicles with `Parked(kind)`; the only vehicle a new game contains is each player's bicycle.
 - `Game.Launch` turns saving on by setting `Saves.Folder`; tests set it to null in `Setup` so they never see the character list or touch real saves. `Restart()` in the tests turns it on in a temporary folder.

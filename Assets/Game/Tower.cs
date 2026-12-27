@@ -142,6 +142,16 @@ namespace OpenTown
                 Furniture.Shelves(root, new Vector3(4, bottom, -8.2f), 0, 3);
             }
 
+            // A darker band marks each floor line outside, flush enough not to trouble anyone on a ladder.
+            var band = Color.Lerp(paint, Color.black, 0.3f);
+            foreach (var side in new[] { -1f, 1f })
+            {
+                Box(0, top - 0.2f, side * Half, Half * 2, 0.4f, 0.1f, band, solid: false);
+                Box(side * Half, top - 0.2f, 0, 0.1f, 0.4f, Half * 2, band, solid: false);
+            }
+            foreach (var corner in new[] { new Vector3(-1, 0, -1), new Vector3(1, 0, -1), new Vector3(-1, 0, 1), new Vector3(1, 0, 1) })
+                Box(corner.x * Half, bottom + Storey / 2, corner.z * Half, 0.9f, Storey, 0.9f, Color.Lerp(paint, Color.white, 0.25f), solid: false);
+
             // Outer walls with a band of glass; the street door is on the +X face at ground level.
             var window = Build.Gap.Window(1.5f, Half * 2 - 1.5f, bottom + 1, bottom + 2.8f);
             var corners = new[] { new Vector3(-Half, 0, -Line), new Vector3(Half, 0, -Line), new Vector3(-Line, 0, -Half), new Vector3(-Line, 0, Half) };

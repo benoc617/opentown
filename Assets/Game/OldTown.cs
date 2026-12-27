@@ -11,7 +11,7 @@ namespace OpenTown
         const int RingStops = 12;
 
         static readonly Color asphalt = new(0.25f, 0.26f, 0.28f), paving = new(0.7f, 0.7f, 0.68f), glass = new(0.35f, 0.5f, 0.66f),
-            slate = new(0.4f, 0.42f, 0.5f);
+            slate = new(0.4f, 0.42f, 0.5f), stone = new(0.7f, 0.69f, 0.65f);
 
         static readonly Color[] paints =
         {
@@ -92,6 +92,9 @@ namespace OpenTown
                     var tower = Build.Part(town, PrimitiveType.Cylinder, at + Vector3.up * (height / 2f), new Vector3(18, height / 2f, 18), paint);
                     tower.AddComponent<MeshCollider>().convex = true;
                     Build.Part(town, PrimitiveType.Sphere, at + Vector3.up * height, new Vector3(17, 9, 17), slate);
+                    Build.Part(town, PrimitiveType.Cylinder, at + Vector3.up * 0.45f, new Vector3(18.5f, 0.45f, 18.5f), stone);
+                    Build.Part(town, PrimitiveType.Cylinder, at + Vector3.up * (height - 0.2f), new Vector3(18.6f, 0.25f, 18.6f), slate);
+                    Build.Part(town, PrimitiveType.Cylinder, at + Vector3.up * (height + 5.4f), new Vector3(0.12f, 1.2f, 0.12f), stone);
                     for (var y = 2.5f; y < height - 1; y += 3.5f)
                         Build.Part(town, PrimitiveType.Cylinder, at + Vector3.up * y, new Vector3(18.2f, 0.65f, 18.2f), glass);
                     break;
@@ -100,12 +103,28 @@ namespace OpenTown
                     Build.Part(town, PrimitiveType.Cube, at + turn * new Vector3(-4, height / 2f, 0) , new Vector3(8, height, 20), paint, solid: true).transform.localRotation = turn;
                     Build.Part(town, PrimitiveType.Cube, at + turn * new Vector3(4, height * 0.35f, -6), new Vector3(8, height * 0.7f, 8), paint, solid: true).transform.localRotation = turn;
                     Build.Part(town, PrimitiveType.Cube, at + turn * new Vector3(-4, height + 0.2f, 0), new Vector3(8.6f, 0.4f, 20.6f), slate).transform.localRotation = turn;
+                    Build.Part(town, PrimitiveType.Cube, at + turn * new Vector3(4, height * 0.7f + 0.2f, -6), new Vector3(8.6f, 0.4f, 8.6f), slate).transform.localRotation = turn;
+                    for (var y = 2.5f; y < height - 1; y += 3.5f)
+                    {
+                        Build.Part(town, PrimitiveType.Cube, at + turn * new Vector3(-4, y, 0), new Vector3(8.12f, 1.3f, 18.5f), glass).transform.localRotation = turn;
+                        Build.Part(town, PrimitiveType.Cube, at + turn * new Vector3(-4, y, 0), new Vector3(6.5f, 1.3f, 20.12f), glass).transform.localRotation = turn;
+                        if (y < height * 0.7f - 1) Build.Part(town, PrimitiveType.Cube, at + turn * new Vector3(4, y, -6), new Vector3(8.12f, 1.3f, 6.5f), glass).transform.localRotation = turn;
+                    }
+                    Build.Part(town, PrimitiveType.Cube, at + turn * new Vector3(-4, 0.4f, 0), new Vector3(8.2f, 0.8f, 20.2f), stone).transform.localRotation = turn;
                     break;
                 default:
                     // A prism: hexagon, triangle or octagon.
                     var (sides, radius) = index % 5 == 0 ? (6, 11f) : index % 5 == 2 ? (3, 14f) : (8, 10f);
                     Build.Prism(town, at, Build.Polygon(sides, radius, degrees), height, paint, solid: true);
                     Build.Prism(town, at + Vector3.up * height, Build.Polygon(sides, radius + 0.4f, degrees), 0.4f, slate, solid: false);
+                    // A stone base, and a set-back top storey with its own cap on the taller ones.
+                    Build.Prism(town, at, Build.Polygon(sides, radius + 0.25f, degrees), 0.9f, stone, solid: false);
+                    if (height > 16)
+                    {
+                        Build.Prism(town, at + Vector3.up * (height + 0.4f), Build.Polygon(sides, radius * 0.6f, degrees), 3, paint, solid: true);
+                        Build.Prism(town, at + Vector3.up * (height + 1.4f), Build.Polygon(sides, radius * 0.6f + 0.06f, degrees), 1.2f, glass, solid: false);
+                        Build.Prism(town, at + Vector3.up * (height + 3.4f), Build.Polygon(sides, radius * 0.6f + 0.3f, degrees), 0.3f, slate, solid: false);
+                    }
                     for (var y = 2.5f; y < height - 1; y += 3.5f)
                         Build.Prism(town, at + Vector3.up * y, Build.Polygon(sides, radius + 0.06f, degrees), 1.3f, glass, solid: false);
                     break;

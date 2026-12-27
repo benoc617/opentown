@@ -116,6 +116,7 @@ namespace OpenTown
                     }
                     Build.Part(town, PrimitiveType.Cube, at + Vector3.up * (height / 2f), new Vector3(18, height, 18), paint, solid: true);
                     Windows(town, at, 2.2f, height);
+                    Facade(town, at, height, paint, Mathf.Sign(z), index);
                     // One building per block has a ladder to its roof, on the side facing the street.
                     if (x < 0 && z < 0) Ladder(town, layout, at + Vector3.left * ShopHalf, Vector3.left, height);
                 }
@@ -137,7 +138,13 @@ namespace OpenTown
             // Benches in the park face its middle; those along the shore face the sea.
             for (var side = 0; side < 4; side++)
                 Furniture.Bench(town, layout, ParkCenter + Quaternion.Euler(0, side * 90, 0) * Vector3.forward * 9, side * 90 + 180);
-            foreach (var z in new[] { -90f, -30, 30, 90 }) Furniture.Bench(town, layout, new Vector3(Shore - 3, 0, z), 90);
+            foreach (var z in new[] { -90f, -30, 30, 90 })
+            {
+                Furniture.Bench(town, layout, new Vector3(Shore - 3, 0, z), 90);
+                Palm(town, new Vector3(Shore - 3.5f, 0, z - 5), z * 3);
+                Palm(town, new Vector3(Shore - 2.5f, 0, z + 6), z * 5 + 140);
+            }
+            Fountain(town, ParkCenter);
             for (var along = -170f; along <= North - 20; along += 34)
             {
                 if (along < Shore - 10)
@@ -224,10 +231,118 @@ namespace OpenTown
             for (var i = 0; i < kinds.Length; i++) layout.Displays.Add((kinds[i], lot + new Vector3(bays[i], 0, -1)));
         }
 
+        /// One of three kinds of tree, chosen and sized by where it stands so the town isn't all one shape.
         static void Tree(Transform town, Vector3 position)
         {
-            Build.Part(town, PrimitiveType.Cylinder, position + Vector3.up * 1.5f, new Vector3(0.6f, 1.5f, 0.6f), trunk, solid: true);
-            Build.Part(town, PrimitiveType.Sphere, position + Vector3.up * 4.2f, Vector3.one * 4, leaves);
+            var pick = Mathf.Abs(Mathf.RoundToInt(position.x * 7 + position.z * 13));
+            var scale = 0.85f + pick % 4 * 0.1f;
+            var tree = Build.Group(town, "Tree");
+            tree.SetLocalPositionAndRotation(position, Quaternion.Euler(0, pick * 37 % 360, 0));
+            tree.localScale = Vector3.one * scale;
+            Color bark = new(0.42f, 0.3f, 0.2f), deep = new(0.16f, 0.42f, 0.2f), light = new(0.34f, 0.62f, 0.27f);
+            void Blob(float x, float y, float z, float size, Color color) =>
+                Build.Part(tree, PrimitiveType.Sphere, new Vector3(x, y, z), new Vector3(size, size * 0.85f, size), color);
+
+            if (pick % 3 == 1)
+            {
+                // A conifer: tiers of cones, each smaller than the one below.
+                Build.Part(tree, PrimitiveType.Cylinder, Vector3.up * 0.8f, new Vector3(0.5f, 0.8f, 0.5f), bark, solid: true);
+                for (var tier = 0; tier < 4; tier++)
+                {
+                    var cone = Build.Shape(tree, Cone, tier % 2 == 0 ? deep : Color.Lerp(deep, light, 0.35f)).transform;
+                    cone.localPosition = Vector3.up * (1.2f + tier * 1.25f);
+                    cone.localScale = new Vector3(2.4f - tier * 0.5f, 2.2f, 2.4f - tier * 0.5f);
+                }
+                return;
+            }
+            // A broadleaf: a tapering trunk, two boughs, and a crown of overlapping clumps.
+            Build.Part(tree, PrimitiveType.Cylinder, Vector3.up * 1.1f, new Vector3(0.7f, 1.1f, 0.7f), bark, solid: true);
+            Build.Part(tree, PrimitiveType.Cylinder, Vector3.up * 2.7f, new Vector3(0.48f, 0.6f, 0.48f), bark);
+            foreach (var lean in new[] { -38f, 34f })
+                Build.Part(tree, PrimitiveType.Cylinder, new Vector3(-lean / 45, 3.1f, 0), new Vector3(0.24f, 0.9f, 0.24f), bark).transform.localRotation = Quaternion.Euler(0, 0, lean);
+            var tall = pick % 3 == 2;
+            Blob(0, tall ? 5.2f : 4.5f, 0, tall ? 3 : 3.8f, light);
+            Blob(1.3f, 4, 0.4f, 2.6f, deep);
+            Blob(-1.3f, 4.1f, -0.3f, 2.7f, Color.Lerp(deep, light, 0.5f));
+            Blob(0.2f, 3.9f, -1.3f, 2.4f, deep);
+            Blob(-0.2f, 4, 1.3f, 2.4f, Color.Lerp(deep, light, 0.7f));
+            if (tall) Blob(0, 6.4f, 0, 2, Color.Lerp(deep, light, 0.5f));
+        }
+
+        static Mesh Cone => Build.Lathe("cone", new[] { (0f, 0.02f), (0.001f, 1), (1, 0.02f) }, 1);
+
+        /// A leaning palm for the shore.
+        static void Palm(Transform town, Vector3 position, float turn)
+        {
+            var palm = Build.Group(town, "Palm");
+            palm.SetLocalPositionAndRotation(position, Quaternion.Euler(0, turn, 0));
+            Color bark = new(0.6f, 0.48f, 0.32f), frond = new(0.22f, 0.55f, 0.25f);
+            // The trunk is a stack of short lengths, each leaning a little further.
+            var top = Vector3.zero;
+            for (var joint = 0; joint < 6; joint++)
+            {
+                var lean = Quaternion.Euler(0, 0, -joint * 3.5f);
+                var next = top + lean * Vector3.up * 1.05f;
+                Build.Part(palm, PrimitiveType.Cylinder, (top + next) / 2, new Vector3(0.42f - joint * 0.03f, 0.56f, 0.42f - joint * 0.03f), bark, solid: joint < 2).transform.localRotation = lean;
+                top = next;
+            }
+            for (var leaf = 0; leaf < 7; leaf++)
+            {
+                var around = Quaternion.Euler(0, leaf * 360f / 7, 0);
+                Build.Part(palm, PrimitiveType.Sphere, top + around * new Vector3(0, -0.25f, 1.3f), new Vector3(0.7f, 0.12f, 3), frond).transform.localRotation = around * Quaternion.Euler(22, 0, 0);
+            }
+            Build.Part(palm, PrimitiveType.Sphere, top, Vector3.one * 0.6f, bark);
+        }
+
+        /// A round fountain for the middle of the park.
+        static void Fountain(Transform town, Vector3 position)
+        {
+            Color stone = new(0.78f, 0.77f, 0.73f), water = new(0.45f, 0.7f, 0.9f);
+            var rim = Build.Part(town, PrimitiveType.Cylinder, position + Vector3.up * 0.3f, new Vector3(5, 0.3f, 5), stone);
+            rim.AddComponent<MeshCollider>().convex = true;
+            Build.Part(town, PrimitiveType.Cylinder, position + Vector3.up * 0.56f, new Vector3(4.4f, 0.05f, 4.4f), water);
+            Build.Part(town, PrimitiveType.Cylinder, position + Vector3.up * 0.9f, new Vector3(0.5f, 0.9f, 0.5f), stone);
+            Build.Part(town, PrimitiveType.Cylinder, position + Vector3.up * 1.8f, new Vector3(2, 0.08f, 2), stone);
+            Build.Part(town, PrimitiveType.Cylinder, position + Vector3.up * 1.9f, new Vector3(1.7f, 0.03f, 1.7f), water);
+            Build.Part(town, PrimitiveType.Sphere, position + Vector3.up * 2.2f, new Vector3(0.5f, 0.7f, 0.5f), water);
+        }
+
+        /// What makes a plain block of a building look like one: a ground floor with a door and awning,
+        /// piers between the windows, a cornice, and plant on the roof.
+        static void Facade(Transform town, Vector3 at, float height, Color paint, float street, int index)
+        {
+            Color pier = Color.Lerp(paint, Color.white, 0.25f), shade = Color.Lerp(paint, Color.black, 0.3f), metal = new(0.7f, 0.72f, 0.74f);
+            var reach = ShopHalf + 0.06f;
+            GameObject Box(float x, float y, float z, float sx, float sy, float sz, Color color, bool solid = false) =>
+                Build.Part(town, PrimitiveType.Cube, at + new Vector3(x, y, z), new Vector3(sx, sy, sz), color, solid);
+
+            // Nothing here stands out far enough to get in the way of a ladder up the wall.
+            Box(0, 0.35f, 0, reach * 2, 0.7f, reach * 2, shade);
+            Box(0, height - 0.3f, 0, reach * 2 + 0.06f, 0.6f, reach * 2 + 0.06f, shade);
+            for (var column = 0; column < 7; column++)
+            {
+                var along = -ShopHalf + 0.5f + column * (ShopHalf * 2 - 1) / 6;
+                foreach (var side in new[] { -1f, 1f })
+                {
+                    Box(side * reach, height / 2, along, 0.14f, height, column % 6 == 0 ? 1 : 0.45f, pier);
+                    Box(along, height / 2, side * reach, column % 6 == 0 ? 1 : 0.45f, height, 0.14f, pier);
+                }
+            }
+            // The entrance faces the street: glass doors under an awning, with a step.
+            var front = street * (ShopHalf + 0.1f);
+            var awning = Color.HSVToRGB(index * 0.23f % 1, 0.6f, 0.8f);
+            Box(0, 1.2f, front, 2.6f, 2.4f, 0.12f, new Color(0.2f, 0.25f, 0.3f));
+            Box(0, 1.2f, front + street * 0.07f, 0.06f, 2.3f, 0.04f, metal);
+            Box(0, 2.75f, front + street * 0.7f, 4.2f, 0.12f, 1.5f, awning).transform.localRotation = Quaternion.Euler(street * 12, 0, 0);
+            Box(0, 0.06f, front + street * 0.5f, 3.2f, 0.12f, 1, new Color(0.62f, 0.62f, 0.6f));
+
+            // Roof plant, kept clear of the edges: air handlers, and a water tank on every other building.
+            Box(3, height + 0.6f, -2, 3, 1.2f, 2, metal, solid: true);
+            Box(3, height + 1.25f, -2, 2.4f, 0.1f, 1.4f, shade);
+            Box(-2.5f, height + 0.4f, 3.5f, 1.6f, 0.8f, 1.6f, metal, solid: true);
+            if (index % 2 == 0) return;
+            Build.Part(town, PrimitiveType.Cylinder, at + new Vector3(-3.5f, height + 2.2f, -3.5f), new Vector3(2.6f, 1.2f, 2.6f), new Color(0.55f, 0.4f, 0.28f));
+            foreach (var (x, z) in new[] { (-4.4f, -4.4f), (-2.6f, -4.4f), (-4.4f, -2.6f), (-2.6f, -2.6f) }) Box(x, height + 0.5f, z, 0.14f, 1, 0.14f, metal);
         }
     }
 }
