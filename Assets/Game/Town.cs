@@ -16,6 +16,8 @@ namespace OpenTown
         /// True over water deep enough to fish in.
         public static bool InSea(Vector3 point) => point.x > Shore + 3.5f && point.x < HalfSize && point.z > -HalfSize && point.z < North;
         public const float ShopHalf = 9, DoorWidth = 3;
+        /// Heights of the thin slabs on the ground: paving lowest, asphalt over it, painted markings on top.
+        public const float PavingHeight = 0.02f, RoadHeight = 0.03f, MarkingHeight = 0.04f;
         public static readonly float[] RoadLines = { -120, -60, 0, 60, 120 };
         public static readonly Vector3 ParkCenter = new(-30, 0, -30), HomesCenter = new(-90, 0, -30), StoreCenter = new(-30, 0, -90);
 
@@ -52,15 +54,25 @@ namespace OpenTown
 
             foreach (var line in RoadLines)
             {
-                Build.Part(town, PrimitiveType.Cube, new Vector3(line, 0.02f, 0), new Vector3(RoadWidth, 0.04f, RoadReach * 2), asphalt);
-                Build.Part(town, PrimitiveType.Cube, new Vector3(0, 0.02f, line), new Vector3(RoadReach * 2, 0.04f, RoadWidth), asphalt);
-                // A sidewalk each side. Where they run over a cross street they double as its crosswalk markings.
+                Build.Part(town, PrimitiveType.Cube, new Vector3(line, RoadHeight, 0), new Vector3(RoadWidth, 0.04f, RoadReach * 2), asphalt);
+                Build.Part(town, PrimitiveType.Cube, new Vector3(0, RoadHeight, line), new Vector3(RoadReach * 2, 0.04f, RoadWidth), asphalt);
+                // A sidewalk each side, lying under the asphalt so the streets it meets cut cleanly across it.
                 foreach (var side in new[] { -RoadGraph.WalkOffset, RoadGraph.WalkOffset })
                 {
-                    Build.Part(town, PrimitiveType.Cube, new Vector3(line + side, 0.03f, 0), new Vector3(2.5f, 0.04f, RoadReach * 2), paving);
-                    Build.Part(town, PrimitiveType.Cube, new Vector3(0, 0.03f, line + side), new Vector3(RoadReach * 2, 0.04f, 2.5f), paving);
+                    Build.Part(town, PrimitiveType.Cube, new Vector3(line + side, PavingHeight, 0), new Vector3(2.5f, 0.04f, RoadReach * 2), paving);
+                    Build.Part(town, PrimitiveType.Cube, new Vector3(0, PavingHeight, line + side), new Vector3(RoadReach * 2, 0.04f, 2.5f), paving);
                 }
             }
+
+            // Zebra crossings on all four arms of each grid intersection, in line with the sidewalks.
+            foreach (var x in RoadLines)
+            foreach (var z in RoadLines)
+            foreach (var side in new[] { -RoadGraph.WalkOffset, RoadGraph.WalkOffset })
+                for (var bar = -4f; bar <= 4; bar += 1.6f)
+                {
+                    Build.Part(town, PrimitiveType.Cube, new Vector3(x + bar, MarkingHeight, z + side), new Vector3(0.8f, 0.04f, 2.5f), Color.white);
+                    Build.Part(town, PrimitiveType.Cube, new Vector3(x + side, MarkingHeight, z + bar), new Vector3(2.5f, 0.04f, 0.8f), Color.white);
+                }
 
             // The street network: the grid's signalled intersections first, in column-then-row order, then Old Town.
             var roads = layout.Roads = new RoadGraph();

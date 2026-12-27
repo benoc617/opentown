@@ -76,6 +76,14 @@ namespace OpenTown
         /// Which way the character, or the vehicle they are in, is pointing.
         public Vector3 Facing => Riding ? Vehicle.transform.forward : model.forward;
 
+        /// Throws the character off whatever they are riding, hurting them.
+        public void Unseat(float damage, Vector3 velocity)
+        {
+            if (!Riding) return;
+            Leave();
+            Hit(damage, velocity);
+        }
+
         /// Gets the character out of whatever they are riding.
         public void Dismount()
         {

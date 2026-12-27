@@ -31,12 +31,17 @@ namespace OpenTown
             for (var stop = 0; stop < RingStops; stop++) roads.Link(ring[stop], ring[(stop + 1) % RingStops]);
             foreach (var spoke in new[] { 2, 4, 8, 10 }) roads.Link(plaza, ring[spoke]);
 
-            // The grid's three middle avenues run on north into the bottom of the ring.
+            // The grid's three middle avenues run on north into the bottom of the ring. The outer two go
+            // straight first, over the grid's own road ends, and only then angle in.
             var size = Town.RoadLines.Length;
             int Top(int column) => column * size + size - 1;
             roads.Link(Top(2), ring[6]);
-            roads.Link(Top(3), ring[5]);
-            roads.Link(Top(1), ring[7]);
+            foreach (var (column, stop) in new[] { (3, 5), (1, 7) })
+            {
+                var bend = roads.Add(roads.Nodes[Top(column)] + Vector3.forward * 50);
+                roads.Link(Top(column), bend);
+                roads.Link(bend, ring[stop]);
+            }
         }
 
         /// Lays the district's road surfaces and puts up its buildings. Roads must already be in the network.
@@ -50,14 +55,20 @@ namespace OpenTown
                 var aside = turn * Vector3.right * RoadGraph.WalkOffset;
                 var length = Vector3.Distance(a, b);
                 void Strip(Vector3 offset, float height, float width, Color color) =>
-                    Build.Part(town, PrimitiveType.Cube, (a + b) / 2 + offset + Vector3.up * height, new Vector3(width, 0.04f, length + 2), color).transform.localRotation = turn;
-                Strip(Vector3.zero, 0.02f, RoadGraph.HalfWidth * 2, asphalt);
-                Strip(aside, 0.03f, 2.5f, paving);
-                Strip(-aside, 0.03f, 2.5f, paving);
+                    Build.Part(town, PrimitiveType.Cube, (a + b) / 2 + offset + Vector3.up * height, new Vector3(width, 0.04f, length), color).transform.localRotation = turn;
+                Strip(Vector3.zero, Town.RoadHeight, RoadGraph.HalfWidth * 2, asphalt);
+                Strip(aside, Town.PavingHeight, 2.5f, paving);
+                Strip(-aside, Town.PavingHeight, 2.5f, paving);
             }
-            // A round patch at each junction hides the corners where angled stretches meet.
+            // Asphalt lies over paving, so a sidewalk never shows on top of a street it meets. At each junction
+            // a disc of paving rounds off the sidewalk corners and a disc of asphalt fills the middle.
+            var kerb = RoadGraph.WalkOffset + 1.25f;
             for (var node = Town.RoadLines.Length * Town.RoadLines.Length; node < roads.Nodes.Count; node++)
-                Build.Part(town, PrimitiveType.Cylinder, roads.Nodes[node] + Vector3.up * 0.025f, new Vector3(11, 0.02f, 11), asphalt);
+            {
+                var wide = roads.Nodes[node] == Plaza ? 2 : 1;
+                Build.Part(town, PrimitiveType.Cylinder, roads.Nodes[node] + Vector3.up * Town.PavingHeight, new Vector3(kerb * 2 * wide, 0.02f, kerb * 2 * wide), paving);
+                Build.Part(town, PrimitiveType.Cylinder, roads.Nodes[node] + Vector3.up * Town.RoadHeight, new Vector3(RoadGraph.HalfWidth * 2 * wide, 0.02f, RoadGraph.HalfWidth * 2 * wide), asphalt);
+            }
 
             var inside = new[] { (0f, 45f), (30, 52), (330, 52), (90, 50), (180, 45), (150, 52), (210, 52), (270, 50) };
             var count = 0;

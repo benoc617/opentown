@@ -41,7 +41,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Game.cs` starts itself after scene load, builds the town, spawns vehicles, and keeps one player per gamepad (one keyboard player when there are none).
   - `Town.cs`, `Build.cs` — the world and every model are generated from primitives at runtime. `Build.Wall` builds a wall round door and window gaps; `Build.Prism` makes a column of any convex footprint.
   - `Roads.cs` — `RoadGraph`: junctions, the stretches between them, and sidewalk points either side. Cars, pedestrians and routing all use it, so streets can run at any angle. The 5x5 grid's junctions come first (index `column * 5 + row`), then Old Town's.
-  - `Signals.cs` — traffic lights and walk signs for the grid, all on one clock (`Clock`, `Rate`).
+  - `Signals.cs` — traffic lights on mast arms and walk signs for the grid, all on one 48-second clock (`Clock`, `Rate`). A walk sign shows white for 15 seconds, then flashes for the 9 the slowest walker needs before the cross traffic's green.
   - `OldTown.cs` — the district north of the grid: ring road, diagonal avenues, prism and round buildings.
   - `Tower.cs` — the one building per block you can enter: shop at street level, floors joined by a zig-zag stairwell and an elevator, glass all round, a hut with a door onto the roof. Another building per block is solid with a roof ladder.
   - `Items.cs` — the `Item` kinds, their models, and `Inventory` (a hand each side plus a backpack).
@@ -80,6 +80,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - A ladder's zone must not reach through the wall below roof level (`Ladder.Reaches`), or stairs just inside become a ladder.
 - Things that appear later (bought furniture, customers) go under `Moving`, built inactive; anything under the town is merged at start-up.
 - The world is no longer square: Z runs from `-Town.HalfSize` to `Town.North`. Use `Town.Center`, `Town.Length` and `Town.MapSpan`, not `HalfSize`, for anything that spans it.
+- Ground slabs are layered by height: paving, then asphalt, then painted markings (`Town.PavingHeight`, `RoadHeight`, `MarkingHeight`). Asphalt over paving is what stops a sidewalk showing across a street it meets.
 - Every junction needs at least two roads, or traffic reaching a dead end has nowhere to go.
 - A roof slab must not overhang a wall with a ladder, or it blocks the climber's head.
 - Tests park their own vehicles with `Parked(kind)`; the only vehicle a new game contains is each player's bicycle.
@@ -106,7 +107,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 
 Playable on Mac: a 16-block grid with sidewalks, traffic lights and walk signs, plus Old Town to the north with a ring road and diagonal avenues; roof ladders and, in each block, a building to go inside (shop, upper floors, stairs, elevator, roof door, real glass); townspeople on foot and in traffic; health, knockouts, wrecks and explosions; cash pickups; a GPS-style map (view direction up, compass, icons for homes, shops and workplaces, road routing to a chosen destination); a sea on the east edge; split-screen for up to four gamepads.
 
-Each player has a two-storey home (living room, kitchen, half bath; bedroom and bathroom upstairs) with a garage, a roof helipad and a bicycle stand. It starts with only a mattress, kitchen cabinets and bathrooms; the computer upstairs sells a refrigerator, couch, TV and second garage spot (`Upgrade`). Nothing takes damage on a home lot. Doors open as a player approaches; a home's front and garage doors open only for its owner. The mattress, and the refrigerator once bought, restore health. Players start with only a bicycle, which can't be destroyed.
+Each player has a two-storey home (living room, kitchen, half bath; bedroom and bathroom upstairs) with a garage, a roof helipad and a bicycle stand. It starts with only a mattress, kitchen cabinets and bathrooms; the computer upstairs sells a refrigerator, couch, TV and second garage spot (`Upgrade`). Nothing takes damage on a home lot. Doors open as a player approaches; a home's front and garage doors open only for its owner. The mattress, and the refrigerator once bought, restore health. Players start with only a bicycle, which can't be destroyed. A crash on a bicycle or motorcycle throws the rider off and hurts them.
 
 Any vehicle left in a player's garage becomes theirs and is repaired. Owned vehicles come back home 20 seconds after being destroyed: garage (or driveway), roof pad for a helicopter. The vehicle store sells a bicycle for $100, motorcycle $1,000, car $3,000, truck $5,000 and helicopter $10,000, and delivers to the buyer's home, which holds one garage vehicle, one helicopter on the roof and one bicycle. Parking another vehicle in the garage makes that one the player's instead.
 

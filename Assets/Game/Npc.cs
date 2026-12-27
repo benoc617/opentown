@@ -15,7 +15,7 @@ namespace OpenTown
 
         protected override float DownTime => game.VanishAfter;
 
-        const float CruiseSpeed = 10, CornerSpeed = 5, LookAhead = 8, Patience = 4, StopLine = 11;
+        const float CruiseSpeed = 10, CornerSpeed = 5, LookAhead = 8, Patience = 4, StopLine = 9.5f;
 
         static readonly Color[] shirts =
         {
@@ -29,7 +29,7 @@ namespace OpenTown
         int node, previous;
         float pace, waited;
         List<(Renderer part, Color paint)> paintwork;
-        bool tinted;
+        bool tinted, wasRiding;
 
         RoadGraph Roads => game.Layout.Roads;
 
@@ -92,6 +92,9 @@ namespace OpenTown
             tinted = Warning != null;
             Soak();
 
+            // Off a vehicle for any reason, a townsperson carries on along the nearest sidewalk.
+            if (wasRiding && !Riding) node = previous = Roads.NearestWalk(transform.position);
+            wasRiding = Riding;
             if (Riding) Drive();
             else Walk();
         }
@@ -124,7 +127,6 @@ namespace OpenTown
             if (!Vehicle.Operable)
             {
                 Leave();
-                node = previous = Roads.NearestWalk(transform.position);
                 return;
             }
 
@@ -145,14 +147,17 @@ namespace OpenTown
             var cornering = Mathf.Abs(angle) > 20 || (Roads.Busy[previous] && travelled < 12) || (Roads.Busy[node] && travelled > length - 18);
             var limit = cornering ? CornerSpeed : CruiseSpeed;
 
-            // A red or yellow light holds the car at the stop line unless it is already over it.
-            var toLine = length - StopLine - travelled;
+            // A red or yellow light holds the car with its nose short of the crosswalk, unless it is already over the line.
+            var toLine = length - StopLine - Vehicle.HalfLength - travelled;
             var northSouth = Mathf.Abs(along.z) > Mathf.Abs(along.x);
             var held = Roads.Signal[node] && !game.Layout.Signals.CarsGo(northSouth) && toLine > -1.5f && toLine < 4 + Vehicle.Speed * 1.2f;
 
+            // Slowing with the distance left brings it to rest at the line, not wherever it first braked.
+            if (held) limit = Mathf.Min(limit, Mathf.Max(0, toLine) * 1.2f);
+
             // After waiting a while behind something, edge forward so two cars yielding to each other don't sit forever.
             waited = Obstructed() ? waited + Time.deltaTime : 0;
-            var stopped = held || (waited > 0 && waited % (Patience * 1.5f) < Patience);
+            var stopped = (held && toLine < 0.7f) || (waited > 0 && waited % (Patience * 1.5f) < Patience);
             Vehicle.Input = new Controls
             {
                 Move = new Vector2(Mathf.Clamp(angle / 30, -1, 1), !stopped && Vehicle.Speed < limit ? 0.7f : 0),

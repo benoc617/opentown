@@ -30,7 +30,7 @@ namespace OpenTown
         public Vector3 Seat => transform.TransformPoint(0, 0.45f, -0.25f);
 
         const float ClimbRate = 8, SinkLimit = -10, FloodRate = 25;
-        const float StrikeSpeed = 4, StrikeReach = 0.6f, StrikeDamage = 2.5f, CrashSpeed = 5, CrashDamage = 3;
+        const float StrikeSpeed = 4, StrikeReach = 0.6f, StrikeDamage = 2.5f, CrashSpeed = 5, CrashDamage = 3, RiderDamage = 4;
         const int Scenery = ~(1 << Build.ActorLayer);
 
         Game game;
@@ -113,7 +113,11 @@ namespace OpenTown
         void OnCollisionEnter(Collision collision)
         {
             var impact = collision.relativeVelocity.magnitude;
-            if (collision.collider is not CharacterController && impact > CrashSpeed) Damage((impact - CrashSpeed) * CrashDamage);
+            if (collision.collider is CharacterController || impact <= CrashSpeed) return;
+            // Nothing protects someone on a bicycle or motorcycle: a crash pitches them over the handlebars.
+            if (ShowsRider && Driver != null)
+                Driver.Unseat((impact - CrashSpeed) * RiderDamage, transform.forward * (impact * 0.6f) + Vector3.up * 5);
+            if (impact > CrashSpeed) Damage((impact - CrashSpeed) * CrashDamage);
         }
 
         /// A clear spot beside the vehicle, or on top of it when both sides are blocked.

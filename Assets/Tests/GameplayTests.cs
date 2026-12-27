@@ -244,6 +244,42 @@ namespace OpenTown.Tests
             Assert.That(cars.Select((c, i) => Vector3.Distance(c.transform.position, held[i])), Has.All.GreaterThan(10));
         }
 
+        [Test]
+        public void TheSignalCycleKeepsEveryCrossingProtected()
+        {
+            var signals = game.Layout.Signals;
+            signals.Rate = 0;
+            var slowestCrossing = 2 * RoadGraph.WalkOffset / 1.6f;
+            var faults = new List<string>();
+            var walkTime = 0f;
+            const float step = 0.25f;
+            for (var time = 0f; time < Signals.Cycle; time += step)
+            {
+                Lamp At(float clock, bool alongZ)
+                {
+                    signals.Clock = clock;
+                    return signals.Light(alongZ);
+                }
+
+                signals.Clock = time;
+                if (signals.CarsGo(true) && signals.CarsGo(false)) faults.Add($"{time}: both directions have a green");
+                foreach (var crossesNorthSouth in new[] { true, false })
+                {
+                    signals.Clock = time;
+                    var sign = signals.Sign(crossesNorthSouth);
+                    // The street being crossed carries the traffic that runs along it.
+                    if (sign != Crossing.Wait && At(time, crossesNorthSouth) != Lamp.Red) faults.Add($"{time}: {sign} while that street's traffic isn't stopped");
+                    if (sign != Crossing.Walk) continue;
+                    if (crossesNorthSouth) walkTime += step;
+                    if (At(time + slowestCrossing, crossesNorthSouth) != Lamp.Red) faults.Add($"{time}: too late for the slowest walker to finish");
+                }
+            }
+
+            Assert.That(faults, Is.Empty);
+            Assert.That(walkTime, Is.EqualTo(Signals.WalkTime).Within(step), "time to start across, once a cycle");
+            Assert.That(Signals.WalkTime, Is.GreaterThan(Signals.Green * 0.7f), "walk shows for most of the green");
+        }
+
         [UnityTest]
         public IEnumerator PedestriansCrossOnlyOnAWalkSign()
         {
@@ -458,6 +494,19 @@ namespace OpenTown.Tests
             bicycle.Place(openRoad, 0);
             bicycle.Damage(Vehicle.MaxHealth * 5);
             Assert.That(bicycle.Operable, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator CrashingABicycleThrowsItsRider()
+        {
+            var player = game.Players[0];
+            // Pointed at a building 21 metres away, which a bicycle reaches at full speed.
+            var bicycle = Vehicle.Spawn(game, VehicleKind.Bicycle, new Vector3(-18, 0, -12), 0);
+            yield return Board(bicycle);
+            yield return Hold(keys.wKey, 3);
+
+            Assert.That((player.Vehicle, bicycle.Driver, bicycle.Health), Is.EqualTo(((Vehicle)null, (Character)null, Vehicle.MaxHealth)));
+            Assert.That(player.Health, Is.InRange(60, 90), "thrown and hurt, the bicycle unharmed");
         }
 
         [UnityTest]

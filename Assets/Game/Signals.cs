@@ -3,19 +3,26 @@ using UnityEngine;
 
 namespace OpenTown
 {
+    public enum Lamp { Red, Yellow, Green }
+
+    /// What a pedestrian sign shows: walk, a flashing warning to finish crossing, or wait.
+    public enum Crossing { Walk, Hurry, Wait }
+
     /// Traffic lights and walk signs for the grid's intersections, all running on one clock.
-    /// North-south traffic goes, then east-west; a walk sign shows at the start of the green running alongside it.
+    /// North-south traffic goes, then east-west, each with a walk phase for people crossing the other street.
     public class Signals : MonoBehaviour
     {
-        public const float Green = 14, Yellow = 2.5f, AllRed = 1.5f, WalkTime = 5;
-        const float Half = Green + Yellow + AllRed, Cycle = Half * 2, Curb = 5.9f, MastHeight = 6.4f;
+        public const float Green = 20, Yellow = 2.5f, AllRed = 1.5f;
+        /// Half is one direction's whole turn. Walk ends CrossingTime before it, enough for the slowest walker.
+        public const float Half = Green + Yellow + AllRed, Cycle = Half * 2, CrossingTime = 9, WalkTime = Half - CrossingTime;
+        const float Curb = 5.9f, MastHeight = 6.4f;
 
         /// Seconds into the cycle, and how fast it runs; a rate of zero holds the lights as they are.
         public float Clock, Rate = 1;
 
         static readonly Color[] lit = { new(0.95f, 0.15f, 0.15f), new(1, 0.8f, 0.1f), new(0.2f, 0.9f, 0.3f) };
         static readonly Color[] unlit = { new(0.28f, 0.06f, 0.06f), new(0.3f, 0.24f, 0.05f), new(0.06f, 0.24f, 0.1f) };
-        static readonly Color walk = Color.white, wait = new(1, 0.45f, 0.1f);
+        static readonly Color walk = Color.white, wait = new(1, 0.45f, 0.1f), dark = new(0.1f, 0.1f, 0.11f);
 
         /// The red, yellow and green lamps of every head facing north-south traffic, and of every east-west one.
         readonly List<Renderer>[] northSouth = { new(), new(), new() }, eastWest = { new(), new(), new() };
@@ -49,11 +56,16 @@ namespace OpenTown
                         (forNorthSouth ? signals.northSouth : signals.eastWest)[lamp].Add(bulb.GetComponent<Renderer>());
                     }
 
-                    // Two walk signs a corner, each facing along the crossing it governs.
-                    var across = Build.Part(signals.transform, PrimitiveType.Cube, foot + new Vector3(-x * 0.3f, 2.8f, 0), Vector3.one * 0.4f, wait);
-                    signals.crossNorthSouthSigns.Add(across.GetComponent<Renderer>());
-                    var along = Build.Part(signals.transform, PrimitiveType.Cube, foot + new Vector3(0, 2.8f, -z * 0.3f), Vector3.one * 0.4f, wait);
-                    signals.crossEastWestSigns.Add(along.GetComponent<Renderer>());
+                    // Two walk signs a corner. Each is a dark box with one lit face, turned toward the people
+                    // waiting on the far side of the crossing it governs, so nobody reads the wrong one.
+                    foreach (var overNorthSouth in new[] { true, false })
+                    {
+                        var toward = overNorthSouth ? Vector3.left * x : Vector3.back * z;
+                        var flat = Vector3.one * 0.44f - new Vector3(Mathf.Abs(toward.x), 0, Mathf.Abs(toward.z)) * 0.4f;
+                        Build.Part(town, PrimitiveType.Cube, foot + toward * 0.3f + Vector3.up * 2.8f, Vector3.one * 0.5f - (Vector3.one * 0.44f - flat) * 0.4f, housing);
+                        var face = Build.Part(signals.transform, PrimitiveType.Cube, foot + toward * 0.5f + Vector3.up * 2.8f, flat, wait);
+                        (overNorthSouth ? signals.crossNorthSouthSigns : signals.crossEastWestSigns).Add(face.GetComponent<Renderer>());
+                    }
                 }
             }
             signals.Show();
@@ -62,14 +74,21 @@ namespace OpenTown
 
         float Phase(bool alongZ) => Mathf.Repeat(Clock - (alongZ ? 0 : Half), Cycle);
 
-        /// May traffic heading north-south (alongZ) or east-west enter the intersection?
-        public bool CarsGo(bool alongZ) => Phase(alongZ) < Green;
+        /// The light shown to traffic heading north-south (alongZ) or east-west.
+        public Lamp Light(bool alongZ) => Phase(alongZ) < Green ? Lamp.Green : Phase(alongZ) < Green + Yellow ? Lamp.Yellow : Lamp.Red;
 
-        /// May a pedestrian set off across that road? Only early in the green of the traffic running alongside them.
-        public bool Walk(bool crossesNorthSouth) => Phase(!crossesNorthSouth) < WalkTime;
+        public bool CarsGo(bool alongZ) => Light(alongZ) == Lamp.Green;
 
-        /// Which lamp is lit for that direction: 0 red, 1 yellow, 2 green.
-        int Lit(bool alongZ) => Phase(alongZ) < Green ? 2 : Phase(alongZ) < Green + Yellow ? 1 : 0;
+        /// The sign for crossing a north-south street, or an east-west one. It follows the traffic running
+        /// alongside the pedestrian: walk for most of that green, then a warning until the cross traffic is due.
+        public Crossing Sign(bool crossesNorthSouth)
+        {
+            var phase = Phase(!crossesNorthSouth);
+            return phase < WalkTime ? Crossing.Walk : phase < Half ? Crossing.Hurry : Crossing.Wait;
+        }
+
+        /// May a pedestrian set off across that street?
+        public bool Walk(bool crossesNorthSouth) => Sign(crossesNorthSouth) == Crossing.Walk;
 
         void Update()
         {
@@ -81,12 +100,15 @@ namespace OpenTown
         {
             for (var lamp = 0; lamp < 3; lamp++)
             {
-                Paint(northSouth[lamp], Lit(true) == lamp ? lit[lamp] : unlit[lamp]);
-                Paint(eastWest[lamp], Lit(false) == lamp ? lit[lamp] : unlit[lamp]);
+                Paint(northSouth[lamp], (int)Light(true) == lamp ? lit[lamp] : unlit[lamp]);
+                Paint(eastWest[lamp], (int)Light(false) == lamp ? lit[lamp] : unlit[lamp]);
             }
-            Paint(crossNorthSouthSigns, Walk(true) ? walk : wait);
-            Paint(crossEastWestSigns, Walk(false) ? walk : wait);
+            Paint(crossNorthSouthSigns, Face(Sign(true)));
+            Paint(crossEastWestSigns, Face(Sign(false)));
         }
+
+        /// White to walk, orange to wait, and orange blinking twice a second while there is still time to finish.
+        Color Face(Crossing sign) => sign == Crossing.Walk ? walk : sign == Crossing.Hurry && Clock % 0.5f < 0.25f ? dark : wait;
 
         static void Paint(List<Renderer> lamps, Color color)
         {
