@@ -134,6 +134,10 @@ namespace OpenTown
 
             foreach (var offset in new[] { new Vector3(-17, 0, 0), new Vector3(17, 0, 0), new Vector3(0, 0, -17) })
                 Tree(town, ParkCenter + offset);
+            // Benches in the park face its middle; those along the shore face the sea.
+            for (var side = 0; side < 4; side++)
+                Furniture.Bench(town, layout, ParkCenter + Quaternion.Euler(0, side * 90, 0) * Vector3.forward * 9, side * 90 + 180);
+            foreach (var z in new[] { -90f, -30, 30, 90 }) Furniture.Bench(town, layout, new Vector3(Shore - 3, 0, z), 90);
             for (var along = -170f; along <= North - 20; along += 34)
             {
                 if (along < Shore - 10)

@@ -554,6 +554,7 @@ namespace OpenTown.Tests
             }
 
             player.Spend(player.Cash);
+            Assert.That(game.PriceTags.Select(tag => tag.text), Is.EqualTo(new[] { "Bicycle  $100", "Motorcycle  $1,000", "Car  $3,000", "Truck  $5,000", "Helicopter  $10,000" }));
             yield return Shop(VehicleKind.Car, "Not enough cash");
             Assert.That(game.Vehicles.Select(v => v.Kind), Is.EqualTo(new[] { VehicleKind.Bicycle }));
 
@@ -1083,6 +1084,51 @@ namespace OpenTown.Tests
             yield return Tap(keys.eKey);
             Assert.That(Saves.All(), Is.Empty);
             Assert.That(player.Panel.Rows().Select(row => row.Label), Is.EqualTo(new[] { "New character" }));
+        }
+
+        [UnityTest]
+        public IEnumerator PlayersSitOnBenchesAndAtTheComputer()
+        {
+            var player = game.Players[0];
+            var bench = game.Layout.Seats.First(seat => seat.Public);
+            player.Teleport(bench.StandAt, 0);
+            yield return null;
+            Assert.That(player.Prompt, Is.EqualTo("Sit"));
+            yield return Tap(keys.eKey);
+            yield return Hold(keys.wKey, 0.5f);
+            Assert.That((player.Sitting, bench.Sitter, player.Prompt, Vector3.Distance(player.transform.position, bench.Position) < 0.01f),
+                Is.EqualTo((bench, (Character)player, "Stand up", true)));
+            yield return Tap(keys.eKey);
+            Assert.That((player.Sitting, bench.Sitter, Vector3.Distance(player.transform.position, bench.StandAt) < 0.3f), Is.EqualTo(((Seat)null, (Character)null, true)));
+
+            // From the desk chair the computer's list is in reach, with a way to get up at the end of it.
+            player.Sit(player.Home.Chair);
+            yield return null;
+            Assert.That(player.Menu, Is.EqualTo(new[] { "Refrigerator   $20", "Couch   $15", "TV   $25", "Second garage spot   $40", "Stand up" }));
+            yield return Tap(keys.eKey);
+            for (var i = 0; i < 4; i++) yield return Tap(keys.spaceKey);
+            yield return Tap(keys.eKey);
+            Assert.That((player.Home.Owns(Upgrade.Refrigerator), player.Sitting), Is.EqualTo((true, (Seat)null)));
+        }
+
+        [UnityTest]
+        public IEnumerator TownspeopleRestOnBenchesThenMoveOn()
+        {
+            game.RestTime = new Vector2(1.5f, 1.5f);
+            game.RestChance = 0;
+            game.Populate(1, 0);
+            var walker = game.Townspeople[0];
+            var bench = game.Layout.Seats.First(seat => seat.Public);
+            walker.Teleport(bench.StandAt + bench.Facing * 4, 0);
+            walker.HeadFor(bench);
+            Assert.That(bench.Free, Is.False, "the bench is kept for whoever is walking to it");
+
+            yield return new WaitForSeconds(3);
+            Assert.That(walker.Sitting, Is.EqualTo(bench));
+            yield return new WaitForSeconds(2);
+            Assert.That((walker.Sitting, bench.Free), Is.EqualTo(((Seat)null, true)));
+            yield return new WaitForSeconds(2);
+            Assert.That(Vector3.Distance(walker.transform.position, bench.StandAt), Is.GreaterThan(1.5f), "they walk on afterwards");
         }
     }
 }

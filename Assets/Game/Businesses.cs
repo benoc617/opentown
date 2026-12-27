@@ -84,7 +84,7 @@ namespace OpenTown
 
         public static ServiceJob Fit(Tower tower, TownLayout layout, params Item[] goods)
         {
-            Color steel = new(0.6f, 0.62f, 0.65f), wood = new(0.5f, 0.35f, 0.22f), dark = new(0.15f, 0.15f, 0.17f);
+            var dark = new Color(0.15f, 0.15f, 0.17f);
             var job = Build.Group(layout.Moving, "Job").gameObject.AddComponent<ServiceJob>();
             job.game = layout.Moving.GetComponentInParent<Game>();
             job.center = tower.Center;
@@ -92,7 +92,11 @@ namespace OpenTown
             Vector3 At(float x, float z) => tower.Center + new Vector3(x, 0, z);
 
             // Counter across the room with the stock behind it, and the first of the goods as a sign outside.
-            Build.Part(tower.Root, PrimitiveType.Cube, new Vector3(2, 0.55f, -3), new Vector3(8, 1.1f, 0.8f), wood, solid: true);
+            Furniture.Counter(tower.Root, new Vector3(2, 0, -3), 8, 0.7f);
+            // The diner has tables to sit at; the grocery store has shelves.
+            foreach (var x in new[] { 0.5f, 4.5f })
+                if (goods[0] == Item.Burger) Furniture.Table(tower.Root, layout, new Vector3(x, 0, 6));
+                else Furniture.Shelves(tower.Root, new Vector3(x, 0, 8.2f), 180, 3.6f);
             var sign = Items.Model(tower.Root, goods[0]);
             sign.localPosition = new Vector3(Tower.Half + 0.9f, 4.6f, 0);
             sign.localScale = Vector3.one * 6;
@@ -102,7 +106,7 @@ namespace OpenTown
             {
                 var stock = goods[i];
                 var x = 1.5f + i * 3;
-                Build.Part(tower.Root, PrimitiveType.Cube, new Vector3(x, 0.5f, -8), new Vector3(1.6f, 1, 1), steel, solid: true);
+                Furniture.Station(tower.Root, new Vector3(x, 0, -8));
                 var sample = Items.Model(tower.Root, stock);
                 sample.localPosition = new Vector3(x, 1.1f, -8);
                 sample.localScale = Vector3.one * 2;

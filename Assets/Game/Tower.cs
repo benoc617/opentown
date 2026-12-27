@@ -41,6 +41,7 @@ namespace OpenTown
             Figure.Create(root, Looks.RandomLook(9), Looks.RandomOutfit(9)).Root.localPosition = new Vector3(3, 0, -7.4f);
             for (var i = 0; i < 3; i++)
             {
+                Furniture.ClothesRack(root, new Vector3(-3.4f + i * 2.9f, 0, 7.4f - i % 2 * 2.6f), i % 2 * 90);
                 var stand = new Vector3(6.6f, 0.2f, 3.2f + i * 1.9f);
                 Box(stand.x, 0.1f, stand.z, 1, 0.2f, 1, wood);
                 var mannequin = Figure.Create(root, new Appearance { Skin = 0, Hair = 5 }, Looks.RandomOutfit(40 + i * 3)).Root;
@@ -57,12 +58,14 @@ namespace OpenTown
         {
             var tower = new Tower { Center = center, Floors = floors, paint = paint, root = Build.Group(town, "Tower") };
             tower.root.localPosition = center;
-            for (var level = 0; level < floors; level++) tower.Level(level);
+            for (var level = 0; level < floors; level++) tower.Level(level, layout);
             tower.Roof(layout);
 
             // Street level: a shop floor, counter, awning and sliding entrance on the +X face.
             tower.Box(0, 0.03f, 0, Inner * 2, 0.04f, Inner * 2, floor, solid: false);
-            if (business is Business.Shop or Business.FishMarket or Business.Clothes) tower.Box(3, 0.55f, -6, 5, 1.1f, 1, wood);
+            if (business is Business.Shop or Business.FishMarket or Business.Clothes) Furniture.Counter(tower.root, new Vector3(3, 0, -6), 5, 0.9f);
+            if (business == Business.Shop)
+                foreach (var x in new[] { -2.4f, 2.4f }) Furniture.Shelves(tower.root, new Vector3(x, 0, 8.2f), 180, 4);
             if (business == Business.FishMarket) layout.FishMarket = FishMarket.Fit(tower, layout);
             if (business == Business.Diner) layout.Diner = ServiceJob.Fit(tower, layout, Item.Burger, Item.Fries, Item.Drink);
             if (business == Business.Grocery) layout.Grocery = ServiceJob.Fit(tower, layout, Item.Apple, Item.Bread, Item.Milk);
@@ -122,11 +125,22 @@ namespace OpenTown
             Box(Lane(arriving), top + 0.5f, Rises(arriving) ? FlightLow : FlightHigh, LaneHalf * 2, 1, 0.1f, inner);
         }
 
-        void Level(int level)
+        void Level(int level, TownLayout layout)
         {
             var bottom = level * Storey;
             var top = bottom + Storey;
             if (level > 0) Deck(level, roof: false);
+            // Upper floors are offices: a pair of desks by the window and a plant in the corner.
+            if (level > 0)
+            {
+                foreach (var x in new[] { 1.2f, 5 })
+                {
+                    Furniture.Desk(root, new Vector3(x, bottom, 7.2f), 0);
+                    Furniture.OfficeChair(root, layout, new Vector3(x, bottom, 6.55f), 0, new Vector3(0, 0, -0.9f));
+                }
+                Furniture.Plant(root, new Vector3(7.8f, bottom, 7.8f));
+                Furniture.Shelves(root, new Vector3(4, bottom, -8.2f), 0, 3);
+            }
 
             // Outer walls with a band of glass; the street door is on the +X face at ground level.
             var window = Build.Gap.Window(1.5f, Half * 2 - 1.5f, bottom + 1, bottom + 2.8f);

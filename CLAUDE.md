@@ -47,6 +47,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Figure.cs` — the jointed figure every person uses (lathed parts from `Build.Lathe`, poses, clothing covers), plus `Appearance`, `Garment` and the `Looks` ranges they index.
   - `Panels.cs`, `PlayerPanels.cs` — a `Panel` is a full-attention list of `Row`s (appearance editor, wardrobe, clothes store, character list). While one is open the player stands still facing the camera.
   - `Saves.cs` — `CharacterSave` and the JSON files under `persistentDataPath/Characters`. `Game.Record` builds a save; `Game.Load` applies one.
+  - `Furniture.cs` — `Seat`, and every piece of furniture (bench, chairs, desk, kitchen, bathroom, wardrobe, couch, counters, shelves, racks). Each piece is built on its own origin facing +Z; `TownLayout.Add(seat)` also adds its "Sit" spot.
   - `Items.cs` — the `Item` kinds, their models, and `Inventory` (a hand each side plus a backpack).
   - `Businesses.cs` — `FishMarket`, and `ServiceJob`, the timed counter shift shared by the diner and the grocery store (they differ only in their goods). `Sea.cs` — fishing areas and their fish.
   - `Door.cs`, `Elevator.cs` — moving parts. They live under the layout's `Moving` group, not the town, because the town's meshes are merged and can't move.
@@ -106,6 +107,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 | Inventory: move things between hands and backpack | I | D-pad up |
 | Step through a list (elevator floors, computer) | Space / Shift | A / B |
 | Map (then move, Space/A next place, E/Y go, Shift/B clear) | M; mouse to point, click to go, right-click to clear | Select |
+| Sit (bench, chair, couch); again to stand | E | Y |
 | Panels (mirror, wardrobe, clothes store, characters) | W / S choose, A / D change, E select | Stick, Y |
 | Free or recapture the mouse pointer | Esc, then click | |
 
@@ -124,6 +126,8 @@ Players carry one item in each hand and stowable items in a 10-slot backpack. An
 Everyone is a jointed figure with their own height, build, skin, hair and eye colour and clothes in four layers (hat, top, bottom, shoes; a dress covers top and bottom). Townspeople get random looks. The clothes store (tower north-east of the park) sells twelve kinds of garment in eight colours; what you buy is worn at once and kept in the bedroom wardrobe, which changes one layer at a time. The bathroom mirror edits appearance and name.
 
 A save is one character: looks, clothes, cash, what they carry, home upgrades and vehicles. A joining player picks a saved character, makes a new one in the mirror's editor, or deletes one after a warning. The game writes a character's file within two seconds of any change and on quitting; the town is not saved.
+
+Benches in the park and along the shore, chairs at desks and diner tables, and the couch can be sat on; from the home's desk chair the computer's list is in reach. Townspeople passing a free bench in their own block sometimes rest on it (`Game.RestChance`, `RestTime`). Each vehicle for sale has its price floating over it.
 
 Nobody dies on screen. A hurt townsperson flashes yellow, then red when badly hurt, falls over at zero health, vanishes after 90 seconds and is replaced out of sight. A knocked-out player wakes at home a few seconds later and pays a hospital fee.
 

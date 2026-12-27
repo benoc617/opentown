@@ -7,7 +7,7 @@ Ideas parked for later, roughly in the order they came up.
 3. Interiors for the remaining town buildings (one per block can be entered; the rest are solid with
    painted-on windows), and something to do on the upper floors.
 4. Friends: let a home's owner allow other players through their locked doors.
-5. More to buy for the home, and uses for the couch and TV, which are decoration so far.
+5. More to buy for the home, and a use for the TV (the couch can be sat on; the TV is decoration so far).
 6. More jobs, and different kinds and sizes of fish.
 7. A richer inventory screen, with pictures of the items; it is a list for now.
 8. Missions.
@@ -26,6 +26,8 @@ Ideas parked for later, roughly in the order they came up.
 
 ## Done
 
+- Sitting: benches in the park and by the sea, chairs, the couch; townspeople rest on benches.
+- Detailed furniture in homes, shops and offices; price tags over the vehicles for sale.
 - Jointed toy figures with walk, ride, climb and tumble poses; townspeople with random looks and outfits.
 - A clothes store, a wardrobe in the bedroom and a mirror in the bathroom (also the new-character screen).
 - Characters saved automatically, chosen or created on joining, renamed at the mirror, deleted after a warning.

@@ -15,6 +15,7 @@ namespace OpenTown
 
         protected override float DownTime => game.VanishAfter;
 
+        const float SeatRange = 45, SeatPatience = 40;
         const float CruiseSpeed = 10, CornerSpeed = 5, LookAhead = 8, Patience = 4, StopLine = 9.5f;
 
         static readonly VehicleKind[] rides = { VehicleKind.Car, VehicleKind.Truck, VehicleKind.Car, VehicleKind.Motorcycle, VehicleKind.Car };
@@ -24,6 +25,9 @@ namespace OpenTown
         float pace, waited;
         List<(Renderer part, Color paint)> paintwork;
         bool tinted, wasRiding;
+        /// A bench being walked to, already kept for this townsperson.
+        Seat goal;
+        float restUntil, goalBy;
 
         RoadGraph Roads => game.Layout.Roads;
 
@@ -95,13 +99,65 @@ namespace OpenTown
             Animate();
         }
 
+        /// Sets off for a free seat and keeps it until they get there or give up.
+        public void HeadFor(Seat seat)
+        {
+            if (!seat.Free) return;
+            (goal, seat.Sitter, goalBy) = (seat, this, Time.time + SeatPatience);
+        }
+
+        void Release()
+        {
+            if (goal?.Sitter == this) goal.Sitter = null;
+            goal = null;
+        }
+
+        void OnDestroy()
+        {
+            Release();
+            Vacate();
+        }
+
+        /// Benches are only walked to within the same block, so nobody cuts across a road to reach one.
+        static bool SameBlock(Vector3 a, Vector3 b)
+        {
+            int Cell(float along) => Mathf.FloorToInt((along - Town.RoadLines[0]) / (Town.RoadLines[1] - Town.RoadLines[0]));
+            return Cell(a.x) == Cell(b.x) && Cell(a.z) == Cell(b.z) && Vector3.Distance(a, b) < SeatRange;
+        }
+
         void Walk()
         {
-            if (Incapacitated()) return;
-            var ahead = Vector3.ProjectOnPlane(Roads.Walk[node].At - transform.position, Vector3.up);
-            if (ahead.magnitude < 1)
+            if (Sitting != null)
             {
-                Choose();
+                if (Time.time < restUntil) return;
+                Stand();
+                node = previous = Roads.NearestWalk(transform.position);
+            }
+            if (Incapacitated())
+            {
+                Release();
+                return;
+            }
+            var bound = goal?.StandAt ?? Roads.Walk[node].At;
+            var ahead = Vector3.ProjectOnPlane(bound - transform.position, Vector3.up);
+            if (goal != null && (ahead.magnitude < 0.5f || Time.time > goalBy))
+            {
+                var seat = goal;
+                goal = null;
+                if (ahead.magnitude < 0.5f) Sit(seat);
+                else seat.Sitter = null;
+                restUntil = Time.time + Random.Range(game.RestTime.x, game.RestTime.y);
+                node = previous = Roads.NearestWalk(transform.position);
+                return;
+            }
+            if (goal == null && ahead.magnitude < 1)
+            {
+                var here = transform.position;
+                var bench = Random.value < game.RestChance
+                    ? game.Layout.Seats.Where(seat => seat.Public && seat.Free && SameBlock(seat.Position, here)).OrderBy(seat => Vector3.Distance(seat.Position, here)).FirstOrDefault()
+                    : null;
+                if (bench != null) HeadFor(bench);
+                else Choose();
                 return;
             }
             Face(ahead);

@@ -5,7 +5,7 @@ namespace OpenTown
     /// The player's on-screen display: health, cash, prompts, health bars, minimap and full map.
     public partial class Player
     {
-        const float VehicleBarRange = 40, CharacterBarRange = 30;
+        const float VehicleBarRange = 40, CharacterBarRange = 30, PriceTagRange = 45;
 
         void OnGUI()
         {
@@ -23,6 +23,8 @@ namespace OpenTown
             foreach (var other in game.Players)
                 if (other != this && !other.Riding && other.Health < MaxHealth)
                     WorldBar(other.transform.position + Vector3.up * 2.3f, other.Health / MaxHealth, CharacterBarRange, unit);
+
+            foreach (var (at, tag) in game.PriceTags) WorldLabel(at, tag, PriceTagRange, unit);
 
             Bar(new Rect(unit, unit, unit * 8, unit * 0.8f), Health / MaxHealth);
             GUI.Box(new Rect(unit * 9.5f, unit * 0.6f, unit * 4.5f, unit * 1.6f), $"${Cash}", text);
@@ -140,6 +142,18 @@ namespace OpenTown
             var keys = Pad != null ? "Stick: move   A: next place   Y: go there   B: clear   Select: close"
                 : "Mouse or WASD: move   Space: next place   Click or E: go there   Right-click or Shift: clear   M: close";
             Caption(keys, frame.yMax + unit * 0.3f, area.width, text);
+        }
+
+        /// Text pinned over a place in the world, shrinking with distance.
+        void WorldLabel(Vector3 point, string words, float range, float unit)
+        {
+            var screen = View.WorldToScreenPoint(point);
+            if (screen.z < 0.5f || screen.z > range) return;
+            var area = View.pixelRect;
+            var scale = Mathf.Clamp(18 / screen.z, 0.8f, 1.2f);
+            var tag = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.8f * scale), alignment = TextAnchor.MiddleCenter };
+            var width = unit * (2 + words.Length * 0.5f) * scale;
+            GUI.Box(new Rect(screen.x - area.x - width / 2, area.yMax - screen.y - unit * 0.7f * scale, width, unit * 1.4f * scale), words, tag);
         }
 
         void WorldBar(Vector3 point, float fraction, float range, float unit)

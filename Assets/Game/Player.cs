@@ -293,6 +293,12 @@ namespace OpenTown
                 return;
             }
 
+            if (Sitting != null)
+            {
+                Sat(controls);
+                return;
+            }
+
             // The backpack opens on its own button, and stays shut for the length of a shift.
             if (controls.Inventory && Job == null) (InventoryOpen, MenuChoice) = (!InventoryOpen, 0);
             if (Job != null) InventoryOpen = false;
@@ -365,6 +371,25 @@ namespace OpenTown
             }
         }
 
+        /// Seated: Interact stands up, unless the seat is at something with a list, which then ends in "Stand up".
+        void Sat(Controls controls)
+        {
+            var desk = Sitting.Desk?.Label(this) != null ? Sitting.Desk : null;
+            if (desk != menuSpot) (menuSpot, MenuChoice) = (desk, 0);
+            var options = desk?.Options(this) ?? new (string row, string offer)[0];
+            MenuChoice = Mathf.Clamp(MenuChoice + (controls.Next ? 1 : 0) - (controls.Previous ? 1 : 0), 0, options.Length);
+            var rising = MenuChoice == options.Length;
+            Prompt = rising ? "Stand up" : options[MenuChoice].offer;
+            if (desk != null)
+            {
+                Menu = options.Select(option => option.row).Append("Stand up").ToArray();
+                Tip = Pad != null ? "A / B: choose" : "Space / Shift: choose";
+            }
+            if (!controls.Interact) return;
+            if (rising) Stand();
+            else desk.Choose(this, MenuChoice);
+        }
+
         /// On a ladder, forward is up and back is down whichever way the camera faces. False when not climbing.
         bool ClimbLadder(Controls controls, Vector3 direction)
         {
@@ -416,6 +441,7 @@ namespace OpenTown
         void OnDestroy()
         {
             StopTyping();
+            Vacate();
             if (Riding) Vehicle.Driver = null;
             if (View != null) Destroy(View.gameObject);
             StopFishing();

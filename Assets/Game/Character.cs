@@ -21,6 +21,7 @@ namespace OpenTown
         const float JumpSpeed = 7, Gravity = 20, TumbleTime = 1.2f, TumbleFriction = 25;
         const float SafeLanding = 12, LandingDamage = 3, NeckHeight = 1.45f, DrownRate = 15;
 
+        public Seat Sitting { get; private set; }
         public Appearance Look { get; private set; }
         /// What the character has on, which the figure shows.
         public List<Garment> Worn { get; private set; }
@@ -63,6 +64,7 @@ namespace OpenTown
         public void Hit(float damage, Vector3 velocity)
         {
             if (KnockedOut || Riding || game.IsSafe(transform.position)) return;
+            Stand();
             Health = Mathf.Max(0, Health - damage);
             momentum = Vector3.ProjectOnPlane(velocity, Vector3.up);
             if (momentum.sqrMagnitude > 1) rollDirection = momentum.normalized;
@@ -74,6 +76,32 @@ namespace OpenTown
         }
 
         public void Heal() => Health = MaxHealth;
+
+        public void Sit(Seat seat)
+        {
+            if (Riding || Sitting != null || (seat.Sitter != null && seat.Sitter != this)) return;
+            (Sitting, seat.Sitter) = (seat, this);
+            body.enabled = false;
+            transform.position = seat.Position;
+            // The hips, 0.93 up an unscaled figure, come down to rest just above the seat.
+            model.SetLocalPositionAndRotation(Vector3.up * (Seat.Height + 0.1f - 0.93f * model.localScale.y), Quaternion.LookRotation(seat.Facing));
+        }
+
+        public void Stand()
+        {
+            if (Sitting == null) return;
+            var seat = Sitting;
+            Vacate();
+            model.localPosition = Vector3.zero;
+            Teleport(seat.StandAt, Quaternion.LookRotation(seat.Facing).eulerAngles.y);
+        }
+
+        /// Gives the seat up without moving, for a character who is about to be removed.
+        protected void Vacate()
+        {
+            if (Sitting == null) return;
+            (Sitting.Sitter, Sitting) = (null, null);
+        }
 
         /// Shows the figure with a different body or different clothes, without changing what the character has.
         public void Show(Appearance look, List<Garment> worn)
@@ -87,7 +115,7 @@ namespace OpenTown
         {
             var moved = Vector3.ProjectOnPlane(transform.position - lastPlace, Vector3.up).magnitude / Mathf.Max(Time.deltaTime, 0.0001f);
             lastPlace = transform.position;
-            var pose = Tumbling ? Pose.Tumble : KnockedOut ? Pose.Down : Riding ? Pose.Ride : climbing ? Pose.Climb : moved > 0.4f ? Pose.Walk : Pose.Stand;
+            var pose = Tumbling ? Pose.Tumble : KnockedOut ? Pose.Down : Riding ? Pose.Ride : Sitting != null ? Pose.Sit : climbing ? Pose.Climb : moved > 0.4f ? Pose.Walk : Pose.Stand;
             figure.Animate(pose, moved);
             climbing = false;
         }

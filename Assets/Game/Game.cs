@@ -16,6 +16,9 @@ namespace OpenTown
         /// How long a shift at the diner lasts, and the range of seconds a fish takes to bite.
         public float ShiftLength = 180;
         public Vector2 BiteWait = new(2, 6);
+        /// How long a townsperson rests on a bench, and how likely one is to head for a free bench at each corner.
+        public Vector2 RestTime = new(15, 40);
+        public float RestChance = 0.2f;
         /// How long a diner customer waits to be served, and how long an emptied fishing area takes to restock.
         public float CustomerPatience = 25, FishRestock = 240;
 
@@ -133,6 +136,11 @@ namespace OpenTown
                 if (zone.Contains(point)) return true;
             return false;
         }
+
+        /// A label to float over each vehicle for sale, so its price shows whatever the player can afford.
+        public IEnumerable<(Vector3 at, string text)> PriceTags => Layout.Displays.Select(display =>
+            (display.position + Vector3.up * (display.kind == VehicleKind.Helicopter ? 4.4f : display.kind == VehicleKind.Truck ? 3.8f : display.kind == VehicleKind.Motorcycle ? 3.4f : display.kind == VehicleKind.Car ? 2.7f : 2.1f),
+                $"{display.kind}  ${Price(display.kind):N0}"));
 
         /// Why this player can't buy that kind of vehicle right now, or null if they can.
         public string Refusal(Player player, VehicleKind kind)

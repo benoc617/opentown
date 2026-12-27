@@ -57,6 +57,7 @@ namespace OpenTown
         public readonly List<Home> Homes = new();
         public readonly List<Ladder> Ladders = new();
         public readonly List<Spot> Spots = new();
+        public readonly List<Seat> Seats = new();
         public readonly List<(Vector3 center, Vector2 size, Color color)> Footprints = new();
         public readonly List<(VehicleKind kind, Vector3 position)> Displays = new();
         public readonly List<Tower> Towers = new();
@@ -76,6 +77,12 @@ namespace OpenTown
         /// Parent for doors and elevator cars, kept out of the town so merging its meshes leaves them free to move.
         public Transform Moving;
         public Vector3 Store;
+
+        public void Add(Seat seat)
+        {
+            Seats.Add(seat);
+            Spots.Add(new Spot { Position = seat.Position, Label = _ => seat.Free ? "Sit" : null, Use = player => player.Sit(seat) });
+        }
 
         public Ladder LadderAt(Vector3 position)
         {
@@ -134,6 +141,8 @@ namespace OpenTown
 
         Transform root;
         readonly Dictionary<Upgrade, GameObject> fittings = new();
+        /// The chair at the computer.
+        public Seat Chair { get; private set; }
 
         public bool Owns(Upgrade upgrade) => fittings[upgrade].activeSelf;
 
@@ -164,7 +173,9 @@ namespace OpenTown
             layout.Icons.Add((home.Center, MapIcon.Home, Player.Colors[index]));
             layout.Spots.Add(new Spot { Position = home.Fridge, Label = _ => home.Owns(Upgrade.Refrigerator) ? "Eat" : null, Use = player => player.Heal() });
             layout.Spots.Add(new Spot { Position = home.Bed, Label = _ => "Sleep", Use = player => player.Heal() });
-            layout.Spots.Add(new Spot { Position = home.Desk, Label = player => player.Home == home ? "Computer" : null, Options = home.Catalog, Choose = home.Order });
+            var computer = new Spot { Position = home.Desk, Label = player => player.Home == home ? "Computer" : null, Options = home.Catalog, Choose = home.Order };
+            layout.Spots.Add(computer);
+            home.Chair.Desk = computer;
             layout.Spots.Add(new Spot { Position = home.Wardrobe, Label = player => player.Home == home ? "Wardrobe" : null, Use = player => player.Open(Panels.Wardrobe(player)) });
             layout.Spots.Add(new Spot
             {
@@ -195,11 +206,11 @@ namespace OpenTown
         }
 
         /// Builds something the home doesn't have yet. It stays hidden until bought, outside the merged town meshes.
-        void Fitting(TownLayout layout, Upgrade upgrade, params (Vector3 at, Vector3 size, Color color, bool solid)[] parts)
+        void Fitting(TownLayout layout, Upgrade upgrade, System.Action<Transform> furnish)
         {
             var group = Build.Group(layout.Moving, Upgrades.Name(upgrade));
             group.SetPositionAndRotation(root.position, root.rotation);
-            foreach (var (at, size, color, solid) in parts) Build.Part(group, PrimitiveType.Cube, at, size, color, solid);
+            furnish(group);
             group.gameObject.SetActive(false);
             fittings[upgrade] = group.gameObject;
         }
@@ -230,8 +241,7 @@ namespace OpenTown
         void Construct(Transform town, TownLayout layout, Color trim)
         {
             Color walls = new(0.93f, 0.9f, 0.82f), inner = new(0.86f, 0.84f, 0.8f), wood = new(0.55f, 0.4f, 0.25f),
-                white = new(0.95f, 0.95f, 0.95f), concrete = new(0.62f, 0.62f, 0.6f), fabric = new(0.35f, 0.45f, 0.6f),
-                dark = new(0.12f, 0.12f, 0.14f);
+                concrete = new(0.62f, 0.62f, 0.6f);
             var full = StoreyHeight * 2;
             var edge = 4 - Thick / 2;
             var side = 5 - Thick / 2;
@@ -269,37 +279,32 @@ namespace OpenTown
             Box(4.35f, 1.4f, -0.5f, 0.9f, 2.8f, 0.2f, inner);
             Box(2.2f, 1.4f, -2.125f, 0.2f, 2.8f, 3.25f, inner);
             // A new home is nearly bare: kitchen cabinets and bathrooms, nothing else downstairs.
-            Box(0, 0.45f, -3.5f, 3, 0.9f, 0.7f, wood);
-            Box(0, 1.9f, -3.6f, 3, 0.7f, 0.4f, wood);
-            Box(4.2f, 0.25f, -3.3f, 0.5f, 0.5f, 0.7f, white);
-            Box(2.8f, 0.45f, -3.6f, 0.6f, 0.9f, 0.5f, white);
+            Furniture.Kitchen(root, new Vector3(0, 0, -3.43f), 0);
+            Furniture.Toilet(root, new Vector3(4.2f, 0, -3.35f), 0);
+            Furniture.Basin(root, new Vector3(2.85f, 0, -3.45f), 0);
 
             // Upstairs: bedroom and bathroom.
             Box(1.5f, 4.4f, -1.875f, 0.2f, 2.8f, 3.75f, inner);
             Box(1.5f, 4.4f, 2.375f, 0.2f, 2.8f, 2.75f, inner);
             // A mattress on the floor to sleep on, and a desk with the computer that orders everything else.
-            Box(-1.5f, 3.1f, -2.6f, 1.8f, 0.2f, 2.2f, fabric);
-            Box(0.6f, 3.4f, 3.3f, 1.4f, 0.8f, 0.7f, wood);
-            Box(0.6f, 4.05f, 3.45f, 0.7f, 0.5f, 0.08f, dark);
-            Box(0.6f, 4.05f, 3.4f, 0.6f, 0.4f, 0.02f, new Color(0.5f, 0.8f, 1), solid: false);
+            Furniture.Mattress(root, new Vector3(-1.5f, up, -2.6f), 0);
+            Furniture.Desk(root, new Vector3(0.6f, up, 3.35f), 0);
+            Chair = Furniture.OfficeChair(root, layout, new Vector3(0.6f, up, 2.75f), 0, new Vector3(-0.9f, 0, -0.2f));
 
-            Fitting(layout, Upgrade.Refrigerator, (new Vector3(-2.8f, 0.95f, -3.4f), new Vector3(0.9f, 1.9f, 0.8f), white, true));
-            Fitting(layout, Upgrade.Couch,
-                (new Vector3(1.5f, 0.4f, 2.8f), new Vector3(2.4f, 0.8f, 0.9f), fabric, true),
-                (new Vector3(1.5f, 0.9f, 3.2f), new Vector3(2.4f, 0.6f, 0.25f), fabric, false));
-            Fitting(layout, Upgrade.TV,
-                (new Vector3(1.5f, 0.3f, -0.15f), new Vector3(1.8f, 0.6f, 0.4f), wood, true),
-                (new Vector3(1.5f, 1.2f, -0.3f), new Vector3(1.6f, 0.9f, 0.08f), dark, false));
-            Fitting(layout, Upgrade.GarageSpot,
-                (new Vector3(7.75f, 0.05f, 0), new Vector3(0.12f, 0.02f, 7), new Color(0.95f, 0.8f, 0.2f), false),
-                (new Vector3(7.75f, 2.3f, -3.55f), new Vector3(4.5f, 0.1f, 0.5f), wood, false));
-            // A wardrobe in the bedroom and a mirror in the bathroom, back to back on the wall between them.
-            Box(1.0f, 4, -2.6f, 0.8f, 2, 1.7f, wood);
-            Box(0.58f, 4, -2.6f, 0.04f, 1.8f, 0.05f, dark, solid: false);
-            Box(1.62f, 4.55f, 2.5f, 0.04f, 1.1f, 0.8f, new Color(0.75f, 0.88f, 0.95f), solid: false);
-            Box(3.4f, 3.3f, -3.2f, 2.6f, 0.6f, 1.1f, white);
-            Box(4.2f, 3.25f, 1, 0.5f, 0.5f, 0.7f, white);
-            Box(2.2f, 3.45f, 3.4f, 0.6f, 0.9f, 0.5f, white);
+            Fitting(layout, Upgrade.Refrigerator, group => Furniture.Refrigerator(group, new Vector3(-2.8f, 0, -3.36f), 0));
+            Fitting(layout, Upgrade.Couch, group => Furniture.Couch(group, layout, new Vector3(1.5f, 0, 2.95f), 180, () => Owns(Upgrade.Couch)));
+            Fitting(layout, Upgrade.TV, group => Furniture.Television(group, new Vector3(1.5f, 0, -0.18f), 0));
+            Fitting(layout, Upgrade.GarageSpot, group =>
+            {
+                Build.Part(group, PrimitiveType.Cube, new Vector3(7.75f, 0.05f, 0), new Vector3(0.12f, 0.02f, 7), new Color(0.95f, 0.8f, 0.2f));
+                Build.Part(group, PrimitiveType.Cube, new Vector3(7.75f, 2.3f, -3.55f), new Vector3(4.5f, 0.1f, 0.5f), wood);
+            });
+            // A wardrobe in the bedroom and a mirror in the bathroom, on either side of the wall between them.
+            Furniture.Wardrobe(root, new Vector3(0.99f, up, -2.6f), -90);
+            Furniture.Mirror(root, new Vector3(1.62f, 4.55f, 2.5f), 90);
+            Furniture.Bathtub(root, new Vector3(3.4f, up, -3.15f), 0);
+            Furniture.Toilet(root, new Vector3(4.35f, up, 1), -90);
+            Furniture.Basin(root, new Vector3(2.4f, up, 3.4f), 180);
             Lamp(0.5f, 2.4f, 1.5f);
             Lamp(-0.5f, 5.3f, 0.5f);
 
