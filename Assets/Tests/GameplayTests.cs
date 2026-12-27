@@ -405,6 +405,84 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
+        public IEnumerator HomeDoorsOpenOnlyForTheirOwner()
+        {
+            InputSystem.AddDevice<Gamepad>();
+            var pad = InputSystem.AddDevice<Gamepad>();
+            yield return null;
+            var (owner, visitor) = (game.Players[0], game.Players[1]);
+            var home = owner.Home;
+            var step = home.At(-0.4f, 0, 6);
+            float Depth(Player player) => Vector3.Dot(player.transform.position - home.At(0, 0, 0), home.At(0, 0, 1) - home.At(0, 0, 0));
+
+            owner.Teleport(openRoad, 0);
+            visitor.Teleport(step, home.Yaw + 180);
+            Set(pad.leftStick, Vector2.up, queueEventOnly: true);
+            yield return new WaitForSeconds(1.5f);
+            Set(pad.leftStick, Vector2.zero, queueEventOnly: true);
+            Assert.That((home.FrontDoor.Open, Depth(visitor) > 4), Is.EqualTo((false, true)), "a visitor is kept out");
+
+            visitor.Teleport(home.Driveway, home.Yaw);
+            yield return new WaitForSeconds(0.7f);
+            Assert.That(home.GarageDoor.Open, Is.False);
+
+            visitor.Teleport(openRoad, 0);
+            owner.Teleport(home.Driveway, home.Yaw);
+            yield return new WaitForSeconds(0.7f);
+            Assert.That(home.GarageDoor.Open, Is.True);
+
+            owner.Teleport(step, home.Yaw + 180);
+            yield return Hold(keys.wKey, 1.5f);
+            Assert.That(Depth(owner), Is.LessThan(3), "the owner walks straight in");
+        }
+
+        [UnityTest]
+        public IEnumerator TowerStairsClimbToADoorOntoTheRoof()
+        {
+            var player = game.Players[0];
+            var tower = game.Layout.Towers[0];
+            player.Teleport(tower.StairFoot, 0);
+            yield return Hold(keys.wKey, 1.6f);
+            Assert.That(player.transform.position.y, Is.EqualTo(Tower.Storey).Within(0.3f));
+
+            player.Teleport(tower.RoofLanding, 90);
+            yield return Hold(keys.wKey, 1.2f);
+            var outside = player.transform.position - tower.Center;
+            // Being out on the roof past the hut wall means the door let the player through.
+            Assert.That(outside.x, Is.GreaterThan(-5));
+            Assert.That(outside.y, Is.EqualTo(tower.RoofHeight).Within(0.3f));
+        }
+
+        [UnityTest]
+        public IEnumerator ElevatorsCarryPlayersAndCanBeCalled()
+        {
+            var player = game.Players[0];
+            var lift = game.Layout.Towers[0].Lift;
+            var shaft = lift.transform.position;
+            WaitForSeconds Ride() => new(Tower.Storey / Elevator.Speed + 0.5f);
+
+            player.Teleport(shaft, 0);
+            yield return null;
+            Assert.That(player.Tip, Is.EqualTo("Space up   Shift down"));
+            yield return Tap(keys.spaceKey);
+            yield return Ride();
+            Assert.That((lift.Floor, player.Health), Is.EqualTo((1, Character.MaxHealth)));
+            Assert.That(player.transform.position.y, Is.EqualTo(Tower.Storey).Within(0.3f));
+
+            yield return Hold(keys.leftShiftKey, 0.1f);
+            yield return Ride();
+            Assert.That(lift.Floor, Is.EqualTo(0));
+            Assert.That(player.transform.position.y, Is.EqualTo(0).Within(0.3f));
+
+            player.Teleport(shaft + new Vector3(0, Tower.Storey, 2.1f), 0);
+            yield return null;
+            Assert.That(player.Prompt, Is.EqualTo("Call elevator"));
+            yield return Tap(keys.eKey);
+            yield return Ride();
+            Assert.That(lift.Floor, Is.EqualTo(1));
+        }
+
+        [UnityTest]
         public IEnumerator LaddersLeadToTheRoof()
         {
             var player = game.Players[0];

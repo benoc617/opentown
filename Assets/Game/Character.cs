@@ -66,6 +66,15 @@ namespace OpenTown
 
         public void Heal() => Health = MaxHealth;
 
+        /// Moves a character standing on something that moves, such as an elevator.
+        public void Carry(Vector3 delta)
+        {
+            if (!body.enabled) return;
+            body.Move(delta);
+            // Being lifted leaves the controller briefly ungrounded; without this it would count as a long fall.
+            fallSpeed = -1;
+        }
+
         /// Which way the character, or the vehicle they are in, is pointing.
         public Vector3 Facing => Riding ? Vehicle.transform.forward : model.forward;
 

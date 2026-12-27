@@ -1,0 +1,138 @@
+using UnityEngine;
+
+namespace OpenTown
+{
+    /// A building you can go inside: a shop at street level, floors above joined by stairs and an
+    /// elevator, glass windows all round, and a door out onto the roof.
+    public class Tower
+    {
+        public const float Storey = 4, Half = 9;
+        const float Wall = 0.4f, Inner = Half - Wall, Line = Half - Wall / 2;
+        // The stairwell has two lanes side by side; flights alternate between them, zig-zagging up.
+        const float LaneA = -7.9f, LaneB = -6.5f, LaneHalf = 0.7f, CoreEdge = -5.8f, FlightLow = -7.2f, FlightHigh = -1.5f;
+        const float ShaftLeft = -3, ShaftRight = -0.6f, ShaftFront = -6.2f;
+
+        public Vector3 Center { get; private set; }
+        public int Floors { get; private set; }
+        public float RoofHeight => Floors * Storey;
+        public Elevator Lift { get; private set; }
+        public Door RoofDoor { get; private set; }
+        /// Where the first flight of stairs starts, and where the last one comes out under the roof hut.
+        public Vector3 StairFoot => Center + new Vector3(LaneA, 0, -8);
+        public Vector3 RoofLanding => Center + new Vector3(Lane(Floors - 1), RoofHeight, TopEnd(Floors - 1) + (Rises(Floors - 1) ? 0.7f : -0.7f));
+
+        Transform root;
+        Color paint;
+        static readonly Color inner = new(0.86f, 0.84f, 0.8f), floor = new(0.8f, 0.72f, 0.58f), wood = new(0.5f, 0.35f, 0.22f),
+            awning = new(0.9f, 0.25f, 0.3f), concrete = new(0.62f, 0.62f, 0.6f);
+
+        /// Even flights climb toward +Z in lane A; odd ones come back toward -Z in lane B.
+        static bool Rises(int flight) => flight % 2 == 0;
+        static float Lane(int flight) => Rises(flight) ? LaneA : LaneB;
+        static float TopEnd(int flight) => Rises(flight) ? FlightHigh : FlightLow;
+
+        public static Tower Create(Transform town, TownLayout layout, Vector3 center, int floors, Color paint)
+        {
+            var tower = new Tower { Center = center, Floors = floors, paint = paint, root = Build.Group(town, "Tower") };
+            tower.root.localPosition = center;
+            for (var level = 0; level < floors; level++) tower.Level(level);
+            tower.Roof(layout);
+
+            // Street level: a shop floor, counter, awning and sliding entrance on the +X face.
+            tower.Box(0, 0.03f, 0, Inner * 2, 0.04f, Inner * 2, floor, solid: false);
+            tower.Box(3, 0.55f, -6, 5, 1.1f, 1, wood);
+            tower.Box(Half + 0.8f, 3.3f, 0, 1.6f, 0.15f, Town.DoorWidth + 1, awning, solid: false);
+            Door.Create(layout, center + new Vector3(Line, 1.5f, 0), new Vector3(0.1f, 3, Town.DoorWidth), Vector3.forward, awning, reach: 6);
+
+            // Elevator shaft against the back wall.
+            Build.Wall(tower.root, new Vector3(ShaftLeft, 0, -Inner), new Vector3(ShaftLeft, 0, ShaftFront), 0, tower.RoofHeight, 0.15f, inner);
+            Build.Wall(tower.root, new Vector3(ShaftRight, 0, -Inner), new Vector3(ShaftRight, 0, ShaftFront), 0, tower.RoofHeight, 0.15f, inner);
+            tower.Lift = Elevator.Create(layout, center + new Vector3((ShaftLeft + ShaftRight) / 2, 0, (ShaftFront - Inner) / 2), floors);
+
+            layout.Towers.Add(tower);
+            layout.Shops.Add(center);
+            layout.CashSpots.Add(center + new Vector3(-2, 0, 4));
+            return tower;
+        }
+
+        void Box(float x, float y, float z, float sx, float sy, float sz, Color color, bool solid = true) =>
+            Build.Part(root, PrimitiveType.Cube, new Vector3(x, y, z), new Vector3(sx, sy, sz), color, solid);
+
+        void Slab(float x0, float x1, float z0, float z1, float top, Color color) =>
+            Box((x0 + x1) / 2, top - 0.1f, (z0 + z1) / 2, x1 - x0, 0.2f, z1 - z0, color);
+
+        /// The floor at a level, leaving holes for the flight that arrives there and for the elevator.
+        void Deck(int level, bool roof)
+        {
+            var top = level * Storey;
+            var edge = roof ? Half : Inner;
+            var color = roof ? concrete : floor;
+            Slab(CoreEdge, edge, ShaftFront, edge, top, color);
+            Slab(roof ? CoreEdge : ShaftRight, edge, -edge, ShaftFront, top, color);
+            if (!roof) Slab(CoreEdge, ShaftLeft, -edge, ShaftFront, top, color);
+            Slab(-edge, CoreEdge, FlightHigh + 1.4f, edge, top, color);
+            Slab(-edge, CoreEdge, -edge, FlightLow, top, color);
+            Slab(-edge, CoreEdge, FlightHigh, FlightHigh + 1.4f, top, color);
+
+            // Solid floor under the next flight; a rail across the open end of the hole the last one came up.
+            var arriving = level - 1;
+            var solidLane = Lane(arriving + 1);
+            Slab(solidLane - LaneHalf, solidLane + LaneHalf, FlightLow, FlightHigh, top, color);
+            Box(Lane(arriving), top + 0.5f, Rises(arriving) ? FlightLow : FlightHigh, LaneHalf * 2, 1, 0.1f, inner);
+        }
+
+        void Level(int level)
+        {
+            var bottom = level * Storey;
+            var top = bottom + Storey;
+            if (level > 0) Deck(level, roof: false);
+
+            // Outer walls with a band of glass; the street door is on the +X face at ground level.
+            var window = Build.Gap.Window(1.5f, Half * 2 - 1.5f, bottom + 1, bottom + 2.8f);
+            var corners = new[] { new Vector3(-Half, 0, -Line), new Vector3(Half, 0, -Line), new Vector3(-Line, 0, -Half), new Vector3(-Line, 0, Half) };
+            Build.Wall(root, corners[0], corners[1], bottom, top, Wall, paint, window);
+            Build.Wall(root, -corners[1], -corners[0], bottom, top, Wall, paint, window);
+            Build.Wall(root, corners[2], corners[3], bottom, top, Wall, paint, window);
+            if (level > 0) Build.Wall(root, -corners[3], -corners[2], bottom, top, Wall, paint, window);
+            else
+                Build.Wall(root, -corners[3], -corners[2], bottom, top, Wall, paint,
+                    Build.Gap.Window(1.5f, 6.5f, 1, 2.8f), Build.Gap.Door(Half - Town.DoorWidth / 2, Half + Town.DoorWidth / 2, 0, 3), Build.Gap.Window(11.5f, 16.5f, 1, 2.8f));
+
+            // Stairwell: a wall to the room, a divider between the lanes, and this level's flight.
+            Build.Wall(root, new Vector3(CoreEdge, 0, FlightLow), new Vector3(CoreEdge, 0, FlightHigh), bottom, top, 0.15f, inner);
+            Build.Wall(root, new Vector3(LaneA + LaneHalf, 0, FlightLow), new Vector3(LaneA + LaneHalf, 0, FlightHigh), bottom, top, 0.1f, inner);
+            var run = FlightHigh - FlightLow;
+            var flight = Build.Part(root, PrimitiveType.Cube, new Vector3(Lane(level), bottom + Storey / 2 - 0.08f, (FlightLow + FlightHigh) / 2),
+                new Vector3(LaneHalf * 2 - 0.1f, 0.2f, Mathf.Sqrt(run * run + Storey * Storey)), wood, solid: true);
+            flight.transform.localRotation = Quaternion.Euler((Rises(level) ? -1 : 1) * Mathf.Atan2(Storey, run) * Mathf.Rad2Deg, 0, 0);
+
+            // Elevator doorway.
+            Build.Wall(root, new Vector3(ShaftLeft, 0, ShaftFront), new Vector3(ShaftRight, 0, ShaftFront), bottom, top, 0.15f, inner,
+                Build.Gap.Door(0.4f, 2, bottom, bottom + 2.4f));
+
+            var lamp = Build.Group(root, "Lamp").gameObject.AddComponent<Light>();
+            lamp.transform.localPosition = new Vector3(2, top - 0.6f, 2);
+            lamp.type = LightType.Point;
+            lamp.range = 14;
+            lamp.intensity = 5;
+        }
+
+        /// The roof deck and a hut over the stairwell with a door onto the roof.
+        void Roof(TownLayout layout)
+        {
+            Deck(Floors, roof: true);
+            var bottom = RoofHeight;
+            var top = bottom + 2.6f;
+            var last = Floors - 1;
+            var doorway = TopEnd(last) + (Rises(last) ? 0.7f : -0.7f);
+            var along = doorway + Half;
+            Build.Wall(root, new Vector3(CoreEdge, 0, -Half), new Vector3(CoreEdge, 0, FlightHigh + 1.4f), bottom, top, 0.2f, paint,
+                Build.Gap.Door(along - 0.6f, along + 0.6f, bottom, bottom + 2.2f));
+            Build.Wall(root, new Vector3(-Half, 0, FlightHigh + 1.4f), new Vector3(CoreEdge, 0, FlightHigh + 1.4f), bottom, top, 0.2f, paint);
+            Build.Wall(root, new Vector3(-Half, 0, -Half + 0.1f), new Vector3(CoreEdge, 0, -Half + 0.1f), bottom, top, 0.2f, paint);
+            Build.Wall(root, new Vector3(-Half + 0.1f, 0, -Half), new Vector3(-Half + 0.1f, 0, FlightHigh + 1.4f), bottom, top, 0.2f, paint);
+            Slab(-Half, CoreEdge + 0.1f, -Half, FlightHigh + 1.5f, top + 0.2f, concrete);
+            RoofDoor = Door.Create(layout, Center + new Vector3(CoreEdge, bottom + 1.1f, doorway), new Vector3(0.1f, 2.2f, 1.2f), Vector3.forward, awning);
+        }
+    }
+}

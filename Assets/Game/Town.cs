@@ -11,12 +11,11 @@ namespace OpenTown
         public static readonly float[] RoadLines = { -120, -60, 0, 60, 120 };
         public static readonly Vector3 ParkCenter = new(-30, 0, -30), HomesCenter = new(-90, 0, -30), StoreCenter = new(-30, 0, -90);
 
-        const float SidewalkOffset = 7, Storey = 4, DoorHeight = 3, Wall = 0.4f, FloorSpacing = 3.5f;
+        const float SidewalkOffset = 7, FloorSpacing = 3.5f;
 
         static readonly Color grass = new(0.36f, 0.62f, 0.33f), park = new(0.45f, 0.72f, 0.38f),
             asphalt = new(0.25f, 0.26f, 0.28f), paving = new(0.7f, 0.7f, 0.68f), trunk = new(0.45f, 0.3f, 0.18f),
-            leaves = new(0.2f, 0.5f, 0.25f), floor = new(0.8f, 0.72f, 0.58f), wood = new(0.5f, 0.35f, 0.22f),
-            awning = new(0.9f, 0.25f, 0.3f), glass = new(0.35f, 0.5f, 0.66f), steel = new(0.3f, 0.3f, 0.33f),
+            leaves = new(0.2f, 0.5f, 0.25f), glass = new(0.35f, 0.5f, 0.66f), steel = new(0.3f, 0.3f, 0.33f),
             block = new(0.55f, 0.55f, 0.6f), sand = new(0.87f, 0.8f, 0.58f), sea = new(0.2f, 0.48f, 0.78f);
 
         static readonly Color[] paints =
@@ -33,8 +32,8 @@ namespace OpenTown
 
         public static TownLayout Create(Transform root)
         {
-            var layout = new TownLayout();
             var town = Build.Group(root, "Town");
+            var layout = new TownLayout { Moving = Build.Group(root, "Moving") };
             var beach = HalfSize - Shore;
             Build.Part(town, PrimitiveType.Plane, Vector3.left * (beach / 2), new Vector3((HalfSize * 2 - beach) / 10, 1, HalfSize / 5), grass, solid: true);
             // A one-metre slab tilted so its top runs from the shore down to the sea bed.
@@ -67,9 +66,14 @@ namespace OpenTown
                     var paint = paints[index++ % paints.Length];
                     var at = center + new Vector3(x, 0, z);
                     layout.Footprints.Add((at, Vector2.one * ShopHalf * 2, block));
-                    if (x > 0 && z > 0) Shop(town, layout, at, height, paint);
-                    else Build.Part(town, PrimitiveType.Cube, at + Vector3.up * (height / 2f), new Vector3(18, height, 18), paint, solid: true);
-                    Windows(town, at, x > 0 && z > 0 ? Storey + 2 : 2.2f, height);
+                    // One building per block can be entered; the rest are solid with painted-on windows.
+                    if (x > 0 && z > 0)
+                    {
+                        Tower.Create(town, layout, at, Mathf.Clamp(Mathf.RoundToInt(height / Tower.Storey), 2, 6), paint);
+                        continue;
+                    }
+                    Build.Part(town, PrimitiveType.Cube, at + Vector3.up * (height / 2f), new Vector3(18, height, 18), paint, solid: true);
+                    Windows(town, at, 2.2f, height);
                     // One building per block has a ladder to its roof, on the side facing the street.
                     if (x < 0 && z < 0) Ladder(town, layout, at + Vector3.left * ShopHalf, Vector3.left, height);
                 }
@@ -142,36 +146,6 @@ namespace OpenTown
             // Reaches a little over the roof edge so the climber can step off the top.
             var reach = new Vector3(Mathf.Abs(outward.x), 0, Mathf.Abs(outward.z)) * 1.4f + spread * 1.2f + Vector3.up * (height + 0.7f);
             layout.Ladders.Add(new Bounds(foot + outward * 0.4f + Vector3.up * ((height + 0.7f) / 2), reach));
-        }
-
-        /// A building with a hollow ground floor and a doorway on its +X face.
-        static void Shop(Transform town, TownLayout layout, Vector3 center, float height, Color paint)
-        {
-            var shop = Build.Group(town, "Shop");
-            shop.localPosition = center;
-            var size = ShopHalf * 2;
-            var inset = ShopHalf - Wall / 2;
-            var pier = (size - DoorWidth) / 2;
-            Build.Part(shop, PrimitiveType.Cube, Vector3.up * ((Storey + height) / 2), new Vector3(size, height - Storey, size), paint, solid: true);
-            Build.Part(shop, PrimitiveType.Cube, new Vector3(-inset, Storey / 2, 0), new Vector3(Wall, Storey, size), paint, solid: true);
-            foreach (var side in new[] { -1f, 1f })
-            {
-                Build.Part(shop, PrimitiveType.Cube, new Vector3(0, Storey / 2, side * inset), new Vector3(size, Storey, Wall), paint, solid: true);
-                Build.Part(shop, PrimitiveType.Cube, new Vector3(inset, Storey / 2, side * (DoorWidth + pier) / 2), new Vector3(Wall, Storey, pier), paint, solid: true);
-            }
-            Build.Part(shop, PrimitiveType.Cube, new Vector3(inset, (Storey + DoorHeight) / 2, 0), new Vector3(Wall, Storey - DoorHeight, DoorWidth), paint, solid: true);
-            Build.Part(shop, PrimitiveType.Cube, Vector3.up * 0.03f, new Vector3(size - Wall * 2, 0.04f, size - Wall * 2), floor);
-            Build.Part(shop, PrimitiveType.Cube, new Vector3(ShopHalf + 0.8f, DoorHeight + 0.3f, 0), new Vector3(1.6f, 0.15f, DoorWidth + 1), awning);
-            Build.Part(shop, PrimitiveType.Cube, new Vector3(-5, 0.55f, 0), new Vector3(1, 1.1f, 6), wood, solid: true);
-
-            var lamp = Build.Group(shop, "Lamp").gameObject.AddComponent<Light>();
-            lamp.transform.localPosition = Vector3.up * (Storey - 0.6f);
-            lamp.type = LightType.Point;
-            lamp.range = 16;
-            lamp.intensity = 6;
-
-            layout.Shops.Add(center);
-            layout.CashSpots.Add(center + new Vector3(-2, 0, 4));
         }
 
         /// The vehicle store: an office, a canopy over the vehicles for sale, and bays where purchases appear.

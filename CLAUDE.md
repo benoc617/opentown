@@ -39,7 +39,9 @@ The first capture after entering play mode can be flat cyan while shaders compil
 
 - `Assets/Game/` — all game code, assembly `OpenTown`.
   - `Game.cs` starts itself after scene load, builds the town, spawns vehicles, and keeps one player per gamepad (one keyboard player when there are none).
-  - `Town.cs`, `Build.cs` — the world and every model are generated from primitives at runtime. Roads form a 5x5 grid; one building per block is a walk-in shop and one has a roof ladder.
+  - `Town.cs`, `Build.cs` — the world and every model are generated from primitives at runtime. Roads form a 5x5 grid. `Build.Wall` builds a wall round door and window gaps.
+  - `Tower.cs` — the one building per block you can enter: shop at street level, floors joined by a zig-zag stairwell and an elevator, glass all round, a hut with a door onto the roof. Another building per block is solid with a roof ladder.
+  - `Door.cs`, `Elevator.cs` — moving parts. They live under the layout's `Moving` group, not the town, because the town's meshes are merged and can't move.
   - `Places.cs` — `TownLayout` (what the town contains), interaction `Spot`s, and each player's `Home`.
   - `Routing.cs` — shortest route along the road grid, used by the map.
   - `Character.cs` — shared by players and townspeople: health, being thrown, knockouts, riding.
@@ -61,6 +63,8 @@ The first capture after entering play mode can be flat cyan while shaders compil
 
 ## Things that have bitten us
 
+- Any colour with alpha below 1 uses `Resources/Glass.mat` (transparent URP Lit). Both material assets were made in the editor; `Shader.Find` can't be relied on in a build.
+- A `CharacterController` isn't moved by a moving floor. `Elevator` carries its riders with `Character.Carry`, which also resets fall speed, or the ride counts as a long fall.
 - Runtime materials must come from `Resources/Paint.mat`. A primitive's built-in default material does not render in URP player builds.
 - Place a `Rigidbody` by setting `body.position` and `body.rotation` as well as the transform, or interpolation snaps it back to the origin.
 - `CharacterController.minMoveDistance` must be 0, or movement stalls at very high frame rates.
@@ -87,9 +91,9 @@ The first capture after entering play mode can be flat cyan while shaders compil
 
 ## Status
 
-Playable on Mac: a 16-block town with windows, roof ladders and walk-in shops; townspeople on foot and in traffic; health, knockouts, wrecks and explosions; cash pickups; a GPS-style map (view direction up, compass, road routing to a chosen destination); a sea on the east edge; split-screen for up to four gamepads.
+Playable on Mac: a 16-block town with roof ladders and, in each block, a building to go inside (shop, upper floors, stairs, elevator, roof door, real glass); townspeople on foot and in traffic; health, knockouts, wrecks and explosions; cash pickups; a GPS-style map (view direction up, compass, road routing to a chosen destination); a sea on the east edge; split-screen for up to four gamepads.
 
-Each player has a two-storey home (living room, kitchen, half bath; bedroom and bathroom upstairs) with a garage, a roof helipad and a bicycle stand. Nothing takes damage on a home lot. The bed and fridge restore health. Players start with only a bicycle, which can't be destroyed.
+Each player has a two-storey home (living room, kitchen, half bath; bedroom and bathroom upstairs) with a garage, a roof helipad and a bicycle stand. Nothing takes damage on a home lot. Doors open as a player approaches; a home's front and garage doors open only for its owner. The bed and fridge restore health. Players start with only a bicycle, which can't be destroyed.
 
 Any vehicle left in a player's garage becomes theirs and is repaired. Owned vehicles come back home 20 seconds after being destroyed: garage (or driveway), roof pad for a helicopter. The vehicle store sells every kind for $1 and delivers to the buyer's home, which holds one garage vehicle, one helicopter on the roof and one bicycle. Parking another vehicle in the garage makes that one the player's instead.
 

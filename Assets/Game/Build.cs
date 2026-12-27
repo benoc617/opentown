@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
@@ -13,7 +14,10 @@ namespace OpenTown
 
         static readonly Dictionary<Color, Material> materials = new();
         // A primitive's built-in default material doesn't render in URP player builds.
-        static Material paint;
+        /// Any colour with alpha below one is drawn with the see-through glass material.
+        public static readonly Color Glass = new(0.6f, 0.8f, 0.95f, 0.3f);
+
+        static Material paint, glass;
         static MaterialPropertyBlock block;
         static Mesh arrow;
         static readonly int baseColor = Shader.PropertyToID("_BaseColor");
@@ -26,7 +30,9 @@ namespace OpenTown
             part.transform.localPosition = position;
             part.transform.localScale = scale;
             part.layer = parent.gameObject.layer;
-            part.GetComponent<Renderer>().sharedMaterial = Paint(color);
+            var renderer = part.GetComponent<Renderer>();
+            renderer.sharedMaterial = Paint(color);
+            if (color.a < 1) renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             if (!solid) Object.DestroyImmediate(part.GetComponent<Collider>());
             return part;
         }
@@ -49,10 +55,46 @@ namespace OpenTown
 
         public static Material Paint(Color color)
         {
-            if (paint == null) paint = Resources.Load<Material>("Paint");
+            if (paint == null) (paint, glass) = (Resources.Load<Material>("Paint"), Resources.Load<Material>("Glass"));
             if (!materials.TryGetValue(color, out var material))
-                materials[color] = material = new Material(paint) { color = color };
+                materials[color] = material = new Material(color.a < 1 ? glass : paint) { color = color };
             return material;
+        }
+
+        /// An opening in a wall: a stretch along it, between two heights, optionally filled with glass.
+        public struct Gap
+        {
+            public float From, To, Sill, Head;
+            public bool Glazed;
+
+            public static Gap Door(float from, float to, float sill, float head) => new() { From = from, To = to, Sill = sill, Head = head };
+            public static Gap Window(float from, float to, float sill, float head) => new() { From = from, To = to, Sill = sill, Head = head, Glazed = true };
+        }
+
+        /// A straight wall along X or Z from one ground point to another, built round its openings.
+        public static void Wall(Transform parent, Vector3 from, Vector3 to, float bottom, float top, float thickness, Color color, params Gap[] gaps)
+        {
+            var length = Vector3.Distance(from, to);
+            var along = (to - from) / length;
+            var run = new Vector3(Mathf.Abs(along.x), 0, Mathf.Abs(along.z));
+            var across = new Vector3(run.z, 0, run.x);
+            void Piece(float start, float end, float low, float high, float depth, Color paint)
+            {
+                if (end - start < 0.01f || high - low < 0.01f) return;
+                Part(parent, PrimitiveType.Cube, from + along * ((start + end) / 2) + Vector3.up * ((low + high) / 2),
+                    run * (end - start) + across * depth + Vector3.up * (high - low), paint, solid: true);
+            }
+
+            var reached = 0f;
+            foreach (var gap in gaps.OrderBy(g => g.From))
+            {
+                Piece(reached, gap.From, bottom, top, thickness, color);
+                Piece(gap.From, gap.To, bottom, gap.Sill, thickness, color);
+                Piece(gap.From, gap.To, gap.Head, top, thickness, color);
+                if (gap.Glazed) Piece(gap.From, gap.To, gap.Sill, gap.Head, 0.06f, Glass);
+                reached = gap.To;
+            }
+            Piece(reached, length, bottom, top, thickness, color);
         }
 
         /// Every renderer under a model with its own colour, ready for Tint.

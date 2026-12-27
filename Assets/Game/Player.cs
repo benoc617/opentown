@@ -151,9 +151,18 @@ namespace OpenTown
                 yaw = Mathf.LerpAngle(yaw, Quaternion.LookRotation(direction).eulerAngles.y, Mathf.Max(0, controls.Move.y) * 1.5f * Time.deltaTime);
             }
 
+            // In an elevator the jump and descend buttons call the next floor up or down.
+            var lift = game.Layout.ElevatorAt(transform.position);
+            if (lift != null)
+            {
+                Tip = Pad != null ? "A up   B down" : "Space up   Shift down";
+                if (controls.Next) lift.Go(1);
+                else if (controls.Descend) lift.Go(-1);
+            }
+
             // On a ladder, forward and back mean up and down.
             var climbing = game.Layout.OnLadder(transform.position);
-            var rise = climbing ? Climb(Mathf.Abs(controls.Move.y) > 0.1f ? Mathf.Sign(controls.Move.y) * ClimbSpeed : 0) : Fall(controls.Jump);
+            var rise = climbing ? Climb(Mathf.Abs(controls.Move.y) > 0.1f ? Mathf.Sign(controls.Move.y) * ClimbSpeed : 0) : Fall(controls.Jump && lift == null);
             body.Move((direction * (climbing ? WalkSpeed * 0.4f : WalkSpeed) + Vector3.up * rise) * Time.deltaTime);
             Cash += game.CollectCash(transform.position);
 

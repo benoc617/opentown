@@ -21,6 +21,11 @@ namespace OpenTown
         public readonly List<Spot> Spots = new();
         public readonly List<(Vector3 center, Vector2 size, Color color)> Footprints = new();
         public readonly List<(VehicleKind kind, Vector3 position)> Displays = new();
+        public readonly List<Tower> Towers = new();
+        public readonly List<Door> Doors = new();
+        public readonly List<Elevator> Elevators = new();
+        /// Parent for doors and elevator cars, kept out of the town so merging its meshes leaves them free to move.
+        public Transform Moving;
         public Vector3 Store;
 
         public bool OnLadder(Vector3 position)
@@ -28,6 +33,13 @@ namespace OpenTown
             foreach (var ladder in Ladders)
                 if (ladder.Contains(position + Vector3.up * 0.5f)) return true;
             return false;
+        }
+
+        public Elevator ElevatorAt(Vector3 position)
+        {
+            foreach (var elevator in Elevators)
+                if (elevator.Holds(position)) return elevator;
+            return null;
         }
 
         public Spot SpotNear(Vector3 position, float reach)
@@ -43,7 +55,7 @@ namespace OpenTown
     public class Home
     {
         public const float StoreyHeight = 3, RoofHeight = 6.2f;
-        const float LotHalf = 11.5f, HouseOffset = 2.75f, Wall = 0.25f, GarageHeight = 3.4f;
+        const float LotHalf = 11.5f, HouseOffset = 2.75f, Thick = 0.25f, GarageHeight = 3.4f;
 
         /// Footprint of the house and garage together, for the map.
         public static readonly Vector2 Size = new(15.5f, 8);
@@ -59,6 +71,8 @@ namespace OpenTown
         public Vector3 Fridge => At(-2.8f, 0, -2.4f);
         public Vector3 Bed => At(-1.5f, StoreyHeight, -0.9f);
         public Vector3 StairFoot => At(-4.2f, 0, 2.6f);
+        public Door FrontDoor { get; private set; }
+        public Door GarageDoor { get; private set; }
 
         Transform root;
 
@@ -101,22 +115,35 @@ namespace OpenTown
             lamp.intensity = 4;
         }
 
+        void Wall(float x0, float z0, float x1, float z1, float bottom, float top, Color color, params Build.Gap[] gaps) =>
+            Build.Wall(root, new Vector3(x0, 0, z0), new Vector3(x1, 0, z1), bottom, top, Thick, color, gaps);
+
+        /// A door given in the house's own coordinates.
+        Door Hang(TownLayout layout, Vector3 center, Vector3 size, Vector3 slide, Color color, bool locked, float reach = 3)
+        {
+            var span = root.TransformVector(size);
+            return Door.Create(layout, root.TransformPoint(center), new Vector3(Mathf.Abs(span.x), Mathf.Abs(span.y), Mathf.Abs(span.z)),
+                root.TransformDirection(slide), color, locked ? Index : null, reach);
+        }
+
         void Construct(Transform town, TownLayout layout, Color trim)
         {
             Color walls = new(0.93f, 0.9f, 0.82f), inner = new(0.86f, 0.84f, 0.8f), wood = new(0.55f, 0.4f, 0.25f),
-                white = new(0.95f, 0.95f, 0.95f), glass = new(0.45f, 0.62f, 0.78f), concrete = new(0.62f, 0.62f, 0.6f),
-                fabric = new(0.35f, 0.45f, 0.6f);
+                white = new(0.95f, 0.95f, 0.95f), concrete = new(0.62f, 0.62f, 0.6f), fabric = new(0.35f, 0.45f, 0.6f);
             var full = StoreyHeight * 2;
-            var edge = 4 - Wall / 2;
-            var side = 5 - Wall / 2;
+            var edge = 4 - Thick / 2;
+            var side = 5 - Thick / 2;
+            var up = StoreyHeight;
 
-            // Shell: four walls with a front door, the upper floor around the stairwell, and a flat roof.
-            Box(0, full / 2, -edge, 10, full, Wall, walls);
-            Box(-side, full / 2, 0, Wall, full, 8, walls);
-            Box(side, full / 2, 0, Wall, full, 8, walls);
-            Box(-3, full / 2, edge, 4, full, Wall, walls);
-            Box(2.6f, full / 2, edge, 4.8f, full, Wall, walls);
-            Box(-0.4f, 4.1f, edge, 1.2f, 3.8f, Wall, walls);
+            // Shell, one storey at a time so each can have its own windows and doors.
+            Wall(-5, edge, 5, edge, 0, up, walls, Build.Gap.Door(4, 5.2f, 0, 2.2f), Build.Gap.Window(6.6f, 8.6f, 0.9f, 2.1f));
+            Wall(-5, edge, 5, edge, up, full, walls, Build.Gap.Window(1, 3, up + 0.9f, up + 2.1f), Build.Gap.Window(6.6f, 8.6f, up + 0.9f, up + 2.1f));
+            Wall(-5, -edge, 5, -edge, 0, up, walls, Build.Gap.Window(3.5f, 6.5f, 1.2f, 2.2f));
+            Wall(-5, -edge, 5, -edge, up, full, walls, Build.Gap.Window(2, 5, up + 0.9f, up + 2.1f), Build.Gap.Window(7.5f, 8.5f, up + 1.4f, up + 2.1f));
+            Wall(-side, -4, -side, 4, 0, full, walls);
+            Wall(side, -4, side, 4, 0, up, walls, Build.Gap.Door(4.5f, 5.6f, 0, 2.2f));
+            Wall(side, -4, side, 4, up, full, walls, Build.Gap.Window(5, 7, up + 0.9f, up + 2.1f));
+
             // Floors and inner walls stop at the inside face of the shell, or they show through outside.
             Box(0.625f, 2.9f, 0, 8.25f, 0.2f, 7.5f, wood);
             Box(-4.125f, 2.9f, -3.225f, 1.25f, 0.2f, 1.05f, wood);
@@ -157,26 +184,26 @@ namespace OpenTown
             Lamp(0.5f, 2.4f, 1.5f);
             Lamp(-0.5f, 5.3f, 0.5f);
 
-            // Outside: windows, a door frame in the player's colour, a path, and a helipad on the roof.
-            foreach (var y in new[] { 1.5f, 4.5f })
-            {
-                Box(2.6f, y, 4.03f, 2, 1.2f, 0.1f, glass, solid: false);
-                Box(0, y, -4.03f, 3, 1.2f, 0.1f, glass, solid: false);
-            }
+            // Outside: a door frame in the player's colour, a path, and a helipad on the roof.
             Box(-0.4f, 2.3f, 4.1f, 1.6f, 0.15f, 0.2f, trim, solid: false);
             Box(-0.4f, 0.03f, 7.5f, 1.4f, 0.04f, 7, concrete, solid: false);
             Build.Part(root, PrimitiveType.Cylinder, new Vector3(0, RoofHeight + 0.01f, 0), new Vector3(5, 0.01f, 5), trim);
             Town.Ladder(town, layout, At(-5, 0, -2.5f), root.TransformDirection(Vector3.left), RoofHeight);
 
-            // Garage on the side, open at the front, tall enough for the truck.
-            Box(7.75f, GarageHeight / 2, -edge, 5.5f, GarageHeight, Wall, walls);
-            Box(10.5f - Wall / 2, GarageHeight / 2, 0, Wall, GarageHeight, 8, walls);
-            Box(5.375f, GarageHeight / 2, edge, 0.75f, GarageHeight, Wall, walls);
-            Box(10.125f, GarageHeight / 2, edge, 0.75f, GarageHeight, Wall, walls);
-            Box(7.75f, GarageHeight - 0.15f, edge, 4, 0.3f, Wall, trim);
+            // Garage on the side, tall enough for the truck, with a window and a door through to the house.
+            Wall(5, -edge, 10.5f, -edge, 0, GarageHeight, walls);
+            Wall(10.5f - Thick / 2, -4, 10.5f - Thick / 2, 4, 0, GarageHeight, walls, Build.Gap.Window(3, 5, 1.2f, 2.2f));
+            Wall(5, edge, 10.5f, edge, 0, GarageHeight, walls, Build.Gap.Door(0.75f, 4.75f, 0, 3.1f));
             Box(7.75f, GarageHeight + 0.1f, 0, 5.5f, 0.2f, 8, concrete);
             Box(7.75f, 0.03f, 0, 5, 0.04f, 7.5f, concrete, solid: false);
             Box(7.75f, 0.03f, 7.6f, 4, 0.04f, 7.5f, concrete, solid: false);
+
+            // Doors: the front and garage doors open only for this home's player.
+            FrontDoor = Hang(layout, new Vector3(-0.4f, 1.1f, edge), new Vector3(1.2f, 2.2f, 0.1f), Vector3.right, trim, locked: true);
+            GarageDoor = Hang(layout, new Vector3(7.75f, 1.55f, edge), new Vector3(4, 3.1f, 0.1f), Vector3.up, trim, locked: true, reach: 7);
+            Hang(layout, new Vector3(side, 1.1f, 1.05f), new Vector3(0.1f, 2.2f, 1.1f), Vector3.forward, wood, locked: false);
+            Hang(layout, new Vector3(3.45f, 1.1f, -0.5f), new Vector3(0.9f, 2.2f, 0.1f), Vector3.right, wood, locked: false);
+            Hang(layout, new Vector3(1.5f, StoreyHeight + 1.1f, 0.5f), new Vector3(0.1f, 2.2f, 1), Vector3.forward, wood, locked: false);
 
             // Bicycle stand by the front path.
             foreach (var x in new[] { -3.9f, -2.5f })
