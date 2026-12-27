@@ -13,7 +13,8 @@ Ideas parked for later, roughly in the order they came up.
      number of orders handled successfully.
 6. Real prices at the vehicle store (everything is $1 for now).
 7. Carjacking, or some other way to take a vehicle that has a driver.
-8. A door between each house and its garage.
+8. Doors, interior and exterior, with locking. A house's entry door and garage door open only for
+   that house's owner. Include a door between each house and its garage.
 9. A marker in the world for the chosen destination, not only on the map.
 10. Vehicle repair away from home.
 11. More water: ponds or rivers inside the town, swimming, and boats.
