@@ -20,6 +20,7 @@ namespace OpenTown
         const float JumpSpeed = 7, Gravity = 20, TumbleTime = 1.2f, TumbleFriction = 25;
         const float SafeLanding = 12, LandingDamage = 3;
 
+        protected Game game;
         protected CharacterController body;
         protected Transform model;
         float fallSpeed, tumble, recovery;
@@ -52,7 +53,7 @@ namespace OpenTown
         /// Takes health off and throws the character with the given velocity.
         public void Hit(float damage, Vector3 velocity)
         {
-            if (KnockedOut || Riding) return;
+            if (KnockedOut || Riding || game.IsSafe(transform.position)) return;
             Health = Mathf.Max(0, Health - damage);
             momentum = Vector3.ProjectOnPlane(velocity, Vector3.up);
             if (momentum.sqrMagnitude > 1) rollDirection = momentum.normalized;
@@ -62,6 +63,11 @@ namespace OpenTown
             // Vehicles roll over anyone who is down instead of stopping against them.
             body.detectCollisions = false;
         }
+
+        public void Heal() => Health = MaxHealth;
+
+        /// Which way the character, or the vehicle they are in, is pointing.
+        public Vector3 Facing => Riding ? Vehicle.transform.forward : model.forward;
 
         /// Gets the character out of whatever they are riding.
         public void Dismount()
@@ -83,6 +89,13 @@ namespace OpenTown
             fallSpeed = jump ? JumpSpeed : -1;
             if (impact > SafeLanding) Hit((impact - SafeLanding) * LandingDamage, Vector3.zero);
             return fallSpeed;
+        }
+
+        /// On a ladder there is no gravity: returns the given climbing speed.
+        protected float Climb(float rate)
+        {
+            fallSpeed = 0;
+            return rate;
         }
 
         /// Runs a tumble or knockout for this frame; true while the character can't act.

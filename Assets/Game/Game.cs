@@ -9,9 +9,9 @@ namespace OpenTown
     {
         public const int MaxPlayers = 4, Walkers = 40, Drivers = 10, DriverSlots = 10, CashValue = 10;
         public const float BlastRadius = 10, BlastDamage = 120;
-        const float CashReach = 1.5f, ClearRoad = 12, OutOfSight = 40;
+        const float CashReach = 1.5f, ClearRoad = 12, OutOfSight = 40, ClearBay = 4;
 
-        /// Seconds until a wreck explodes, a downed townsperson vanishes, and a parked vehicle returns.
+        /// Seconds until a wreck explodes, a downed townsperson vanishes, and an owned vehicle returns home.
         public float FuseTime = 30, VanishAfter = 90, RespawnDelay = 20;
 
         public readonly List<Player> Players = new();
@@ -21,15 +21,7 @@ namespace OpenTown
         public readonly List<Transform> Cash = new();
         public TownLayout Layout { get; private set; }
 
-        class Parking
-        {
-            public VehicleKind Kind;
-            public Vector3 Position;
-            public Vehicle Vehicle;
-            public float Empty;
-        }
-
-        readonly List<Parking> parking = new();
+        readonly List<(Player owner, VehicleKind kind, float due)> lost = new();
         int walkerGoal, driverGoal, spawned;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -38,15 +30,23 @@ namespace OpenTown
             if (FindAnyObjectByType<Game>() == null) new GameObject("Game").AddComponent<Game>();
         }
 
+        public static int Price(VehicleKind kind) => 1;
+
         void Awake()
         {
             foreach (var other in FindObjectsByType<Camera>()) other.gameObject.SetActive(false);
             Layout = Town.Create(transform);
-            var curb = Town.ParkCenter + new Vector3(0, 0, 18);
-            Park(VehicleKind.Car, curb + Vector3.left * 12);
-            Park(VehicleKind.Truck, curb);
-            Park(VehicleKind.Motorcycle, curb + Vector3.right * 12);
-            Park(VehicleKind.Helicopter, Town.ParkCenter + new Vector3(12, 0, -10));
+
+            foreach (var (kind, position) in Layout.Displays)
+            {
+                Vehicle.SpawnDisplay(this, kind, position, 0);
+                Layout.Spots.Add(new Spot
+                {
+                    Position = position + Vector3.forward * 3.5f,
+                    Label = $"Buy {kind} ${Price(kind)}",
+                    Use = player => Buy(player, kind),
+                });
+            }
 
             foreach (var spot in Layout.CashSpots)
             {
@@ -61,15 +61,35 @@ namespace OpenTown
             Populate(Walkers, Drivers);
         }
 
-        void Park(VehicleKind kind, Vector3 position) =>
-            parking.Add(new Parking { Kind = kind, Position = position, Vehicle = Vehicle.Spawn(this, kind, position, 0) });
-
         void Update()
         {
             SyncPlayers();
             foreach (var coin in Cash) coin.Rotate(0, 120 * Time.deltaTime, 0);
             Upkeep();
         }
+
+        /// True on any home's lot, where nothing takes damage.
+        public bool IsSafe(Vector3 point)
+        {
+            foreach (var home in Layout.Homes)
+                if (home.Contains(point)) return true;
+            return false;
+        }
+
+        /// Sells the player a vehicle, delivered to a free bay outside the store. False if they can't pay or the bays are full.
+        public bool Buy(Player player, VehicleKind kind)
+        {
+            foreach (var bay in Layout.Deliveries)
+            {
+                if (!Clear(bay)) continue;
+                if (!player.Spend(Price(kind))) return false;
+                Vehicle.Spawn(this, kind, bay, 0).Owner = player;
+                return true;
+            }
+            return false;
+        }
+
+        bool Clear(Vector3 point) => !Vehicles.Any(v => Vector3.Distance(v.transform.position, point) < ClearBay);
 
         /// Sets how many townspeople are on foot and how many are driving, and makes it so at once.
         public void Populate(int onFoot, int driving)
@@ -84,13 +104,26 @@ namespace OpenTown
             for (var slot = 0; Count(riding: true) < driving && slot < DriverSlots; slot++) Add(Npc.SpawnDriver(this, slot));
         }
 
-        /// Replaces townspeople who vanished, traffic that was wrecked, and parked vehicles that blew up.
+        /// Keeps the town stocked, and looks after garages and owned vehicles.
         void Upkeep()
         {
-            foreach (var bay in parking)
+            foreach (var home in Layout.Homes)
             {
-                bay.Empty = bay.Vehicle == null ? bay.Empty + Time.deltaTime : 0;
-                if (bay.Empty > RespawnDelay) bay.Vehicle = Vehicle.Spawn(this, bay.Kind, bay.Position, 0);
+                var owner = home.Index < Players.Count ? Players[home.Index] : null;
+                foreach (var vehicle in Vehicles)
+                {
+                    if (vehicle.Driver != null || !home.InGarage(vehicle.transform.position)) continue;
+                    vehicle.Repair();
+                    if (owner != null) vehicle.Owner = owner;
+                }
+            }
+
+            for (var i = lost.Count - 1; i >= 0; i--)
+            {
+                var (owner, kind, due) = lost[i];
+                if (owner != null && Time.time < due) continue;
+                lost.RemoveAt(i);
+                if (owner != null) Deliver(owner, kind);
             }
 
             if (Count(riding: false) < walkerGoal)
@@ -103,9 +136,22 @@ namespace OpenTown
             {
                 var slot = spawned++ % DriverSlots;
                 var start = Npc.DriverStart(slot);
-                if (!PlayerWithin(start, OutOfSight) && !Vehicles.Any(v => Vector3.Distance(v.transform.position, start) < ClearRoad))
+                if (!PlayerWithin(start, OutOfSight) && Clear(start) && !Vehicles.Any(v => Vector3.Distance(v.transform.position, start) < ClearRoad))
                     Add(Npc.SpawnDriver(this, slot));
             }
+        }
+
+        /// Puts an owned vehicle at its place at home: bicycle stand, roof pad, garage, or the driveway if that's full.
+        void Deliver(Player owner, VehicleKind kind)
+        {
+            var home = owner.Home;
+            var place = kind switch
+            {
+                VehicleKind.Bicycle => home.BikeStand,
+                VehicleKind.Helicopter => home.Roof,
+                _ => Clear(home.Garage) ? home.Garage : home.Driveway,
+            };
+            Vehicle.Spawn(this, kind, place, home.Yaw + (kind == VehicleKind.Bicycle ? 90 : 0)).Owner = owner;
         }
 
         int Count(bool riding) => Townspeople.Count(n => n.Riding == riding);
@@ -137,6 +183,7 @@ namespace OpenTown
         {
             var center = vehicle.transform.position;
             if (vehicle.Driver != null) vehicle.Driver.Dismount();
+            if (vehicle.Owner != null) lost.Add((vehicle.Owner, vehicle.Kind, Time.time + RespawnDelay));
             Remove(vehicle);
             Blast.Spawn(transform, center);
 
@@ -149,21 +196,25 @@ namespace OpenTown
             foreach (var other in Vehicles) other.Damage(Force(other.transform.position));
         }
 
-        /// One player per connected gamepad; with none, a single keyboard player.
+        /// One player per connected gamepad; with none, a single keyboard player. Each gets a home and a bicycle.
         void SyncPlayers()
         {
             var pads = Gamepad.all;
             var wanted = Mathf.Clamp(pads.Count, 1, MaxPlayers);
             while (Players.Count < wanted)
             {
-                Players.Add(Player.Spawn(this, Players.Count));
-                Characters.Add(Players[^1]);
+                var player = Player.Spawn(this, Layout.Homes[Players.Count]);
+                Players.Add(player);
+                Characters.Add(player);
+                Deliver(player, VehicleKind.Bicycle);
             }
             while (Players.Count > wanted)
             {
-                Characters.Remove(Players[^1]);
-                Destroy(Players[^1].gameObject);
+                var leaving = Players[^1];
+                foreach (var bicycle in Vehicles.Where(v => v.Owner == leaving && v.Kind == VehicleKind.Bicycle).ToList()) Remove(bicycle);
+                Characters.Remove(leaving);
                 Players.RemoveAt(Players.Count - 1);
+                Destroy(leaving.gameObject);
             }
             for (var i = 0; i < Players.Count; i++)
             {

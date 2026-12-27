@@ -39,9 +39,12 @@ The first capture after entering play mode can be flat cyan while shaders compil
 
 - `Assets/Game/` — all game code, assembly `OpenTown`.
   - `Game.cs` starts itself after scene load, builds the town, spawns vehicles, and keeps one player per gamepad (one keyboard player when there are none).
-  - `Town.cs`, `Build.cs` — the world and every model are generated from primitives at runtime. Roads form a 5x5 grid; one building per block is a walk-in shop.
+  - `Town.cs`, `Build.cs` — the world and every model are generated from primitives at runtime. Roads form a 5x5 grid; one building per block is a walk-in shop and one has a roof ladder.
+  - `Places.cs` — `TownLayout` (what the town contains), interaction `Spot`s, and each player's `Home`.
+  - `Routing.cs` — shortest route along the road grid, used by the map.
   - `Character.cs` — shared by players and townspeople: health, being thrown, knockouts, riding.
-  - `Player.cs` — input, follow camera, cash, and the HUD (health, cash, prompts, health bars over vehicles and hurt characters).
+  - `Player.cs` — input, follow camera, cash, ladders, map cursor and destination.
+  - `PlayerHud.cs` — the on-screen display: health, cash, prompts, health bars, minimap and full map.
   - `Npc.cs` — townspeople who walk the sidewalk grid or drive the road grid in the right-hand lane.
   - `Vehicle.cs` — arcade ground vehicles and the helicopter, crash damage, wrecks, and striking people on foot.
   - `Blast.cs` — the explosion effect. `Game.Explode` applies the damage; `Game.Upkeep` keeps the town stocked.
@@ -62,6 +65,8 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - `CharacterController.minMoveDistance` must be 0, or movement stalls at very high frame rates.
 - A vehicle must strike a person before their collider touches it (`Vehicle.Strike` reaches ahead), or the body stops the vehicle dead.
 - Avoid `ParticleSystem` until it has its own material asset; smoke is built from primitives for the same reason as `Paint.mat`.
+- A roof slab must not overhang a wall with a ladder, or it blocks the climber's head.
+- Tests park their own vehicles with `Parked(kind)`; the only vehicle a new game contains is each player's bicycle.
 - Tests call `game.Populate(0, 0)` first so townspeople and traffic can't wander into them.
 - In tests, queue one input event per frame (`Hold` and `Tap` do this). Two in one frame overwrite each other's key state.
 - Unity 6.7 warns on static state (UAL0010/UAL0013). Mark such types `[AutoStaticsCleanup]` and `partial`.
@@ -74,17 +79,24 @@ The first capture after entering play mode can be flat cyan while shaders compil
 | Look | Arrow keys | Right stick |
 | Jump / brake / climb | Space | A |
 | Descend (helicopter) | Left Shift | B |
-| Enter, exit, bail out | E | Y |
+| Enter, exit, bail out, use | E | Y |
+| Map (then move, Space/A next place, E/Y go, Shift/B clear) | M | Select |
 
 ## Status
 
-Playable on Mac: a 16-block town with walk-in shops, walking, car, truck, motorcycle, helicopter, bail-out tumble, townspeople on foot and in traffic, health and knockouts for everyone, vehicle health and wrecks, cash pickups, split-screen for up to four gamepads.
+Playable on Mac: a 16-block town with windows, roof ladders and walk-in shops; townspeople on foot and in traffic; health, knockouts, wrecks and explosions; cash pickups; a minimap and full map with road routing to a chosen destination; split-screen for up to four gamepads.
 
-Nobody dies on screen. A hurt townsperson flashes yellow, then red when badly hurt, falls over at zero health, vanishes after 90 seconds and is replaced out of sight. A knocked-out player wakes at the park a few seconds later and pays a hospital fee.
+Each player has a two-storey home (living room, kitchen, half bath; bedroom and bathroom upstairs) with a garage, a roof helipad and a bicycle stand. Nothing takes damage on a home lot. The bed and fridge restore health. Players start with only a bicycle, which can't be destroyed.
 
-A wrecked vehicle smokes and flashes red for 30 seconds, then explodes, hurting and throwing everything within 10 m. Parked vehicles return to their bays 20 seconds later; wrecked traffic is replaced out of sight. `Game.FuseTime`, `VanishAfter` and `RespawnDelay` set these timings.
+Any vehicle left in a player's garage becomes theirs and is repaired. Owned vehicles come back home 20 seconds after being destroyed: garage (or driveway), roof pad for a helicopter. The vehicle store sells every kind for $1 and delivers to the bays outside it.
 
-Not done yet: iOS and tvOS builds, touch controls, Windows build, mouse look, missions, tools, planes, vehicle repair, ways to spend cash, online multiplayer, audio, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
+Nobody dies on screen. A hurt townsperson flashes yellow, then red when badly hurt, falls over at zero health, vanishes after 90 seconds and is replaced out of sight. A knocked-out player wakes at home a few seconds later and pays a hospital fee.
+
+A wrecked vehicle smokes and flashes red for 30 seconds, then explodes, hurting and throwing everything within 10 m. Wrecked traffic is replaced out of sight. `Game.FuseTime`, `VanishAfter` and `RespawnDelay` set these timings.
+
+Deferred ideas live in `TODO.md`.
+
+Not done yet: iOS and tvOS builds, touch controls, Windows build, mouse look, missions and jobs, tools, planes, online multiplayer, audio, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
 
 ## Only the user can
 

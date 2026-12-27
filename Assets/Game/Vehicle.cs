@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace OpenTown
 {
-    public enum VehicleKind { Car, Truck, Motorcycle, Helicopter }
+    public enum VehicleKind { Car, Truck, Motorcycle, Helicopter, Bicycle }
 
     [RequireComponent(typeof(Rigidbody))]
     public class Vehicle : MonoBehaviour
@@ -12,13 +12,17 @@ namespace OpenTown
 
         public VehicleKind Kind { get; private set; }
         public Character Driver { get; set; }
+        /// The player whose home this vehicle returns to when destroyed.
+        public Player Owner { get; set; }
         public float Health { get; private set; } = MaxHealth;
         public bool Operable => Health > 0;
         public Controls Input { get; set; }
         public float Speed { get; private set; }
         public bool Airborne { get; private set; }
         public bool Flies => Kind == VehicleKind.Helicopter;
-        public bool ShowsRider => Kind == VehicleKind.Motorcycle;
+        public bool ShowsRider => Kind is VehicleKind.Motorcycle or VehicleKind.Bicycle;
+        /// Bicycles shrug off everything, so a player's first vehicle can't be lost.
+        public bool Destructible => Kind != VehicleKind.Bicycle;
         public Vector3 Velocity => body.linearVelocity;
         public float HalfWidth => size.x / 2;
         public float HalfLength => size.z / 2;
@@ -48,6 +52,7 @@ namespace OpenTown
                 VehicleKind.Truck => new Color(0.2f, 0.6f, 0.35f),
                 VehicleKind.Motorcycle => new Color(0.95f, 0.5f, 0.1f),
                 VehicleKind.Helicopter => new Color(0.95f, 0.75f, 0.1f),
+                VehicleKind.Bicycle => new Color(0.2f, 0.7f, 0.75f),
                 _ => new Color(0.85f, 0.2f, 0.2f),
             };
             vehicle.heading = heading;
@@ -56,6 +61,7 @@ namespace OpenTown
                 VehicleKind.Truck => (new Vector3(2.4f, 2.6f, 6.4f), 20f, 9f, 80f),
                 VehicleKind.Motorcycle => (new Vector3(0.8f, 1.3f, 2.2f), 34f, 18f, 140f),
                 VehicleKind.Helicopter => (new Vector3(2.2f, 2.4f, 4.6f), 24f, 14f, 90f),
+                VehicleKind.Bicycle => (new Vector3(0.6f, 1.2f, 1.8f), 11f, 8f, 150f),
                 _ => (new Vector3(1.9f, 1.4f, 4.2f), 28f, 14f, 110f),
             };
             vehicle.model = Build.Group(vehicle.transform, "Model", Build.ActorLayer);
@@ -72,16 +78,37 @@ namespace OpenTown
             vehicle.body.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
             vehicle.body.interpolation = RigidbodyInterpolation.Interpolate;
             vehicle.body.collisionDetectionMode = CollisionDetectionMode.Continuous;
-            // Interpolation restores the body's own pose each frame, so place the body as well as the transform.
-            var rotation = Quaternion.Euler(0, heading, 0);
-            vehicle.transform.SetPositionAndRotation(position, rotation);
-            vehicle.body.position = position;
-            vehicle.body.rotation = rotation;
+            vehicle.Place(position, heading);
             game.Vehicles.Add(vehicle);
             return vehicle;
         }
 
-        public void Damage(float amount) => Health = Mathf.Max(0, Health - amount);
+        /// A showroom model: looks like the real thing but can't be driven, hit or damaged.
+        public static void SpawnDisplay(Game game, VehicleKind kind, Vector3 position, float heading)
+        {
+            var display = Spawn(game, kind, position, heading);
+            game.Vehicles.Remove(display);
+            display.body.isKinematic = true;
+            display.enabled = false;
+        }
+
+        public void Place(Vector3 position, float facing)
+        {
+            heading = facing;
+            // Interpolation restores the body's own pose each frame, so place the body as well as the transform.
+            var rotation = Quaternion.Euler(0, heading, 0);
+            transform.SetPositionAndRotation(position, rotation);
+            body.position = position;
+            body.rotation = rotation;
+            body.linearVelocity = Vector3.zero;
+        }
+
+        public void Damage(float amount)
+        {
+            if (Destructible && !game.IsSafe(transform.position)) Health = Mathf.Max(0, Health - amount);
+        }
+
+        public void Repair() => Health = MaxHealth;
 
         void OnCollisionEnter(Collision collision)
         {
@@ -209,6 +236,14 @@ namespace OpenTown
                     Build.Part(t, PrimitiveType.Cube, new Vector3(0, 0.75f, 0), new Vector3(0.35f, 0.5f, 1.6f), bodyPaint);
                     Build.Part(t, PrimitiveType.Cube, new Vector3(0, 1.15f, 0.6f), new Vector3(0.9f, 0.08f, 0.08f), dark);
                     break;
+                case VehicleKind.Bicycle:
+                    wheel = 0.35f;
+                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 0.6f, 0), new Vector3(0.08f, 0.08f, 1.2f), bodyPaint);
+                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 0.8f, -0.25f), new Vector3(0.08f, 0.4f, 0.08f), bodyPaint);
+                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 0.85f, 0.5f), new Vector3(0.08f, 0.5f, 0.08f), bodyPaint);
+                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 1.1f, 0.5f), new Vector3(0.6f, 0.06f, 0.06f), dark);
+                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 1.02f, -0.25f), new Vector3(0.2f, 0.06f, 0.3f), dark);
+                    break;
                 case VehicleKind.Helicopter:
                     var paint = bodyPaint;
                     Build.Part(t, PrimitiveType.Sphere, new Vector3(0, 1.4f, 0), new Vector3(2.2f, 2.1f, 3.6f), paint);
@@ -230,10 +265,11 @@ namespace OpenTown
             }
 
             var axle = size.z * 0.32f;
-            var track = Kind == VehicleKind.Motorcycle ? new[] { 0f } : new[] { -size.x / 2, size.x / 2 };
+            var track = ShowsRider ? new[] { 0f } : new[] { -size.x / 2, size.x / 2 };
+            var tyre = Kind == VehicleKind.Bicycle ? 0.03f : 0.15f;
             foreach (var x in track)
             foreach (var z in new[] { -axle, axle })
-                Build.Part(t, PrimitiveType.Cylinder, new Vector3(x, wheel, z), new Vector3(wheel * 2, 0.15f, wheel * 2), dark)
+                Build.Part(t, PrimitiveType.Cylinder, new Vector3(x, wheel, z), new Vector3(wheel * 2, tyre, wheel * 2), dark)
                     .transform.localRotation = Quaternion.Euler(0, 0, 90);
         }
     }

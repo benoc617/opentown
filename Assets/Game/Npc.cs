@@ -23,7 +23,6 @@ namespace OpenTown
 
         static readonly VehicleKind[] rides = { VehicleKind.Car, VehicleKind.Truck, VehicleKind.Car, VehicleKind.Motorcycle, VehicleKind.Car };
 
-        Game game;
         Vector2Int node, previous;
         float pace, waited;
         List<(Renderer part, Color paint)> paintwork;

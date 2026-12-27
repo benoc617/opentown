@@ -22,6 +22,7 @@ namespace OpenTown.Tests
             game = new GameObject("Game").AddComponent<Game>();
             // Most tests want empty streets; the ones about townspeople add their own.
             game.Populate(0, 0);
+            parked.Clear();
         }
 
         public override void TearDown()
@@ -75,7 +76,7 @@ namespace OpenTown.Tests
         public IEnumerator DrivingACarFromEntryToExit()
         {
             var player = game.Players[0];
-            var car = game.Vehicles.First(v => v.Kind == VehicleKind.Car);
+            var car = Parked(VehicleKind.Car);
             var start = car.transform.position;
             player.Teleport(start + car.transform.right * 2.5f, 0);
             yield return null;
@@ -97,9 +98,21 @@ namespace OpenTown.Tests
             Assert.That(Vector3.Distance(player.transform.position, car.transform.position), Is.InRange(1.5f, 3f));
         }
 
-        IEnumerator Board(VehicleKind kind)
+        static readonly Vector3 openRoad = new(60, 0, 30);
+        readonly Dictionary<VehicleKind, Vehicle> parked = new();
+
+        /// A vehicle of this kind on the grass by the park, created the first time it is asked for.
+        Vehicle Parked(VehicleKind kind)
         {
-            var vehicle = game.Vehicles.First(v => v.Kind == kind);
+            var bay = new Vector3(-42 + 12 * (int)kind, 0, kind == VehicleKind.Helicopter ? -40 : -12);
+            if (!parked.ContainsKey(kind)) parked[kind] = Vehicle.Spawn(game, kind, bay, 0);
+            return parked[kind];
+        }
+
+        IEnumerator Board(VehicleKind kind) => Board(Parked(kind));
+
+        IEnumerator Board(Vehicle vehicle)
+        {
             game.Players[0].Teleport(vehicle.transform.position + vehicle.transform.right * (vehicle.HalfWidth + 1.5f), 0);
             yield return null;
             yield return Tap(keys.eKey);
@@ -110,7 +123,7 @@ namespace OpenTown.Tests
         public IEnumerator BailingOutAtSpeedTumblesThePlayerAndLetsTheCarRollOn()
         {
             var player = game.Players[0];
-            var car = game.Vehicles.First(v => v.Kind == VehicleKind.Car);
+            var car = Parked(VehicleKind.Car);
             yield return Board(VehicleKind.Car);
             yield return Hold(keys.wKey, 1.2f);
             Assert.That(player.Prompt, Is.EqualTo("Bail out"));
@@ -145,7 +158,7 @@ namespace OpenTown.Tests
         public IEnumerator FlyingAHelicopterAndBailingOutMidAir()
         {
             var player = game.Players[0];
-            var helicopter = game.Vehicles.First(v => v.Kind == VehicleKind.Helicopter);
+            var helicopter = Parked(VehicleKind.Helicopter);
             var pad = helicopter.transform.position;
             yield return Board(VehicleKind.Helicopter);
 
@@ -199,7 +212,7 @@ namespace OpenTown.Tests
             InputSystem.AddDevice<Gamepad>();
             yield return null;
             var bystander = game.Players[1];
-            var car = game.Vehicles.First(v => v.Kind == VehicleKind.Car);
+            var car = Parked(VehicleKind.Car);
             var spot = car.transform.position + car.transform.forward * 12;
             bystander.Teleport(spot, 0);
             yield return Board(VehicleKind.Car);
@@ -211,17 +224,17 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
-        public IEnumerator KnockedOutPlayersWakeAtTheParkAndPayAHospitalFee()
+        public IEnumerator KnockedOutPlayersWakeAtHomeAndPayAHospitalFee()
         {
             var player = game.Players[0];
-            player.Teleport(new Vector3(100, 0, 100), 0);
+            player.Teleport(openRoad, 0);
             player.Hit(Character.MaxHealth, Vector3.zero);
             yield return null;
             Assert.That(player.KnockedOut, Is.True);
 
             yield return new WaitForSeconds(Character.RecoveryTime + 2);
             Assert.That((player.Health, player.Cash), Is.EqualTo((Character.MaxHealth, Player.StartingCash - Player.HospitalFee)));
-            Assert.That(player.transform.position, Is.EqualTo(Player.SpawnPoint(0)).Using(new Vector3EqualityComparer(0.5f)));
+            Assert.That(player.transform.position, Is.EqualTo(player.Home.Spawn).Using(new Vector3EqualityComparer(0.5f)));
         }
 
         [UnityTest]
@@ -245,15 +258,14 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
-        public IEnumerator WrecksExplodeHurtingWhatIsNearbyAndParkedVehiclesReturn()
+        public IEnumerator WrecksExplodeHurtingWhatIsNearby()
         {
             game.FuseTime = 1;
-            game.RespawnDelay = 1;
             var player = game.Players[0];
-            var car = game.Vehicles.First(v => v.Kind == VehicleKind.Car);
+            var car = Parked(VehicleKind.Car);
             var bay = car.transform.position;
             var near = Vehicle.Spawn(game, VehicleKind.Car, bay + Vector3.left * 5, 0);
-            var far = game.Vehicles.First(v => v.Kind == VehicleKind.Truck);
+            var far = Parked(VehicleKind.Truck);
             player.Teleport(bay + Vector3.back * 5, 0);
             yield return null;
 
@@ -264,10 +276,144 @@ namespace OpenTown.Tests
             Assert.That(new[] { player.Health, near.Health }, Has.All.EqualTo(40).Within(15));
             Assert.That(far.Health, Is.EqualTo(Vehicle.MaxHealth));
             Assert.That(Vector3.Distance(player.transform.position, bay), Is.GreaterThan(6), "the blast throws the player back");
+        }
 
-            yield return new WaitForSeconds(2);
-            var replacement = game.Vehicles.Single(v => v.Kind == VehicleKind.Car && v != near);
-            Assert.That(replacement.transform.position, Is.EqualTo(bay).Using(new Vector3EqualityComparer(0.5f)));
+        [UnityTest]
+        public IEnumerator HomesHaveStairsAndAFridgeAndBedThatHeal()
+        {
+            var player = game.Players[0];
+            var home = player.Home;
+            player.Teleport(home.StairFoot, home.Yaw + 180);
+            yield return Hold(keys.wKey, 2.5f);
+            Assert.That(player.transform.position.y, Is.EqualTo(Home.StoreyHeight).Within(0.3f));
+
+            foreach (var (place, label) in new[] { (home.Bed, "Sleep"), (home.Fridge, "Eat") })
+            {
+                player.Teleport(openRoad, 0);
+                player.Hit(40, Vector3.zero);
+                player.Teleport(place, 0);
+                yield return new WaitForSeconds(1.8f);
+                Assert.That((player.Health, player.Prompt), Is.EqualTo((60f, label)));
+                yield return Tap(keys.eKey);
+                Assert.That(player.Health, Is.EqualTo(Character.MaxHealth));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator NothingTakesDamageAtHome()
+        {
+            var player = game.Players[0];
+            var car = Vehicle.Spawn(game, VehicleKind.Car, player.Home.Driveway, 0);
+            player.Hit(60, Vector3.forward * 5);
+            car.Damage(60);
+            yield return null;
+            Assert.That((player.Health, player.Tumbling, car.Health), Is.EqualTo((Character.MaxHealth, false, Vehicle.MaxHealth)));
+        }
+
+        [UnityTest]
+        public IEnumerator PlayersStartWithAnIndestructibleBicycleAtTheirStand()
+        {
+            var player = game.Players[0];
+            var bicycle = game.Vehicles.Single();
+            var stand = player.Home.BikeStand;
+            Assert.That((bicycle.Kind, bicycle.Owner), Is.EqualTo((VehicleKind.Bicycle, player)));
+            Assert.That(bicycle.transform.position, Is.EqualTo(stand).Using(new Vector3EqualityComparer(1)));
+
+            yield return Board(bicycle);
+            yield return Hold(keys.wKey, 1.5f);
+            Assert.That((player.AvatarVisible, Vector3.Distance(bicycle.transform.position, stand) > 5), Is.EqualTo((true, true)));
+
+            bicycle.Place(openRoad, 0);
+            bicycle.Damage(Vehicle.MaxHealth * 5);
+            Assert.That(bicycle.Operable, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator GaragesClaimRepairAndReturnVehicles()
+        {
+            game.FuseTime = game.RespawnDelay = 0.5f;
+            var player = game.Players[0];
+            var home = player.Home;
+            var car = Vehicle.Spawn(game, VehicleKind.Car, openRoad, 0);
+            car.Damage(60);
+            car.Place(home.Garage, home.Yaw);
+            yield return new WaitForSeconds(0.5f);
+            Assert.That((car.Owner, car.Health), Is.EqualTo((player, Vehicle.MaxHealth)));
+
+            car.Place(openRoad, 0);
+            yield return null;
+            car.Damage(Vehicle.MaxHealth);
+            yield return new WaitForSeconds(2.5f);
+            var returned = game.Vehicles.Single(v => v.Kind == VehicleKind.Car);
+            Assert.That((car == null, returned.Owner), Is.EqualTo((true, player)));
+            Assert.That(returned.transform.position, Is.EqualTo(home.Garage).Using(new Vector3EqualityComparer(1)));
+        }
+
+        [UnityTest]
+        public IEnumerator BuyingAVehicleDeliversItOutsideTheStore()
+        {
+            var player = game.Players[0];
+            var display = game.Layout.Displays.First(d => d.kind == VehicleKind.Car).position;
+            player.Teleport(display + Vector3.forward * 3.5f, 180);
+            yield return null;
+            Assert.That(player.Prompt, Is.EqualTo("Buy Car $1"));
+
+            yield return Tap(keys.eKey);
+            var bought = game.Vehicles.Single(v => v.Kind == VehicleKind.Car);
+            Assert.That((player.Cash, bought.Owner), Is.EqualTo((Player.StartingCash - 1, player)));
+            Assert.That(game.Layout.Deliveries.Min(bay => Vector3.Distance(bay, bought.transform.position)), Is.LessThan(1));
+
+            player.Spend(player.Cash);
+            yield return Tap(keys.eKey);
+            Assert.That(game.Vehicles.Count(v => v.Kind == VehicleKind.Car), Is.EqualTo(1), "no cash, no sale");
+        }
+
+        [UnityTest]
+        public IEnumerator LaddersLeadToTheRoof()
+        {
+            var player = game.Players[0];
+            var home = player.Home;
+            player.Teleport(home.At(-5.6f, 0, -2.5f), home.Yaw + 90);
+            yield return Hold(keys.wKey, 2.6f);
+            yield return new WaitForSeconds(0.5f);
+            Assert.That(player.transform.position.y, Is.EqualTo(Home.RoofHeight).Within(0.3f));
+            Assert.That(Vector3.Distance(player.transform.position, home.Roof), Is.LessThan(5.5f));
+        }
+
+        [Test]
+        public void RoutesFollowTheRoadGrid()
+        {
+            Vector3 from = new(-88, 0, -20), to = new(40, 0, 95);
+            var route = Routing.Route(from, to);
+            var legs = route.Zip(route.Skip(1), (a, b) => b - a).ToList();
+            bool OnRoad(Vector3 point) => Town.RoadLines.Contains(point.x) || Town.RoadLines.Contains(point.z);
+
+            Assert.That((route[0], route[^1]), Is.EqualTo((from, to)));
+            Assert.That(legs.Select(leg => leg.x == 0 || leg.z == 0), Has.All.True, "every leg runs along one axis");
+            Assert.That(route.Skip(1).SkipLast(1).Select(OnRoad), Has.All.True, "everything between the ends is on a road");
+            var manhattan = Mathf.Abs(to.x - from.x) + Mathf.Abs(to.z - from.z);
+            Assert.That(legs.Sum(leg => leg.magnitude), Is.InRange(manhattan, manhattan + 60));
+        }
+
+        [UnityTest]
+        public IEnumerator ChoosingADestinationOnTheMapPlotsARouteUntilArrival()
+        {
+            var player = game.Players[0];
+            var store = game.Layout.Store;
+            yield return Tap(keys.mKey);
+            Assert.That(player.MapOpen, Is.True);
+
+            // Space steps through landmarks: home first, then the store.
+            yield return Tap(keys.spaceKey);
+            yield return Tap(keys.spaceKey);
+            yield return Tap(keys.eKey);
+            Assert.That((player.MapOpen, player.Destination), Is.EqualTo((false, (Vector3?)store)));
+            Assert.That((player.Route[^1], player.Route.Count > 3), Is.EqualTo((store, true)));
+
+            player.Teleport(store + Vector3.right * 3, 0);
+            yield return null;
+            yield return null;
+            Assert.That((player.Destination, player.Route), Is.EqualTo(((Vector3?)null, (List<Vector3>)null)));
         }
 
         [UnityTest]
@@ -292,7 +438,7 @@ namespace OpenTown.Tests
         public IEnumerator WreckedVehiclesStopAndCannotBeDriven()
         {
             var player = game.Players[0];
-            var car = game.Vehicles.First(v => v.Kind == VehicleKind.Car);
+            var car = Parked(VehicleKind.Car);
             yield return Board(VehicleKind.Car);
             car.Damage(Vehicle.MaxHealth);
             var parked = car.transform.position;

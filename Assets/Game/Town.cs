@@ -1,28 +1,21 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenTown
 {
-    public class TownLayout
-    {
-        /// Ground-floor centres of the buildings that can be walked into.
-        public readonly List<Vector3> Shops = new();
-        public readonly List<Vector3> CashSpots = new();
-    }
-
     public static class Town
     {
         public const float HalfSize = 190, RoadWidth = 10, RoadReach = 155;
         public const float ShopHalf = 9, DoorWidth = 3;
         public static readonly float[] RoadLines = { -120, -60, 0, 60, 120 };
-        public static readonly Vector3 ParkCenter = new(-30, 0, -30);
+        public static readonly Vector3 ParkCenter = new(-30, 0, -30), HomesCenter = new(-90, 0, -30), StoreCenter = new(-30, 0, -90);
 
-        const float SidewalkOffset = 7, Storey = 4, DoorHeight = 3, Wall = 0.4f;
+        const float SidewalkOffset = 7, Storey = 4, DoorHeight = 3, Wall = 0.4f, FloorSpacing = 3.5f;
 
         static readonly Color grass = new(0.36f, 0.62f, 0.33f), park = new(0.45f, 0.72f, 0.38f),
             asphalt = new(0.25f, 0.26f, 0.28f), paving = new(0.7f, 0.7f, 0.68f), trunk = new(0.45f, 0.3f, 0.18f),
             leaves = new(0.2f, 0.5f, 0.25f), floor = new(0.8f, 0.72f, 0.58f), wood = new(0.5f, 0.35f, 0.22f),
-            awning = new(0.9f, 0.25f, 0.3f);
+            awning = new(0.9f, 0.25f, 0.3f), glass = new(0.35f, 0.5f, 0.66f), steel = new(0.3f, 0.3f, 0.33f),
+            block = new(0.55f, 0.55f, 0.6f);
 
         static readonly Color[] paints =
         {
@@ -55,19 +48,32 @@ namespace OpenTown
             for (var i = 0; i < RoadLines.Length - 1; i++)
             for (var j = 0; j < RoadLines.Length - 1; j++)
             {
-                var block = new Vector3(RoadLines[i] + 30, 0, RoadLines[j] + 30);
-                if (block == ParkCenter) continue;
-                layout.CashSpots.Add(block);
+                var center = new Vector3(RoadLines[i] + 30, 0, RoadLines[j] + 30);
+                if (center == ParkCenter || center == HomesCenter || center == StoreCenter) continue;
+                layout.CashSpots.Add(center);
                 foreach (var x in new[] { -12f, 12f })
                 foreach (var z in new[] { -12f, 12f })
                 {
                     var height = 8 + index * 7 % 17;
                     var paint = paints[index++ % paints.Length];
-                    var center = block + new Vector3(x, 0, z);
-                    if (x > 0 && z > 0) Shop(town, layout, center, height, paint);
-                    else Build.Part(town, PrimitiveType.Cube, center + Vector3.up * (height / 2f), new Vector3(18, height, 18), paint, solid: true);
+                    var at = center + new Vector3(x, 0, z);
+                    layout.Footprints.Add((at, Vector2.one * ShopHalf * 2, block));
+                    if (x > 0 && z > 0) Shop(town, layout, at, height, paint);
+                    else Build.Part(town, PrimitiveType.Cube, at + Vector3.up * (height / 2f), new Vector3(18, height, 18), paint, solid: true);
+                    Windows(town, at, x > 0 && z > 0 ? Storey + 2 : 2.2f, height);
+                    // One building per block has a ladder to its roof, on the side facing the street.
+                    if (x < 0 && z < 0) Ladder(town, layout, at + Vector3.left * ShopHalf, Vector3.left, height);
                 }
             }
+
+            // Four homes share one block, each facing the nearer street.
+            for (var home = 0; home < Game.MaxPlayers; home++)
+            {
+                var south = home >= 2;
+                var lot = new Vector3(-88 + (home % 2 == 0 ? -11.5f : 11.5f), 0, -28 + (south ? -11.5f : 11.5f));
+                Home.Create(town, layout, home, lot, south ? 180 : 0);
+            }
+            Dealership(town, layout);
 
             foreach (var offset in new[] { new Vector3(-22, 0, 0), new Vector3(22, 0, 0), new Vector3(0, 0, -22) })
                 Tree(town, ParkCenter + offset);
@@ -93,7 +99,38 @@ namespace OpenTown
                 sun.shadows = LightShadows.Soft;
                 sun.transform.rotation = Quaternion.Euler(50, -30, 0);
             }
+            // Thousands of small parts share a few materials; merging them keeps the draw count down.
+            StaticBatchingUtility.Combine(town.gameObject);
             return layout;
+        }
+
+        /// A band of glass round each floor of an 18 m building.
+        static void Windows(Transform town, Vector3 center, float from, float height)
+        {
+            for (var y = from; y < height - 1; y += FloorSpacing)
+            {
+                foreach (var side in new[] { -1f, 1f })
+                {
+                    Build.Part(town, PrimitiveType.Cube, center + new Vector3(side * (ShopHalf + 0.02f), y, 0), new Vector3(0.1f, 1.4f, 15.5f), glass);
+                    Build.Part(town, PrimitiveType.Cube, center + new Vector3(0, y, side * (ShopHalf + 0.02f)), new Vector3(15.5f, 1.4f, 0.1f), glass);
+                }
+            }
+        }
+
+        /// Rails and rungs up a wall, plus the zone in which a character climbs instead of falling.
+        public static void Ladder(Transform town, TownLayout layout, Vector3 foot, Vector3 outward, float height)
+        {
+            var across = Vector3.Cross(Vector3.up, outward);
+            var spread = new Vector3(Mathf.Abs(across.x), 0, Mathf.Abs(across.z));
+            var rung = spread * 0.6f + Vector3.one * 0.06f;
+            foreach (var side in new[] { -0.3f, 0.3f })
+                Build.Part(town, PrimitiveType.Cube, foot + outward * 0.15f + across * side + Vector3.up * (height / 2), new Vector3(0.08f, height, 0.08f), steel);
+            for (var y = 0.4f; y < height; y += 0.4f)
+                Build.Part(town, PrimitiveType.Cube, foot + outward * 0.15f + Vector3.up * y, rung, steel);
+
+            // Reaches a little over the roof edge so the climber can step off the top.
+            var reach = new Vector3(Mathf.Abs(outward.x), 0, Mathf.Abs(outward.z)) * 1.4f + spread * 1.2f + Vector3.up * (height + 0.7f);
+            layout.Ladders.Add(new Bounds(foot + outward * 0.4f + Vector3.up * ((height + 0.7f) / 2), reach));
         }
 
         /// A building with a hollow ground floor and a doorway on its +X face.
@@ -124,6 +161,28 @@ namespace OpenTown
 
             layout.Shops.Add(center);
             layout.CashSpots.Add(center + new Vector3(-2, 0, 4));
+        }
+
+        /// The vehicle store: an office, a canopy over the vehicles for sale, and bays where purchases appear.
+        static void Dealership(Transform town, TownLayout layout)
+        {
+            Color brand = new(0.55f, 0.3f, 0.75f), concrete = new(0.62f, 0.62f, 0.6f);
+            var lot = StoreCenter;
+            layout.Store = lot + new Vector3(0, 0, 10);
+            layout.Footprints.Add((lot + new Vector3(0, 0, -3), new Vector2(40, 22), brand));
+            Build.Part(town, PrimitiveType.Cube, lot + new Vector3(0, 0.03f, 4), new Vector3(44, 0.04f, 36), concrete);
+            Build.Part(town, PrimitiveType.Cube, lot + new Vector3(0, 4, -11), new Vector3(40, 8, 6), brand, solid: true);
+            Build.Part(town, PrimitiveType.Cube, lot + new Vector3(0, 2.2f, -7.95f), new Vector3(34, 2.4f, 0.1f), glass);
+            Build.Part(town, PrimitiveType.Cube, lot + new Vector3(0, 6.2f, -1), new Vector3(40, 0.3f, 14), brand, solid: true);
+            foreach (var x in new[] { -19f, 19f })
+                Build.Part(town, PrimitiveType.Cube, lot + new Vector3(x, 3, 5.5f), new Vector3(0.5f, 6, 0.5f), steel, solid: true);
+            Build.Part(town, PrimitiveType.Cube, lot + new Vector3(21, 6, 20), new Vector3(1, 12, 1), steel, solid: true);
+            Build.Part(town, PrimitiveType.Cube, lot + new Vector3(21, 11, 20), new Vector3(1.4f, 3, 6), brand);
+
+            var kinds = new[] { VehicleKind.Bicycle, VehicleKind.Motorcycle, VehicleKind.Car, VehicleKind.Truck, VehicleKind.Helicopter };
+            var bays = new[] { -16f, -12, -7, -1, 10 };
+            for (var i = 0; i < kinds.Length; i++) layout.Displays.Add((kinds[i], lot + new Vector3(bays[i], 0, -1)));
+            foreach (var x in new[] { -14f, 0, 14 }) layout.Deliveries.Add(lot + new Vector3(x, 0, 15));
         }
 
         static void Tree(Transform town, Vector3 position)
