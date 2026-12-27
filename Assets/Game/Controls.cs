@@ -1,0 +1,43 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace OpenTown
+{
+    public struct Controls
+    {
+        public Vector2 Move;
+        /// X turns the camera, Y tilts it (up looks up).
+        public Vector2 Look;
+        /// Jump on foot, brake in a ground vehicle, climb in an aircraft.
+        public bool Jump;
+        public bool Descend;
+        public bool Interact;
+
+        public static Controls Read(Gamepad pad, bool useKeyboard)
+        {
+            var controls = new Controls();
+            if (pad != null)
+            {
+                controls.Move = pad.leftStick.ReadValue();
+                controls.Move.y += pad.rightTrigger.ReadValue() - pad.leftTrigger.ReadValue();
+                controls.Look = pad.rightStick.ReadValue();
+                controls.Jump = pad.buttonSouth.isPressed;
+                controls.Descend = pad.buttonEast.isPressed;
+                controls.Interact = pad.buttonNorth.wasPressedThisFrame;
+            }
+            if (useKeyboard && Keyboard.current is { } keys)
+            {
+                controls.Move += new Vector2(Axis(keys.dKey, keys.aKey), Axis(keys.wKey, keys.sKey));
+                controls.Look += new Vector2(Axis(keys.rightArrowKey, keys.leftArrowKey), Axis(keys.upArrowKey, keys.downArrowKey));
+                controls.Jump |= keys.spaceKey.isPressed;
+                controls.Descend |= keys.leftShiftKey.isPressed;
+                controls.Interact |= keys.eKey.wasPressedThisFrame;
+            }
+            controls.Move = Vector2.ClampMagnitude(controls.Move, 1);
+            return controls;
+        }
+
+        static float Axis(UnityEngine.InputSystem.Controls.KeyControl plus, UnityEngine.InputSystem.Controls.KeyControl minus) =>
+            (plus.isPressed ? 1 : 0) - (minus.isPressed ? 1 : 0);
+    }
+}

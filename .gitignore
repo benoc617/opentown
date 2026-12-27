@@ -1,0 +1,36 @@
+# Unity caches and generated output
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+/[Ss]creenshots/
+
+# IDE project files Unity regenerates
+/.vscode/
+/.idea/
+/.vs/
+*.csproj
+*.sln
+*.slnx
+*.user
+*.pidb
+*.booproj
+*.unityproj
+
+# Build artifacts and crash output
+*.apk
+*.aab
+*.app
+*.ipa
+*.pdb
+*.mdb
+sysinfo.txt
+crashlytics-build.properties
+test-results.xml
+
+.DS_Store

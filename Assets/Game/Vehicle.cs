@@ -1,0 +1,162 @@
+using UnityEngine;
+
+namespace OpenTown
+{
+    public enum VehicleKind { Car, Truck, Motorcycle, Helicopter }
+
+    [RequireComponent(typeof(Rigidbody))]
+    public class Vehicle : MonoBehaviour
+    {
+        public VehicleKind Kind { get; private set; }
+        public Player Driver { get; set; }
+        public Controls Input { get; set; }
+        public float Speed { get; private set; }
+        public bool Airborne { get; private set; }
+        public bool Flies => Kind == VehicleKind.Helicopter;
+        public bool ShowsRider => Kind == VehicleKind.Motorcycle;
+        public Vector3 Velocity => body.linearVelocity;
+        public float HalfWidth => size.x / 2;
+        public Vector3 Seat => transform.TransformPoint(0, 0.45f, -0.25f);
+
+        const float ClimbRate = 8, SinkLimit = -10;
+        const int Scenery = ~(1 << Build.ActorLayer);
+
+        Rigidbody body;
+        Transform model, rotor;
+        Vector3 size;
+        float topSpeed, acceleration, turnRate, heading;
+
+        public static Vehicle Spawn(Transform root, VehicleKind kind, Vector3 position, float heading)
+        {
+            var vehicle = Build.Group(root, kind.ToString(), Build.ActorLayer).gameObject.AddComponent<Vehicle>();
+            vehicle.Kind = kind;
+            vehicle.heading = heading;
+            (vehicle.size, vehicle.topSpeed, vehicle.acceleration, vehicle.turnRate) = kind switch
+            {
+                VehicleKind.Truck => (new Vector3(2.4f, 2.6f, 6.4f), 20f, 9f, 80f),
+                VehicleKind.Motorcycle => (new Vector3(0.8f, 1.3f, 2.2f), 34f, 18f, 140f),
+                VehicleKind.Helicopter => (new Vector3(2.2f, 2.4f, 4.6f), 24f, 14f, 90f),
+                _ => (new Vector3(1.9f, 1.4f, 4.2f), 28f, 14f, 110f),
+            };
+            vehicle.model = Build.Group(vehicle.transform, "Model", Build.ActorLayer);
+            vehicle.CreateModel();
+
+            var box = vehicle.gameObject.AddComponent<BoxCollider>();
+            box.size = vehicle.size;
+            box.center = Vector3.up * (vehicle.size.y / 2 + 0.05f);
+            // Speed is driven directly, so surface friction would only fight it.
+            box.material = new PhysicsMaterial { dynamicFriction = 0, staticFriction = 0, frictionCombine = PhysicsMaterialCombine.Minimum };
+
+            vehicle.body = vehicle.GetComponent<Rigidbody>();
+            vehicle.body.mass = 1000;
+            vehicle.body.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+            vehicle.body.interpolation = RigidbodyInterpolation.Interpolate;
+            vehicle.body.collisionDetectionMode = CollisionDetectionMode.Continuous;
+            // Interpolation restores the body's own pose each frame, so place the body as well as the transform.
+            var rotation = Quaternion.Euler(0, heading, 0);
+            vehicle.transform.SetPositionAndRotation(position, rotation);
+            vehicle.body.position = position;
+            vehicle.body.rotation = rotation;
+            return vehicle;
+        }
+
+        /// A clear spot beside the vehicle, or on top of it when both sides are blocked.
+        public Vector3 ExitPoint()
+        {
+            foreach (var side in new[] { transform.right, -transform.right })
+            {
+                var point = transform.position + side * (HalfWidth + 1.2f);
+                if (!Physics.CheckCapsule(point + Vector3.up * 0.5f, point + Vector3.up * 1.5f, 0.4f, Scenery)) return point;
+            }
+            return transform.position + Vector3.up * (size.y + 0.2f);
+        }
+
+        void FixedUpdate()
+        {
+            var input = Driver != null ? Input : default;
+            var step = Time.fixedDeltaTime;
+            // Reading speed back from physics lets walls and other cars stop us.
+            Speed = Vector3.Dot(body.linearVelocity, transform.forward);
+            var rise = body.linearVelocity.y;
+            var steering = Mathf.Clamp(Speed / 6, -1, 1);
+
+            if (Flies)
+            {
+                Airborne = !Physics.Raycast(body.position + Vector3.up * 0.5f, Vector3.down, 1, Scenery);
+                // With nobody at the controls it sinks gently instead of hovering.
+                body.useGravity = Driver == null;
+                rise = Driver != null ? (input.Jump ? ClimbRate : 0) - (input.Descend ? ClimbRate : 0) : Mathf.Max(rise, SinkLimit);
+                Speed = Mathf.MoveTowards(Speed, Airborne ? input.Move.y * topSpeed : 0, acceleration * step);
+                steering = Airborne ? 1 : 0;
+            }
+            else
+            {
+                if (input.Jump) Speed = Mathf.MoveTowards(Speed, 0, 30 * step);
+                else if (Mathf.Abs(input.Move.y) > 0.05f) Speed += input.Move.y * acceleration * step;
+                else Speed = Mathf.MoveTowards(Speed, 0, 6 * step);
+                Speed = Mathf.Clamp(Speed, -topSpeed * 0.35f, topSpeed);
+            }
+
+            heading += input.Move.x * turnRate * steering * step;
+            var rotation = Quaternion.Euler(0, heading, 0);
+            body.MoveRotation(rotation);
+            body.angularVelocity = Vector3.zero;
+            var velocity = rotation * Vector3.forward * Speed;
+            velocity.y = rise;
+            body.linearVelocity = velocity;
+        }
+
+        void Update()
+        {
+            if (!Flies) return;
+            if (Driver != null || Airborne) rotor.Rotate(0, 1080 * Time.deltaTime, 0);
+            model.localRotation = Quaternion.Euler(Speed / topSpeed * 12, 0, 0);
+        }
+
+        void CreateModel()
+        {
+            var dark = new Color(0.12f, 0.12f, 0.14f);
+            var glass = new Color(0.65f, 0.85f, 0.95f);
+            var t = model;
+            var wheel = 0.4f;
+            switch (Kind)
+            {
+                case VehicleKind.Truck:
+                    wheel = 0.5f;
+                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 1.3f, 2.3f), new Vector3(2.3f, 1.6f, 1.7f), new Color(0.2f, 0.6f, 0.35f));
+                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 1.75f, 2.7f), new Vector3(2.1f, 0.6f, 1), glass);
+                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 1.65f, -0.9f), new Vector3(2.4f, 2.1f, 4.5f), Color.white);
+                    break;
+                case VehicleKind.Motorcycle:
+                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 0.75f, 0), new Vector3(0.35f, 0.5f, 1.6f), new Color(0.95f, 0.5f, 0.1f));
+                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 1.15f, 0.6f), new Vector3(0.9f, 0.08f, 0.08f), dark);
+                    break;
+                case VehicleKind.Helicopter:
+                    var paint = new Color(0.95f, 0.75f, 0.1f);
+                    Build.Part(t, PrimitiveType.Sphere, new Vector3(0, 1.4f, 0), new Vector3(2.2f, 2.1f, 3.6f), paint);
+                    Build.Part(t, PrimitiveType.Sphere, new Vector3(0, 1.55f, 1), new Vector3(1.9f, 1.5f, 1.9f), glass);
+                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 1.7f, -3), new Vector3(0.3f, 0.3f, 3.4f), paint);
+                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 2.2f, -4.5f), new Vector3(0.1f, 1.2f, 0.6f), paint);
+                    Build.Part(t, PrimitiveType.Cylinder, new Vector3(0, 2.6f, 0), new Vector3(0.2f, 0.2f, 0.2f), dark);
+                    foreach (var x in new[] { -0.9f, 0.9f })
+                        Build.Part(t, PrimitiveType.Cube, new Vector3(x, 0.15f, 0.2f), new Vector3(0.12f, 0.12f, 3.2f), dark);
+                    rotor = Build.Group(t, "Rotor", Build.ActorLayer);
+                    rotor.localPosition = Vector3.up * 2.8f;
+                    Build.Part(rotor, PrimitiveType.Cube, Vector3.zero, new Vector3(9, 0.06f, 0.35f), dark);
+                    Build.Part(rotor, PrimitiveType.Cube, Vector3.zero, new Vector3(0.35f, 0.06f, 9), dark);
+                    return;
+                default:
+                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 0.7f, 0), new Vector3(1.9f, 0.6f, 4.2f), new Color(0.85f, 0.2f, 0.2f));
+                    Build.Part(t, PrimitiveType.Cube, new Vector3(0, 1.2f, -0.2f), new Vector3(1.7f, 0.5f, 2.1f), glass);
+                    break;
+            }
+
+            var axle = size.z * 0.32f;
+            var track = Kind == VehicleKind.Motorcycle ? new[] { 0f } : new[] { -size.x / 2, size.x / 2 };
+            foreach (var x in track)
+            foreach (var z in new[] { -axle, axle })
+                Build.Part(t, PrimitiveType.Cylinder, new Vector3(x, wheel, z), new Vector3(wheel * 2, 0.15f, wheel * 2), dark)
+                    .transform.localRotation = Quaternion.Euler(0, 0, 90);
+        }
+    }
+}
