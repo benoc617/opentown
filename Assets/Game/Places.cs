@@ -76,6 +76,11 @@ namespace OpenTown
         public readonly List<Elevator> Elevators = new();
         /// Places the map cursor can jump to, and volumes besides homes where nothing takes damage.
         public readonly List<Vector3> Landmarks = new();
+        /// Names that hang over places in the world and show to anyone close by.
+        public readonly List<(Vector3 at, string text)> Names = new();
+        /// Where notice boards stand besides the one in the park.
+        public readonly List<Vector3> Boards = new();
+        public District District;
         public readonly List<Bounds> SafeZones = new();
         public FishMarket FishMarket;
         public ServiceJob Diner, Grocery, Cafe;

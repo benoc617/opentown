@@ -40,7 +40,7 @@ namespace OpenTown
         /// How deep the bed lies below the ground at a point: zero on land.
         static float Bed(Vector3 point)
         {
-            if (point.z < -Town.HalfSize || point.z > Town.North) return 0;
+            if (point.z < Town.South || point.z > Town.North) return 0;
             if (point.x > Town.Shore && point.x < Town.HalfSize) return (point.x - Town.Shore) * Town.SeaDepth / (Town.HalfSize - Town.Shore);
             if (point.x > West.RiverWest && point.x < West.RiverEast)
                 return West.RiverDepth * Mathf.Clamp01(Mathf.Min(point.x - West.RiverWest, West.RiverEast - point.x) / West.BankWidth);

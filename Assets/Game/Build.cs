@@ -147,6 +147,66 @@ namespace OpenTown
             return prism;
         }
 
+        /// An upright block on any outline that doesn't cross itself, hollow corners and all, given as X and Z
+        /// offsets from its base point. Without a roof it is only the walls.
+        public static GameObject Block(Transform parent, Vector3 at, Vector2[] outline, float height, Color color, bool solid, bool roof = true)
+        {
+            var ring = new List<Vector2>(outline);
+            var twice = 0f;
+            for (var i = 0; i < ring.Count; i++) twice += ring[i].x * ring[(i + 1) % ring.Count].y - ring[(i + 1) % ring.Count].x * ring[i].y;
+            if (twice < 0) ring.Reverse();
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+            void Face(Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
+            {
+                if (Vector3.Dot(Vector3.Cross(b - a, c - a), outward) < 0) (b, c) = (c, b);
+                foreach (var corner in new[] { a, b, c })
+                {
+                    triangles.Add(vertices.Count);
+                    vertices.Add(corner);
+                }
+            }
+            Vector3 Up(Vector2 corner) => new(corner.x, height, corner.y);
+
+            for (var i = 0; i < ring.Count; i++)
+            {
+                Vector2 here = ring[i], next = ring[(i + 1) % ring.Count];
+                Vector3 low = new(here.x, 0, here.y), lowNext = new(next.x, 0, next.y), outward = new(next.y - here.y, 0, here.x - next.x);
+                Face(low, lowNext, Up(next), outward);
+                Face(low, Up(next), Up(here), outward);
+            }
+            // The roof, an ear at a time: a corner whose triangle turns the right way and holds no other corner is cut off.
+            static float Turn(Vector2 a, Vector2 b, Vector2 c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+            var left = new List<Vector2>(ring);
+            while (roof && left.Count >= 3)
+            {
+                var ear = -1;
+                for (var i = 0; i < left.Count && ear < 0; i++)
+                {
+                    Vector2 a = left[(i + left.Count - 1) % left.Count], b = left[i], c = left[(i + 1) % left.Count];
+                    if (Turn(a, b, c) <= 0) continue;
+                    var clear = true;
+                    foreach (var other in left)
+                        if (other != a && other != b && other != c && Turn(a, b, other) >= 0 && Turn(b, c, other) >= 0 && Turn(c, a, other) >= 0) clear = false;
+                    if (clear) ear = i;
+                }
+                // An outline too crooked to cut cleanly is closed with whatever corner comes first.
+                if (ear < 0) ear = 0;
+                Face(Up(left[(ear + left.Count - 1) % left.Count]), Up(left[ear]), Up(left[(ear + 1) % left.Count]), Vector3.up);
+                left.RemoveAt(ear);
+            }
+
+            var mesh = new Mesh { vertices = vertices.ToArray(), triangles = triangles.ToArray() };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            var block = Group(parent, "Block", parent.gameObject.layer).gameObject;
+            block.transform.localPosition = at;
+            block.AddComponent<MeshFilter>().sharedMesh = mesh;
+            block.AddComponent<MeshRenderer>().sharedMaterial = Paint(color);
+            if (solid) block.AddComponent<MeshCollider>();
+            return block;
+        }
+
         /// A smooth shape turned on a lathe: rings at the given heights and radii, squashed front to back by depth.
         /// Meshes are shared by name, so every figure reuses the same few.
         public static Mesh Lathe(string name, (float y, float r)[] profile, float depth)

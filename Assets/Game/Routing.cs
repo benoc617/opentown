@@ -15,21 +15,17 @@ namespace OpenTown
             links.Add(new List<int>());
             links.Add(new List<int>());
 
-            void Link(int a, int b)
-            {
-                links[a].Add(b);
-                links[b].Add(a);
-            }
-
             var (joinA, a1, a2) = roads.NearestRoad(from);
             var (joinB, b1, b2) = roads.NearestRoad(to);
             points.Add(joinA);
             points.Add(joinB);
-            Link(start, a1);
-            Link(start, a2);
-            Link(end, b1);
-            Link(end, b2);
-            if (a1 == b1 && a2 == b2) Link(start, end);
+            // A one-way street is left at its far end and joined from its near end.
+            bool OneWay(int near, int far) => !roads.Links[far].Contains(near);
+            links[start].Add(a2);
+            if (!OneWay(a1, a2)) links[start].Add(a1);
+            links[b1].Add(end);
+            if (!OneWay(b1, b2)) links[b2].Add(end);
+            if (a1 == b1 && a2 == b2 && (!OneWay(a1, a2) || Vector3.Distance(points[a1], joinA) <= Vector3.Distance(points[a1], joinB))) links[start].Add(end);
 
             var cost = new float[points.Count];
             var via = new int[points.Count];

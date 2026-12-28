@@ -46,10 +46,17 @@ namespace OpenTown
             return Nodes.Count - 1;
         }
 
-        public void Link(int a, int b)
+        /// One-way streets, by their place in Edges, and the name of each street that has one.
+        public readonly HashSet<int> OneWayEdges = new();
+        public readonly Dictionary<int, string> Names = new();
+
+        /// A street between two junctions, with a surface and sidewalks. One way, traffic may only go from a to b.
+        public void Link(int a, int b, bool oneWay = false, string name = null)
         {
             Links[a].Add(b);
-            Links[b].Add(a);
+            if (oneWay) OneWayEdges.Add(Edges.Count);
+            else Links[b].Add(a);
+            if (name != null) Names[Edges.Count] = name;
             Edges.Add((a, b));
         }
 
@@ -100,6 +107,19 @@ namespace OpenTown
             Walk.Add(new WalkNode { At = by });
             Join(from, Walk.Count - 1, false, Vector3.forward);
             Join(Walk.Count - 1, to, false, Vector3.forward);
+        }
+
+        /// A footpath through the given points, joined at each end to the nearest sidewalk.
+        public void Path(params Vector3[] points)
+        {
+            int last = NearestWalk(points[0]), end = NearestWalk(points[^1]);
+            foreach (var point in points)
+            {
+                Walk.Add(new WalkNode { At = point });
+                Join(last, Walk.Count - 1, false, Vector3.forward);
+                last = Walk.Count - 1;
+            }
+            Join(last, end, false, Vector3.forward);
         }
 
         void Join(int a, int b, bool signalled, Vector3 axis)

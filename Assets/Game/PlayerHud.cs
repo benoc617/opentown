@@ -26,6 +26,7 @@ namespace OpenTown
                     WorldBar(other.transform.position + Vector3.up * 2.3f, other.Health / MaxHealth, CharacterBarRange, unit);
 
             foreach (var (at, tag) in game.PriceTags) WorldLabel(at, tag, PriceTagRange, unit);
+            foreach (var (at, name) in game.Layout.Names) WorldLabel(at, name, 24, unit);
 
             Bar(new Rect(unit, unit, unit * 8, unit * 0.8f), Health / MaxHealth);
             GUI.Box(new Rect(unit * 9.5f, unit * 0.6f, unit * 4.5f, unit * 1.6f), $"${Cash}", text);
@@ -195,7 +196,7 @@ namespace OpenTown
                 GUI.DrawTexture(edge, Texture2D.whiteTexture);
 
             // Compass: an N that rides the rim toward north.
-            var bearing = yaw * Mathf.Deg2Rad;
+            var bearing = (yaw - Town.NorthBearing) * Mathf.Deg2Rad;
             var north = frame.center - new Vector2(Mathf.Sin(bearing), Mathf.Cos(bearing)) * (frame.width / 2 - unit * 0.7f);
             var letter = new GUIStyle(GUI.skin.label) { fontSize = (int)(unit * 0.9f), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             var badge = new Rect(north - Vector2.one * (unit * 0.6f), Vector2.one * (unit * 1.2f));
@@ -218,6 +219,7 @@ namespace OpenTown
             var keys = Says("Mouse or WASD: move   Space: next place   Click or Enter: go there   Right-click or Shift: clear   M: close",
                 "Stick: move   A: next place   Y: go there   B: clear   Select: close", "Tap: go there   Jump: next place   Down: clear   Map: close");
             Caption(keys, frame.yMax + unit * 0.3f, area.width, text);
+            GUI.Label(new Rect(frame.x, frame.y - unit * 1.2f, frame.width, unit), game.Layout.District.Map.credit, new GUIStyle(GUI.skin.label) { fontSize = (int)(unit * 0.55f), alignment = TextAnchor.MiddleCenter });
         }
 
         /// Text pinned over a place in the world, shrinking with distance.

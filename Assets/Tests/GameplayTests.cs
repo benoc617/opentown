@@ -302,7 +302,7 @@ namespace OpenTown.Tests
             bool Crossing(Npc walker)
             {
                 var at = walker.transform.position;
-                return at.z < 128 && Town.RoadLines.Any(line => Mathf.Abs(at.x - line) < 4);
+                return Mathf.Abs(at.z) < 128 && Town.RoadLines.Any(line => Mathf.Abs(at.x - line) < 4);
             }
 
             // Held on north-south green, the sign to cross those roads never shows.
@@ -326,7 +326,8 @@ namespace OpenTown.Tests
         public void OldTownHasCurvedAndDiagonalStreetsOnTheNetwork()
         {
             var roads = game.Layout.Roads;
-            Assert.That(roads.Links.Select(links => links.Count), Has.All.GreaterThan(1), "no dead ends for traffic to get stuck in");
+            Assert.That(Enumerable.Range(0, roads.Nodes.Count).Select(node => roads.Links[node].Concat(Enumerable.Range(0, roads.Nodes.Count).Where(other => roads.Links[other].Contains(node))).Distinct().Count()),
+                Has.All.GreaterThan(1), "no dead ends for traffic to get stuck in");
 
             var route = Routing.Route(roads, Town.ParkCenter, OldTown.Plaza);
             var legs = route.Zip(route.Skip(1), (a, b) => b - a).ToList();
@@ -1694,6 +1695,35 @@ namespace OpenTown.Tests
             yield return null;
             yield return null;
             Assert.That((missions.Current(player), player.Cash, rivals.Count(n => n.Waiting)), Is.EqualTo(((Mission)null, Player.StartingCash + 400, 0)));
+        }
+
+        [UnityTest]
+        public IEnumerator CentralSquareIsBuiltFromTheMapSouthOfTheGrid()
+        {
+            var roads = game.Layout.Roads;
+            var district = game.Layout.District;
+            yield return null;
+            // Every junction can be reached and left, so traffic never meets a dead end.
+            var stuck = district.Node.Where(node => roads.Links[node].Count == 0 || !roads.Links.Any(links => links.Contains(node)));
+            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 52, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
+
+            // Western Avenue runs out to the river and River Street runs back: the way between them goes round, not against the flow.
+            Vector3 fork = roads.Nodes[district.Node[9]], bank = roads.Nodes[district.Node[10]], back = roads.Nodes[district.Node[11]];
+            var way = Routing.Route(roads, (fork + bank) / 2, fork);
+            Assert.That(way.Any(point => Vector3.Distance(point, back) < 1), "the way from halfway along Western Avenue back to the square goes on round by River Street");
+            Assert.That(roads.Links[district.Node[10]], Is.EqualTo(new[] { district.Node[11] }));
+
+            // City Hall stands beside the avenue with a notice board on its lawn, and the alley is a way through on foot.
+            var hall = district.Map.buildings.Single(building => building.kind == "cityhall");
+            Assert.That(Physics.Raycast(new Vector3(hall.x, 40, hall.z), Vector3.down, out var roof, 60) ? roof.point.y : 0, Is.GreaterThan(10));
+            var player = game.Players[0];
+            player.Teleport(game.Layout.Boards[0], 0);
+            yield return null;
+            Assert.That((player.Prompt, game.Layout.Names.Any(name => name.text == "Cambridge City Hall"), game.Layout.Names.Any(name => name.text == "Massachusetts Avenue & Prospect Street & River Street")),
+                Is.EqualTo(("Notice board", true, true)));
+            Vector3 alley = (roads.Nodes[district.Node[3]] + roads.Nodes[district.Node[7]]) / 2;
+            Assert.That(Vector3.Distance(roads.Walk[roads.NearestWalk(alley)].At, alley), Is.LessThan(32));
+            Assert.That(Physics.CheckSphere(alley + Vector3.up * 1.5f, 1), Is.False, "nothing stands in the alley");
         }
     }
 }

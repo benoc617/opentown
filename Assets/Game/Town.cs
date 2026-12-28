@@ -6,18 +6,21 @@ namespace OpenTown
     public static class Town
     {
         public const float HalfSize = 190, RoadWidth = 10, RoadReach = 155;
-        /// The town runs from -HalfSize to North along Z, taking in Old Town beyond the grid.
-        public const float North = 430, Length = North + HalfSize, MapSpan = 740;
+        /// The town runs from South to North along Z: Central Square, the grid, then Old Town.
+        public const float North = 430, South = -560, Length = North - South, MapSpan = 1180;
+        /// Which way real north lies, in degrees clockwise from +Z. The world is laid out so that the avenue
+        /// from Central Square runs straight down the grid's west side, which turns the compass by this much.
+        public const float NorthBearing = 52;
         /// The world's west edge, beyond the river; its east edge is still HalfSize.
         public const float WestEdge = -420, Width = HalfSize - WestEdge;
-        public static readonly Vector3 Center = new((HalfSize + WestEdge) / 2, 0, (North - HalfSize) / 2);
+        public static readonly Vector3 Center = new((HalfSize + WestEdge) / 2, 0, (North + South) / 2);
         /// The sea lies east of the shore; its bed slopes down to SeaDepth at the edge of the world.
         public const float Shore = 160, WaterLevel = -0.5f, SeaDepth = 4.5f;
         /// The buildings fitted out as workplaces: the one nearest the sea and the one north of the homes.
         public static readonly Vector3 FishMarketSite = new(102, 0, 42), DinerSite = new(-78, 0, 42), GrocerySite = new(42, 0, -18), ClothesSite = new(42, 0, 42), AutoSite = new(42, 0, -42), PostSite = new(102, 0, -78), ToySite = new(-78, 0, -78);
 
         /// True over water deep enough to fish in.
-        public static bool InSea(Vector3 point) => point.x > Shore + 3.5f && point.x < HalfSize && point.z > -HalfSize && point.z < North;
+        public static bool InSea(Vector3 point) => point.x > Shore + 3.5f && point.x < HalfSize && point.z > South && point.z < North;
         public const float ShopHalf = 9, DoorWidth = 3;
         /// Heights of the thin slabs on the ground: paving lowest, asphalt over it, painted markings on top.
         public const float PavingHeight = 0.02f, RoadHeight = 0.03f, MarkingHeight = 0.04f;
@@ -54,7 +57,7 @@ namespace OpenTown
             var lake = Water.Lake;
             foreach (var (west, east, south, north) in new[]
                      {
-                         (West.RiverEast, Shore, -HalfSize, North), (WestEdge, West.RiverWest, -HalfSize, lake.yMin), (WestEdge, West.RiverWest, lake.yMax, North),
+                         (West.RiverEast, Shore, South, North), (WestEdge, West.RiverWest, South, lake.yMin), (WestEdge, West.RiverWest, lake.yMax, North),
                          (WestEdge, lake.xMin, lake.yMin, lake.yMax), (lake.xMax, West.RiverWest, lake.yMin, lake.yMax),
                      })
                 Build.Part(town, PrimitiveType.Plane, new Vector3((west + east) / 2, 0, (south + north) / 2), new Vector3((east - west) / 10, 1, (north - south) / 10), grass, solid: true);
@@ -118,8 +121,11 @@ namespace OpenTown
             var gridEdges = roads.Edges.Count;
             OldTown.Roads(roads);
             West.Roads(roads);
+            layout.District = District.Load();
+            layout.District.Roads(roads);
             roads.Finish();
             OldTown.Create(town, layout, gridEdges);
+            layout.District.Create(town, layout);
             layout.Signals = Signals.Create(town, layout);
 
             var index = 0;
@@ -209,7 +215,7 @@ namespace OpenTown
             {
                 if (along < Shore - 10)
                 {
-                    Tree(town, new Vector3(along, 0, -170));
+                    Tree(town, new Vector3(along, 0, South + 20));
                     Tree(town, new Vector3(along, 0, North - 20));
                 }
                 Tree(town, new Vector3(WestEdge + 20, 0, along));
@@ -220,7 +226,7 @@ namespace OpenTown
             // Invisible walls round the edge of the world.
             foreach (var (at, size3) in new[]
                      {
-                         (new Vector3(Center.x, 50, -HalfSize), new Vector3(Width, 100, 1)), (new Vector3(Center.x, 50, North), new Vector3(Width, 100, 1)),
+                         (new Vector3(Center.x, 50, South), new Vector3(Width, 100, 1)), (new Vector3(Center.x, 50, North), new Vector3(Width, 100, 1)),
                          (new Vector3(WestEdge, 50, Center.z), new Vector3(1, 100, Length)), (new Vector3(HalfSize, 50, Center.z), new Vector3(1, 100, Length)),
                      })
             {

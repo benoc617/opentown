@@ -80,7 +80,8 @@ namespace OpenTown
                 Vector3 a = roads.Nodes[roads.Edges[edge].a], b = roads.Nodes[roads.Edges[edge].b];
                 if (!West.Crosses(a, b))
                 {
-                    Lay(a, b, Town.CenterLineGap, Town.CenterLineGap);
+                    // A one-way street has no centre line.
+                    Lay(a, b, roads.OneWayEdges.Contains(edge) ? float.MaxValue : Town.CenterLineGap, Town.CenterLineGap);
                     continue;
                 }
                 // Over the river the road is the bridge's own; the level part stops where each approach rises out of the ground.

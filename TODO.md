@@ -65,6 +65,7 @@ Ideas parked for later, roughly in the order they came up.
 - An action button for each hand, an inventory screen, and a grocery store sharing the diner's shift job.
 - Old Town: a district with a curved ring road, diagonal avenues and buildings that aren't boxes.
 - A notice board with five missions that unlock in turn, and one shared instruction box and status line for missions, taxi fares, delivery rounds and counter shifts.
+- Central Square, first slice: Mass Ave from City Hall to Norfolk Street imported from OpenStreetMap, with one-way streets, real building outlines and names, and the compass turned to real north. Next steps are in `docs/cambridge-plan.md`.
 
 ## Decided against
 

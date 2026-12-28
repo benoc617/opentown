@@ -320,6 +320,16 @@ It needs stages 1 and 2 and a narrow piece of 3; it does not need 4, 5 or 6. Tes
 | 7 | Homes | Flats in The Port replace the four houses eventually | Breaks saves and many tests when it happens, so it is its own later stage; until then the houses stay. |
 | 8 | Must-haves for the first build | Graffiti alley, City Hall and its lawn, music venues, parks with basketball | The first slice (City Hall to the graffiti alley) already covers two; a venue on that stretch makes three. |
 
+### First slice built (28 December 2026)
+
+What went in, and where it departs from sections 6 and 7:
+
+- **Built:** Mass Ave from the grid's south-west corner to Norfolk Street; Inman, Prospect and Norfolk Streets across to Bishop Allen Drive; signals at Inman and Prospect; Western Avenue and River Street as a one-way loop to the bank, joined there by a stand-in for Memorial Drive; 52 of the 60 real outlines in the strip; City Hall with lawn, clock tower and notice board; Modica Way as a painted footpath; two bus stops and two bike docks as props; 65 real names.
+- **Buildings are scaled with their positions**, not kept at real size: at two-thirds spacing, real-size buildings overlap their neighbours and a street wall cannot survive. Heights are real.
+- **Blocks are squeezed, streets are not.** Each kept street has the game's width; everything between two streets is squeezed evenly to fit (`gutters` in the patch file). This is what keeps party walls touching.
+- **The extract came from the Overpass API**, not a Geofabrik cut, and is committed as `MapData/cambridge/central-slice.json`.
+- **Not done:** bridges at the ends of Western Avenue and River Street; the other one-way streets (Inman, Norfolk and Bishop Allen are two-way here); narrow or turned interiors (the two enterable shops are today's square tower, standing where the Cantab Lounge and Chipotle are); a venue job; basketball; the subway; a map hash on joining (the map ships in the build, so `Session.Version` covers it for now); the `TownMap` data model for the rest of the town.
+
 ---
 
 ## Sources

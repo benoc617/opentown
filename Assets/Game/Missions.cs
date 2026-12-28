@@ -54,18 +54,23 @@ namespace OpenTown
             (missions.game, missions.Board) = (game, Town.ParkCenter + new Vector3(-18, 0, -20));
             missions.All = missions.Write();
 
-            // The board: two posts, a panel and a few pinned notices.
+            foreach (var at in game.Layout.Boards.Prepend(missions.Board)) missions.Post(town, at);
+            game.Layout.Landmarks.Add(missions.Board);
+            return missions;
+        }
+
+        /// Stands a notice board at a place: two posts, a panel and a few pinned notices.
+        void Post(Transform town, Vector3 place)
+        {
             Color wood = new(0.5f, 0.36f, 0.22f), cork = new(0.75f, 0.6f, 0.4f);
-            var at = missions.Board + Vector3.back * 1.2f;
+            var at = place + Vector3.back * 1.2f;
             foreach (var x in new[] { -1.3f, 1.3f }) Build.Part(town, PrimitiveType.Cube, at + new Vector3(x, 1.2f, 0), new Vector3(0.14f, 2.4f, 0.14f), wood, solid: true);
             Build.Part(town, PrimitiveType.Cube, at + Vector3.up * 1.6f, new Vector3(2.6f, 1.4f, 0.1f), cork, solid: true);
             Build.Part(town, PrimitiveType.Cube, at + Vector3.up * 2.4f, new Vector3(3, 0.14f, 0.5f), wood);
             for (var note = 0; note < 5; note++)
                 Build.Part(town, PrimitiveType.Cube, at + new Vector3(-0.9f + note * 0.45f, 1.5f + note % 2 * 0.3f, 0.06f), new Vector3(0.34f, 0.42f, 0.02f), Color.HSVToRGB(note * 0.19f, 0.25f, 1));
-            game.Layout.Spots.Add(new Spot { Position = missions.Board, Label = _ => "Notice board", Use = player => player.Open(missions.Notices(player)) });
-            game.Layout.Icons.Add((missions.Board, MapIcon.Board, MapView.IconColor(MapIcon.Board)));
-            game.Layout.Landmarks.Add(missions.Board);
-            return missions;
+            game.Layout.Spots.Add(new Spot { Position = place, Label = _ => "Notice board", Use = player => player.Open(Notices(player)) });
+            game.Layout.Icons.Add((place, MapIcon.Board, MapView.IconColor(MapIcon.Board)));
         }
 
         public Mission Current(Player player) => runs.TryGetValue(player, out var run) ? run.Mission : null;

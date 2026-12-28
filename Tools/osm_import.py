@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Turns an OpenStreetMap extract and a patch file of hand choices into a district the game can build.
+
+    python3 Tools/osm_import.py MapData/cambridge/central-slice
+
+reads <base>.json (Overpass "out body geom") and <base>.patch.json, and writes
+Assets/Resources/Maps/<name>.json and <base>.svg (a preview). Positions are scaled; building outlines are
+scaled with them so a street wall stays a wall; heights are real.
+"""
+import json, math, sys, zlib
+
+base = sys.argv[1]
+name = base.rsplit("/", 1)[-1].split("-")[0]
+osm = json.load(open(base + ".json"))["elements"]
+patch = json.load(open(base + ".patch.json"))
+S, X0, Z0 = patch["scale"], patch["origin"]["x"], patch["origin"]["z"]
+CLEAR = 9.4  # road centre to the nearest wall: lane, kerb, sidewalk and street furniture
+
+
+def metres(lat, lon):
+    return (lon + 71.1036) * 82255, (lat - 42.3654) * 111132
+
+
+def along_across(lat, lon):
+    x, y = metres(lat, lon)
+    return 0.788 * x - 0.616 * y, 0.616 * x + 0.788 * y
+
+
+ways = [e for e in osm if e["type"] == "way"]
+avenue = sorted({along_across(g["lat"], g["lon"]) for w in ways
+                 if w["tags"].get("name") == "Massachusetts Avenue" and "highway" in w["tags"] for g in w["geometry"]})
+
+
+def drift(u):
+    """How far the real avenue's centre line is off the straight axis at u, so the game's can be straight."""
+    for (u0, v0), (u1, v1) in zip(avenue, avenue[1:]):
+        if u0 <= u <= u1:
+            return v0 + (v1 - v0) * (u - u0) / max(u1 - u0, 1e-6)
+    return avenue[0][1] if u < avenue[0][0] else avenue[-1][1]
+
+
+def warp(gutters):
+    """A stretch-and-squeeze along one axis: scaled overall, but each street keeps the width the game needs.
+    Everything between two streets is squeezed evenly, so buildings that touch still touch."""
+    knots = sorted(k for at, real, game in gutters for k in ((at - real, S * at - game), (at, S * at), (at + real, S * at + game)))
+
+    def to_game(value):
+        if value <= knots[0][0]:
+            return knots[0][1] + S * (value - knots[0][0])
+        for (r0, g0), (r1, g1) in zip(knots, knots[1:]):
+            if value <= r1:
+                return g0 + (g1 - g0) * (value - r0) / (r1 - r0)
+        return knots[-1][1] + S * (value - knots[-1][0])
+    return to_game
+
+
+along = warp([(g["at"], g["real"], g.get("game", CLEAR)) for g in patch["gutters"]["along"]])
+across = warp([(g["at"], g["real"], g.get("game", CLEAR)) for g in patch["gutters"]["across"]])
+
+
+def place(u, l):
+    return X0 + across(l), Z0 - along(u)
+
+
+# Junctions and roads, as chosen by hand.
+nodes, index = [], {}
+for key, node in patch["nodes"].items():
+    index[key] = len(nodes)
+    if "existing" in node:
+        nodes.append({"existing": node["existing"], "x": -120.0, "z": -120.0, "signal": False})
+        continue
+    x, z = node["xz"] if "xz" in node else place(*node["ul"])
+    nodes.append({"existing": -1, "x": round(x, 2), "z": round(z, 2), "signal": node.get("signal", False)})
+roads = [{"a": index[a], "b": index[b], "name": street, "oneWay": bool(rest)} for a, b, street, *rest in patch["roads"]]
+segments = [((nodes[r["a"]]["x"], nodes[r["a"]]["z"]), (nodes[r["b"]]["x"], nodes[r["b"]]["z"]), CLEAR) for r in roads]
+alley = patch["alley"]
+alley_ends = [(nodes[index[alley[k]]]["x"], nodes[index[alley[k]]]["z"]) for k in ("from", "to")]
+segments.append((alley_ends[0], alley_ends[1], 2.6))
+
+towers = []
+for tower in patch["towers"]:
+    x, z = place(tower["u"], 0)
+    towers.append({"name": tower["name"], "x": X0 - CLEAR - 9, "z": round(z, 2), "floors": tower["floors"],
+                   "r": tower["color"][0], "g": tower["color"][1], "b": tower["color"][2]})
+
+
+def nearest_on(a, b, p):
+    (ax, az), (bx, bz) = a, b
+    dx, dz = bx - ax, bz - az
+    t = max(0, min(1, ((p[0] - ax) * dx + (p[1] - az) * dz) / (dx * dx + dz * dz)))
+    return ax + dx * t, az + dz * t
+
+
+def samples(ring):
+    for (ax, az), (bx, bz) in zip(ring, ring[1:] + ring[:1]):
+        steps = max(1, int(math.hypot(bx - ax, bz - az)))
+        for i in range(steps):
+            yield ax + (bx - ax) * i / steps, az + (bz - az) * i / steps
+
+
+def intrusion(ring, segment):
+    a, b, clear = segment
+    worst = (0, None)
+    for p in samples(ring):
+        q = nearest_on(a, b, p)
+        gap = math.hypot(p[0] - q[0], p[1] - q[1])
+        if clear - gap > worst[0]:
+            worst = (clear - gap, q)
+    return worst
+
+
+def simplify(ring, tolerance=0.5):
+    """Drops corners that stand less than the tolerance off the line between their neighbours."""
+    ring = list(ring)
+    changed = True
+    while changed and len(ring) > 4:
+        changed = False
+        for i in range(len(ring)):
+            a, p, b = ring[i - 1], ring[i], ring[(i + 1) % len(ring)]
+            q = nearest_on(a, b, p) if a != b else a
+            if math.hypot(p[0] - q[0], p[1] - q[1]) < tolerance:
+                del ring[i]
+                changed = True
+                break
+    return ring
+
+
+def area(ring):
+    return abs(sum(ax * bz - bx * az for (ax, az), (bx, bz) in zip(ring, ring[1:] + ring[:1]))) / 2
+
+
+def inside(p, ring):
+    hit = False
+    for (ax, az), (bx, bz) in zip(ring, ring[1:] + ring[:1]):
+        if (az > p[1]) != (bz > p[1]) and p[0] < ax + (bx - ax) * (p[1] - az) / (bz - az):
+            hit = not hit
+    return hit
+
+
+def overlaps(one, other):
+    def shrunk(ring):
+        cx, cz = sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring)
+        return [(cx + (x - cx) * 0.9, cz + (z - cz) * 0.9) for x, z in ring]
+    one, other = shrunk(one), shrunk(other)
+    return any(inside(p, other) for p in samples(one)) or any(inside(p, one) for p in samples(other))
+
+
+PALETTE = [(0.62, 0.33, 0.27), (0.7, 0.42, 0.32), (0.55, 0.3, 0.28), (0.78, 0.72, 0.62), (0.66, 0.64, 0.6),
+           (0.74, 0.55, 0.42), (0.52, 0.44, 0.4), (0.82, 0.78, 0.7)]
+extent, special = patch["extent"], patch["buildings"]["by_name"]
+found = []
+for way in ways:
+    tags = way["tags"]
+    if "building" not in tags or tags["building"] in ("garage", "garages", "shed", "roof", "carport"):
+        continue
+    points = [along_across(g["lat"], g["lon"]) for g in way["geometry"][:-1]]
+    if len(points) < 3:
+        continue
+    uc, vc = sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points)
+    lc = vc - drift(uc)
+    if not (extent["u"][0] <= uc <= extent["u"][1] and extent["l"][0] <= lc <= extent["l"][1]):
+        continue
+    x, z = place(uc, lc)
+    ring = simplify([(px - x, pz - z) for px, pz in (place(u, v - vc + lc) for u, v in points)])
+    if len(ring) < 3 or area(ring) < 25:
+        continue
+    levels = tags.get("building:levels")
+    seed = zlib.crc32(str(way["id"]).encode())
+    height = float(levels) * 3.6 + 1.5 if levels and levels.replace(".", "").isdigit() else (9 if tags["building"] in ("house", "residential", "detached") else (8, 11, 14)[seed % 3])
+    choice = special.get(tags.get("name"), {})
+    found.append({"id": way["id"], "name": tags.get("name", ""), "kind": choice.get("kind", ""), "x": x, "z": z, "ring": ring, "height": height,
+                  "color": choice.get("color", PALETTE[seed // 3 % len(PALETTE)]), "area": area(ring)})
+
+kept, dropped = [], 0
+reserved = [[(t["x"] + dx, t["z"] + dz) for dx, dz in ((-9.6, -9.6), (9.6, -9.6), (9.6, 9.6), (-9.6, 9.6))] for t in towers]
+for building in sorted(found, key=lambda b: (not b["name"], -b["area"])):
+    x, z, moved = building["x"], building["z"], 0
+    for _ in range(8):
+        for segment in segments:
+            deep, q = intrusion([(x + px, z + pz) for px, pz in building["ring"]], segment)
+            if deep <= 0:
+                continue
+            away = (x - q[0], z - q[1])
+            size = math.hypot(*away) or 1
+            x, z, moved = x + away[0] / size * (deep + 0.05), z + away[1] / size * (deep + 0.05), moved + deep
+    world = [(x + px, z + pz) for px, pz in building["ring"]]
+    if moved > 14 or any(intrusion(world, segment)[0] > 0.3 for segment in segments) or any(overlaps(world, other) for other in reserved + [k["world"] for k in kept]):
+        dropped += 1
+        why = "moved" if moved > 14 else "road" if any(intrusion(world, segment)[0] > 0.3 for segment in segments) else "overlap"
+        print(f"  dropped {building['id']} {building['name'] or '(unnamed)'}: {why}, {building['area']:.0f} m2 at ({x:.0f}, {z:.0f})")
+        continue
+    building.update(x=x, z=z, world=world)
+    kept.append(building)
+
+# Named places: buildings by their own name, businesses by the point OpenStreetMap gives them, set on the frontage.
+places = [{"x": round(b["x"], 1), "z": round(b["z"], 1), "y": round(b["height"] + 1.5, 1), "text": b["name"]} for b in kept if b["name"]]
+docks = []
+for element in osm:
+    tags = element.get("tags", {})
+    kind = tags.get("amenity") or tags.get("shop") or tags.get("craft")
+    if element["type"] != "node" or "name" not in tags or not kind:
+        continue
+    u, v = along_across(element["lat"], element["lon"])
+    l = v - drift(u)
+    if not (extent["u"][0] <= u <= extent["u"][1]) or abs(l) > 34:
+        continue
+    side = 1 if l > 0 else -1
+    x, z = X0 + side * (CLEAR + 0.3), place(u, l)[1]
+    if kind == "bicycle_rental":
+        docks.append({"x": X0 + side * 8.8, "z": round(z, 1), "side": side})
+    elif kind not in patch["skip_amenities"]:
+        places.append({"x": round(x, 1), "z": round(z, 1), "y": 3.2, "text": tags["name"]})
+
+stops = [{"x": X0 + stop["side"] * 8.8, "z": round(place(stop["u"], 0)[1], 1), "side": stop["side"]} for stop in patch["bus_stops"]]
+out = {
+    "name": name,
+    "credit": "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License",
+    "nodes": nodes, "roads": roads, "towers": towers, "places": places, "docks": docks, "stops": stops,
+    "alley": {"name": alley["name"], "a": index[alley["from"]], "b": index[alley["to"]]},
+    "buildings": [{"id": b["id"], "name": b["name"], "kind": b["kind"], "x": round(b["x"], 2), "z": round(b["z"], 2), "height": b["height"],
+                   "r": b["color"][0], "g": b["color"][1], "b": b["color"][2],
+                   "outline": [round(c, 2) for p in b["ring"] for c in p]} for b in kept],
+}
+json.dump(out, open(f"Assets/Resources/Maps/{name}.json", "w"), indent=1, ensure_ascii=False)
+
+# Preview: north of the game's world at the top, one unit a metre.
+xs = [p[0] for b in kept for p in b["world"]] + [n["x"] for n in nodes]
+zs = [p[1] for b in kept for p in b["world"]] + [n["z"] for n in nodes]
+left, right, bottom, top = min(xs) - 15, max(xs) + 15, min(zs) - 15, max(zs) + 15
+svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{left} {-top} {right - left} {top - bottom}" width="{(right - left) * 4}" height="{(top - bottom) * 4}"><rect x="{left}" y="{-top}" width="100%" height="100%" fill="#6a9"/>']
+for a, b, clear in segments:
+    svg.append(f'<line x1="{a[0]}" y1="{-a[1]}" x2="{b[0]}" y2="{-b[1]}" stroke="{"#bbb" if clear > 5 else "#e9c"}" stroke-width="{16.5 if clear > 5 else 5}" stroke-linecap="round"/>')
+for a, b, clear in segments[:-1]:
+    svg.append(f'<line x1="{a[0]}" y1="{-a[1]}" x2="{b[0]}" y2="{-b[1]}" stroke="#444" stroke-width="10" stroke-linecap="round"/>')
+for b in kept:
+    fill = "#%02x%02x%02x" % tuple(int(c * 255) for c in b["color"])
+    svg.append(f'<polygon points="{" ".join(f"{x:.1f},{-z:.1f}" for x, z in b["world"])}" fill="{fill}" stroke="#222" stroke-width="0.3"/>')
+for t in towers:
+    svg.append(f'<rect x="{t["x"] - 9}" y="{-t["z"] - 9}" width="18" height="18" fill="#39f" stroke="#fff"/>')
+for p in places:
+    svg.append(f'<text x="{p["x"]}" y="{-p["z"]}" font-size="2.6" fill="#fff">{p["text"].replace("&", "and")}</text>')
+open(base + ".svg", "w").write("\n".join(svg) + "</svg>")
+print(f"{len(kept)} buildings kept, {dropped} dropped of {len(found)} in the area; {len(places)} named places; {len(nodes)} junctions, {len(roads)} roads")

@@ -1,0 +1,47 @@
+{
+  "about": "Hand choices for the Central Square slice. Positions are (u, l): metres along Massachusetts Avenue heading south-east from the import origin, and metres to its north-east side. Building entries are keyed by OpenStreetMap way id.",
+  "scale": 0.67,
+  "origin": {"x": -120, "z": -400},
+  "extent": {"u": [-345, 185], "l": [-78, 104]},
+  "gutters": {
+    "about": "Streets that keep their game width when everything else is scaled: where each is, and the real distance from its centre to the building line.",
+    "along": [{"at": -218, "real": 7.5}, {"at": -39, "real": 7.5}, {"at": 119, "real": 2, "game": 2.8}, {"at": 165, "real": 6}],
+    "across": [{"at": 0, "real": 14}, {"at": 110, "real": 8}]
+  },
+  "nodes": {
+    "grid": {"existing": 0},
+    "inman": {"ul": [-218, 0], "signal": true},
+    "prospect": {"ul": [-39, 0], "signal": true},
+    "modica": {"ul": [119, 0]},
+    "norfolk": {"ul": [165, 0]},
+    "ba_inman": {"ul": [-212, 110]},
+    "ba_prospect": {"ul": [-36, 110]},
+    "ba_modica": {"ul": [119, 110]},
+    "ba_norfolk": {"ul": [162, 110]},
+    "fork": {"ul": [-51, -55]},
+    "western_bank": {"xz": [-190, -322]},
+    "river_bank": {"xz": [-190, -372]}
+  },
+  "roads": [
+    ["grid", "inman", "Massachusetts Avenue"], ["inman", "prospect", "Massachusetts Avenue"],
+    ["prospect", "modica", "Massachusetts Avenue"], ["modica", "norfolk", "Massachusetts Avenue"],
+    ["inman", "ba_inman", "Inman Street"], ["prospect", "ba_prospect", "Prospect Street"], ["norfolk", "ba_norfolk", "Norfolk Street"],
+    ["ba_inman", "ba_prospect", "Bishop Allen Drive"], ["ba_prospect", "ba_modica", "Bishop Allen Drive"], ["ba_modica", "ba_norfolk", "Bishop Allen Drive"],
+    ["prospect", "fork", "River Street"],
+    ["fork", "western_bank", "Western Avenue", "oneway"], ["western_bank", "river_bank", "Memorial Drive", "oneway"], ["river_bank", "fork", "River Street", "oneway"]
+  ],
+  "alley": {"name": "Richard B. \"Rico\" Modica Way", "from": "modica", "to": "ba_modica"},
+  "towers": [
+    {"name": "Cantab Lounge", "u": -159, "floors": 2, "color": [0.55, 0.2, 0.2]},
+    {"name": "Chipotle", "u": 63, "floors": 3, "color": [0.8, 0.72, 0.6]}
+  ],
+  "buildings": {
+    "by_name": {
+      "Cambridge City Hall": {"kind": "cityhall", "color": [0.78, 0.66, 0.62]},
+      "Cambridge Post Office": {"color": [0.86, 0.84, 0.78]},
+      "Saint Peter's Episcopal Church": {"color": [0.6, 0.6, 0.62]}
+    }
+  },
+  "bus_stops": [{"u": -70, "side": 1}, {"u": 20, "side": -1}],
+  "skip_amenities": ["atm", "toilets", "charging_station", "parcel_locker", "bicycle_rental", "police", "bench", "post_box", "waste_basket", "bicycle_parking", "vending_machine", "drinking_water", "parking", "parking_entrance", "telephone", "fountain", "clock", "recycling"]
+}
