@@ -130,7 +130,8 @@ namespace OpenTown.Tests
         Vehicle Parked(VehicleKind kind)
         {
             // The first five kinds are 12 m apart along the park's edge; later ones go in the gaps and inside the park.
-            var extra = new[] { new Vector3(-36, 0, -12), new Vector3(-24, 0, -12), new Vector3(-12, 0, -12), new Vector3(0, 0, -12), new Vector3(-46, 0, -20), new Vector3(-14, 0, -20) };
+            var extra = new[] { new Vector3(-36, 0, -12), new Vector3(-24, 0, -12), new Vector3(-12, 0, -12), new Vector3(0, 0, -12), new Vector3(-46, 0, -20), new Vector3(-14, 0, -20),
+                new Vector3(-40, 0, -24), new Vector3(-20, 0, -24), new Vector3(-40, 0, -36), new Vector3(-20, 0, -36), new Vector3(-44, 0, -42), new Vector3(-16, 0, -42) };
             var bay = (int)kind >= 5 ? extra[(int)kind - 5] : new Vector3(-42 + 12 * (int)kind, 0, kind == VehicleKind.Helicopter ? -40 : -12);
             if (!parked.ContainsKey(kind)) parked[kind] = Vehicle.Spawn(game, kind, bay, 0);
             return parked[kind];
@@ -342,6 +343,16 @@ namespace OpenTown.Tests
             var lit = Enumerable.Range(0, roads.Nodes.Count).Where(n => roads.Signal[n] && Mathf.Abs(Vector3.Distance(roads.Nodes[n], OldTown.Plaza) - OldTown.Ring) < 0.1f).ToList();
             var shared = lit.Count(n => roads.Links[n].Select(to => roads.Main(n, roads.Nodes[to] - roads.Nodes[n])).Distinct().Count() < 2);
             Assert.That((lit.Count, shared), Is.EqualTo((OldTown.Lit.Length, 0)));
+
+            // On foot the plaza can be walked round: from the end of one avenue's sidewalk to the next without leaving it.
+            var foot = roads.NearestWalk(OldTown.Plaza + Quaternion.Euler(0, 77, 0) * Vector3.forward * OldTown.Circle);
+            var reached = new HashSet<int> { foot };
+            var frontier = new Queue<int>(reached);
+            while (frontier.Count > 0)
+                foreach (var link in roads.Walk[frontier.Dequeue()].Links)
+                    if (Vector3.Distance(roads.Walk[link.To].At, OldTown.Plaza) < 30 && reached.Add(link.To)) frontier.Enqueue(link.To);
+            var corners = Enumerable.Range(0, 4).Count(quarter => reached.Any(n => Vector3.Dot(roads.Walk[n].At - OldTown.Plaza, Quaternion.Euler(0, quarter * 90, 0) * Vector3.forward) > 20));
+            Assert.That(corners, Is.EqualTo(4));
 
             // The ring is a twelve-sided curve of gentle bends that cars take without slowing.
             var ring = Enumerable.Range(0, roads.Nodes.Count).Where(n => Mathf.Abs(Vector3.Distance(roads.Nodes[n], OldTown.Plaza) - OldTown.Ring) < 0.1f).ToList();
@@ -575,7 +586,8 @@ namespace OpenTown.Tests
             Assert.That(game.PriceTags.Select(tag => tag.text), Is.EqualTo(new[]
                 {
                     "Bicycle  $100", "Motorcycle  $1,000", "Sport bike  $4,000", "Car  $3,000", "Sports car  $8,000", "Truck  $5,000", "Helicopter  $10,000",
-                    "Scooter  $600", "Pickup  $4,000", "Van  $4,500", "Bus  $9,000", "Rowboat  $500", "Speedboat  $6,000",
+                    "Scooter  $600", "Pickup  $4,000", "Van  $4,500", "Bus  $9,000", "Go-kart  $800", "Quad bike  $1,500", "Taxi  $3,500", "SUV  $5,500",
+                    "Limousine  $12,000", "Rowboat  $500", "Speedboat  $6,000", "Jet ski  $2,500",
                 }));
             yield return Shop(VehicleKind.Car, "Not enough cash");
             Assert.That(game.Vehicles.Where(v => !v.Floats).Select(v => v.Kind), Is.EqualTo(new[] { VehicleKind.Bicycle }));

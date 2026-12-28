@@ -94,6 +94,14 @@ namespace OpenTown
                 }
         }
 
+        /// A footpath that follows no road: a new sidewalk point joined to two that already exist.
+        public void Footpath(int from, Vector3 by, int to)
+        {
+            Walk.Add(new WalkNode { At = by });
+            Join(from, Walk.Count - 1, false, Vector3.forward);
+            Join(Walk.Count - 1, to, false, Vector3.forward);
+        }
+
         void Join(int a, int b, bool signalled, Vector3 axis)
         {
             var step = Walk[b].At - Walk[a].At;

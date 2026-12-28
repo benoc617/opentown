@@ -97,6 +97,15 @@ namespace OpenTown
                 Build.Part(town, PrimitiveType.Cylinder, roads.Nodes[node] + Vector3.up * Town.RoadHeight, new Vector3(RoadGraph.HalfWidth * 2, 0.02f, RoadGraph.HalfWidth * 2), asphalt);
             }
             Roundabouts(town, layout);
+            // The roundabout has no sidewalks of its own, so a path on the paving joins each avenue's to the next.
+            for (var arm = 0; arm < arms.Length; arm++)
+            {
+                float here = arms[arm], next = arms[(arm + 1) % arms.Length], gap = Mathf.DeltaAngle(here, next);
+                // Each avenue's sidewalks end either side of it, about seventeen degrees round from its middle.
+                var from = roads.NearestWalk(Around(here + Mathf.Sign(gap) * 17, Circle));
+                var to = roads.NearestWalk(Around(next - Mathf.Sign(gap) * 17, Circle));
+                roads.Footpath(from, Around(here + gap / 2, Circle + 0.5f), to);
+            }
 
             // Four buildings round the plaza can be entered; the one to the west is a café with a counter job.
             foreach (var (degrees, radius) in new[] { (0f, 47f), (90, 50), (180, 47), (270, 50) })

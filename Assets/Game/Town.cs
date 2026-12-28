@@ -172,7 +172,7 @@ namespace OpenTown
             Dealership(town, layout);
             Water.Create(town, layout);
             // Boats are sold from the water at the marina; the buyer stands on the pier beside them.
-            var boats = new[] { VehicleKind.Rowboat, VehicleKind.Speedboat };
+            var boats = new[] { VehicleKind.Rowboat, VehicleKind.Speedboat, VehicleKind.JetSki };
             for (var i = 0; i < boats.Length; i++)
             {
                 var half = VehicleSpecs.Of(boats[i]).Size.z / 2;
@@ -284,6 +284,11 @@ namespace OpenTown
             Show(VehicleKind.Pickup, lot + new Vector3(-10, 0, 9), 0);
             Show(VehicleKind.Van, lot + new Vector3(-4, 0, 9), 0);
             Show(VehicleKind.Bus, lot + new Vector3(8, 0, 9), 90);
+            Show(VehicleKind.Kart, lot + new Vector3(-16, 0, 17), 0);
+            Show(VehicleKind.Quad, lot + new Vector3(-12, 0, 17), 0);
+            Show(VehicleKind.Taxi, lot + new Vector3(-7, 0, 17), 0);
+            Show(VehicleKind.Suv, lot + new Vector3(-2, 0, 17), 0);
+            Show(VehicleKind.Limo, lot + new Vector3(8, 0, 17), 90);
             void Show(VehicleKind kind, Vector3 at, float turn) => layout.Displays.Add((kind, at, turn, at + Vector3.forward * 3.5f));
         }
 
