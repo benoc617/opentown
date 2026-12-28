@@ -226,7 +226,7 @@ namespace OpenTown
 
             // A red or yellow light holds the car with its nose short of the crosswalk, unless it is already over the line.
             var toLine = length - StopLine - Vehicle.HalfLength - travelled;
-            var northSouth = Mathf.Abs(along.z) > Mathf.Abs(along.x);
+            var northSouth = Roads.Main(node, along);
             var held = Roads.Signal[node] && !game.Layout.Signals.CarsGo(northSouth) && toLine > -1.5f && toLine < 4 + Vehicle.Speed * 1.2f;
 
             // Slowing with the distance left brings it to rest at the line, not wherever it first braked.

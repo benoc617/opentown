@@ -20,7 +20,7 @@ Ideas parked for later, roughly in the order they came up.
 13. Music, and more sounds (horns, ambience, voices). Effects are synthesised in `Sound.cs`.
 14. Real art in place of the block models.
 15. A day and night cycle, and a clock.
-16. Old Town, further: signals where its avenues meet the ring road, and interiors for its prism buildings.
+16. Old Town, further: something to do in the halls (they hold exhibits and benches), and interiors for the round, triangular and L-shaped buildings.
 
 17. Characters, further: hairstyles and face shapes; saved outfits in the wardrobe; typing a name with a
     gamepad (it can only step through ready-made names); switching character without restarting.
@@ -28,6 +28,7 @@ Ideas parked for later, roughly in the order they came up.
 
 ## Done
 
+- Old Town: traffic lights where streets meet the ring road, and five halls to walk into.
 - A lake, docks on the sea, river and lake, a rowboat and a speedboat, fishing in the river and lake.
 - A scooter, pickup, van and bus.
 - Online play on a local network: one device hosts, up to three more join with their own characters.

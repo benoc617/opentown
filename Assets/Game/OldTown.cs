@@ -12,6 +12,8 @@ namespace OpenTown
         public const float Island = 6, Roundabout = 16, Circle = 24;
         /// Where each avenue meets the roundabout, in the order traffic goes round.
         static readonly float[] arms = { 300, 240, 120, 60 };
+        /// The ring's junctions with lights: the four avenues and the three streets up from the grid.
+        public static readonly int[] Lit = { 2, 4, 5, 6, 7, 8, 10 };
         const int RingStops = 12;
 
         static readonly Color asphalt = new(0.25f, 0.26f, 0.28f), paving = new(0.7f, 0.7f, 0.68f), glass = new(0.35f, 0.5f, 0.66f),
@@ -34,7 +36,9 @@ namespace OpenTown
             for (var arm = 0; arm < arms.Length; arm++) circle[arm] = roads.Add(Around(arms[arm], Roundabout));
             for (var arm = 0; arm < arms.Length; arm++) roads.OneWay(circle[arm], circle[(arm + 1) % arms.Length]);
             var ring = new int[RingStops];
-            for (var stop = 0; stop < RingStops; stop++) ring[stop] = roads.Add(Around(stop * 360f / RingStops, Ring));
+            // Where an avenue or a street from the grid meets the ring there are lights; the ring is the main street.
+            for (var stop = 0; stop < RingStops; stop++)
+                ring[stop] = roads.Add(Around(stop * 360f / RingStops, Ring), System.Array.IndexOf(Lit, stop) >= 0, Quaternion.Euler(0, stop * 360f / RingStops + 90, 0) * Vector3.forward);
             for (var stop = 0; stop < RingStops; stop++) roads.Link(ring[stop], ring[(stop + 1) % RingStops]);
             for (var arm = 0; arm < arms.Length; arm++) roads.Link(circle[arm], ring[Mathf.RoundToInt(arms[arm] * RingStops / 360)]);
 
@@ -92,8 +96,8 @@ namespace OpenTown
             }
             var inside = new[] { (30f, 52f), (330, 52), (150, 52), (210, 52) };
             var count = 0;
-            foreach (var (degrees, radius) in inside) Building(town, Around(degrees, radius), degrees, count++);
-            foreach (var degrees in new[] { 15f, 45, 75, 105, 135, 225, 255, 285, 315, 345 }) Building(town, Around(degrees, 112), degrees, count++);
+            foreach (var (degrees, radius) in inside) Building(town, layout, Around(degrees, radius), degrees, count++);
+            foreach (var degrees in new[] { 15f, 45, 75, 105, 135, 225, 255, 285, 315, 345 }) Building(town, layout, Around(degrees, 112), degrees, count++);
 
             foreach (var degrees in new[] { 0f, 90, 180, 270 }) layout.CashSpots.Add(Around(degrees, 64));
             layout.Landmarks.Add(Plaza);
@@ -128,7 +132,75 @@ namespace OpenTown
         }
 
         /// One of five shapes in turn, turned to face the plaza.
-        static void Building(Transform town, Vector3 at, float degrees, int index)
+        /// A six- or eight-sided building whose ground floor is one open hall: a doorway on the side facing the
+        /// plaza, glass round the rest, and things on plinths to look at. The floors above are solid.
+        static void Hall(Transform town, TownLayout layout, Vector3 at, float degrees, int sides, float radius, float height, Color paint, int index)
+        {
+            const float Storey = 3.8f, Thick = 0.4f, DoorHalf = 1.4f;
+            Color floor = new(0.78f, 0.72f, 0.6f), inner = new(0.9f, 0.88f, 0.84f);
+            var corners = Build.Polygon(sides, radius, degrees);
+            Vector3 Corner(int i) => at + new Vector3(corners[i % sides].x, 0, corners[i % sides].y);
+            Vector3 Middle(int i) => (Corner(i) + Corner(i + 1)) / 2;
+            var door = 0;
+            for (var i = 1; i < sides; i++)
+                if (Vector3.Distance(Middle(i), Plaza) < Vector3.Distance(Middle(door), Plaza)) door = i;
+
+            for (var i = 0; i < sides; i++)
+            {
+                Vector3 from = Corner(i), along = (Corner(i + 1) - from).normalized, inward = (at - Middle(i)).normalized;
+                var length = Vector3.Distance(from, Corner(i + 1));
+                // A length of this wall between two heights, set in so its outer face is the building's edge.
+                void Piece(float start, float end, float low, float high, Color color) =>
+                    Build.Part(town, PrimitiveType.Cube, from + along * ((start + end) / 2) + inward * (Thick / 2) + Vector3.up * ((low + high) / 2),
+                        new Vector3(Thick, high - low, end - start), color, solid: true).transform.localRotation = Quaternion.LookRotation(along);
+                if (i == door)
+                {
+                    Piece(0, length / 2 - DoorHalf, 0, Storey, paint);
+                    Piece(length / 2 + DoorHalf, length, 0, Storey, paint);
+                    Piece(length / 2 - DoorHalf, length / 2 + DoorHalf, 2.8f, Storey, paint);
+                    continue;
+                }
+                Piece(0, length, 0, 1, paint);
+                Piece(0, length, 2.9f, Storey, paint);
+                Piece(0, 0.5f, 1, 2.9f, paint);
+                Piece(length - 0.5f, length, 1, 2.9f, paint);
+                Piece(0.5f, length - 0.5f, 1, 2.9f, Build.Glass);
+            }
+            Build.Prism(town, at, Build.Polygon(sides, radius - 0.3f, degrees), 0.05f, floor, solid: false);
+            // The ceiling is a thin prism turned over, so the face that shows is the one looking down.
+            Build.Prism(town, at + Vector3.up * Storey, Build.Polygon(sides, radius - 0.3f, -degrees), 0.1f, inner, solid: false).transform.localRotation = Quaternion.Euler(180, 0, 0);
+            Build.Prism(town, at + Vector3.up * Storey, corners, height - Storey, paint, solid: true);
+            Build.Prism(town, at + Vector3.up * height, Build.Polygon(sides, radius + 0.4f, degrees), 0.4f, slate, solid: false);
+            for (var y = Storey + 2.5f; y < height - 1; y += 3.5f)
+                Build.Prism(town, at + Vector3.up * y, Build.Polygon(sides, radius + 0.06f, degrees), 1.3f, glass, solid: false);
+            var lamp = Build.Group(town, "Lamp").gameObject.AddComponent<Light>();
+            lamp.transform.localPosition = at + Vector3.up * 3;
+            (lamp.type, lamp.range, lamp.intensity) = (LightType.Point, 16, 5);
+
+            // Exhibits: one big thing in the middle and smaller ones round it, each on a plinth, with benches to sit and look.
+            var things = new[] { Item.Fish, Item.Burger, Item.Coffee, Item.Apple, Item.FishingPole, Item.Cake, Item.Bread, Item.Milk };
+            void Exhibit(Vector3 offset, float size, int which)
+            {
+                Build.Prism(town, at + offset, Build.Polygon(8, size * 0.5f, 22), size * 0.7f, stone, solid: true);
+                var thing = Items.Model(town, things[(index + which) % things.Length]);
+                thing.localPosition = at + offset + Vector3.up * (size * 0.7f + size * 0.25f);
+                thing.localScale = Vector3.one * (size * 1.6f);
+            }
+            Exhibit(Vector3.zero, 2.2f, 0);
+            var back = (at - Middle(door)).normalized;
+            for (var spot = -1; spot <= 1; spot++)
+                Exhibit(Quaternion.Euler(0, spot * 70, 0) * back * (radius * 0.55f), 1.2f, spot + 2);
+            foreach (var side in new[] { -1f, 1f })
+            {
+                var seat = at + Quaternion.Euler(0, side * 125, 0) * back * (radius * 0.5f);
+                Furniture.Bench(town, layout, seat, Quaternion.LookRotation(at - seat).eulerAngles.y);
+            }
+            layout.CashSpots.Add(at - back * (radius * 0.45f));
+            layout.Halls.Add((at, Middle(door) - back * 3, back));
+            layout.Icons.Add((at, MapIcon.Shop, MapView.IconColor(MapIcon.Shop)));
+        }
+
+        static void Building(Transform town, TownLayout layout, Vector3 at, float degrees, int index)
         {
             var height = 10 + index * 5 % 19;
             var paint = paints[index % paints.Length];
@@ -163,6 +235,11 @@ namespace OpenTown
                 default:
                     // A prism: hexagon, triangle or octagon.
                     var (sides, radius) = index % 5 == 0 ? (6, 11f) : index % 5 == 2 ? (3, 14f) : (8, 10f);
+                    if (sides != 3)
+                    {
+                        Hall(town, layout, at, degrees, sides, radius, height, paint, index);
+                        break;
+                    }
                     Build.Prism(town, at, Build.Polygon(sides, radius, degrees), height, paint, solid: true);
                     Build.Prism(town, at + Vector3.up * height, Build.Polygon(sides, radius + 0.4f, degrees), 0.4f, slate, solid: false);
                     // A stone base, and a set-back top storey with its own cap on the taller ones.

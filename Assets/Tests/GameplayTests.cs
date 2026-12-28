@@ -338,6 +338,11 @@ namespace OpenTown.Tests
             Assert.That((circle.Count, onward.Distinct().Count(), circle.Count(n => roads.Links[roads.Links[n].Single(circle.Contains)].Contains(n))), Is.EqualTo((4, 4, 0)));
             Assert.That(game.Layout.Cafe.Stations.Length, Is.EqualTo(3), "and one of the buildings on it is a café to work in");
 
+            // Where an avenue or a street from the grid meets the ring there are lights, and the two streets take turns.
+            var lit = Enumerable.Range(0, roads.Nodes.Count).Where(n => roads.Signal[n] && Mathf.Abs(Vector3.Distance(roads.Nodes[n], OldTown.Plaza) - OldTown.Ring) < 0.1f).ToList();
+            var shared = lit.Count(n => roads.Links[n].Select(to => roads.Main(n, roads.Nodes[to] - roads.Nodes[n])).Distinct().Count() < 2);
+            Assert.That((lit.Count, shared), Is.EqualTo((OldTown.Lit.Length, 0)));
+
             // The ring is a twelve-sided curve of gentle bends that cars take without slowing.
             var ring = Enumerable.Range(0, roads.Nodes.Count).Where(n => Mathf.Abs(Vector3.Distance(roads.Nodes[n], OldTown.Plaza) - OldTown.Ring) < 0.1f).ToList();
             Assert.That(ring.Count, Is.EqualTo(12));
@@ -1449,6 +1454,20 @@ namespace OpenTown.Tests
             game.Buy(player, VehicleKind.Speedboat);
             var mine = game.Vehicles.First(v => v.Kind == VehicleKind.Speedboat);
             Assert.That((mine.Owner, Vector3.Distance(mine.transform.position, game.Layout.Slips[0]) < 0.5f), Is.EqualTo((player, true)));
+        }
+
+        [UnityTest]
+        public IEnumerator OldTownsHallsCanBeWalkedInto()
+        {
+            var player = game.Players[0];
+            Assert.That(game.Layout.Halls.Count, Is.EqualTo(5));
+            foreach (var (center, outside, inward) in game.Layout.Halls)
+            {
+                player.Teleport(outside, Quaternion.LookRotation(inward).eulerAngles.y);
+                yield return Hold(keys.wKey, 1.3f);
+                var from = Vector3.ProjectOnPlane(player.transform.position - center, Vector3.up).magnitude;
+                Assert.That((from < 7.5f, Mathf.Abs(player.transform.position.y) < 0.2f), Is.EqualTo((true, true)), $"hall at {center}");
+            }
         }
     }
 }

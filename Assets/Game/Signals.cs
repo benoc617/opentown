@@ -35,36 +35,40 @@ namespace OpenTown
             for (var node = 0; node < layout.Roads.Nodes.Count; node++)
             {
                 if (!layout.Roads.Signal[node]) continue;
+                // Everything is laid out for a north-south main street and then turned to the junction's own.
+                var turn = Quaternion.LookRotation(layout.Roads.Axis[node]);
+                void Fix(GameObject part) => part.transform.localRotation = turn;
                 foreach (var x in new[] { -1, 1 })
                 foreach (var z in new[] { -1, 1 })
                 {
-                    var foot = layout.Roads.Nodes[node] + new Vector3(x * Curb, 0, z * Curb);
+                    var foot = layout.Roads.Nodes[node] + turn * new Vector3(x * Curb, 0, z * Curb);
                     Build.Part(town, PrimitiveType.Cylinder, foot + Vector3.up * (MastHeight / 2), new Vector3(0.22f, MastHeight / 2, 0.22f), steel);
 
                     // Drivers keep right, and their light hangs over their lane on the far side of the junction.
                     // So each corner's arm reaches back over the lane arriving on its right-hand side.
-                    var forNorthSouth = x * z > 0;
-                    var reach = forNorthSouth ? Vector3.left * x : Vector3.back * z;
-                    var facing = forNorthSouth ? Vector3.back * z : Vector3.left * x;
+                    var forMain = x * z > 0;
+                    Vector3 reachFlat = forMain ? Vector3.left * x : Vector3.back * z, reach = turn * reachFlat;
+                    var facing = turn * (forMain ? Vector3.back * z : Vector3.left * x);
                     var span = Curb - RoadGraph.Lane;
-                    var arm = Build.Part(town, PrimitiveType.Cube, foot + reach * ((span + 0.6f) / 2) + Vector3.up * MastHeight, Vector3.one * 0.16f + new Vector3(Mathf.Abs(reach.x), 0, Mathf.Abs(reach.z)) * (span + 0.6f), steel);
+                    Fix(Build.Part(town, PrimitiveType.Cube, foot + reach * ((span + 0.6f) / 2) + Vector3.up * MastHeight, Vector3.one * 0.16f + new Vector3(Mathf.Abs(reachFlat.x), 0, Mathf.Abs(reachFlat.z)) * (span + 0.6f), steel));
                     var head = foot + reach * span + Vector3.up * (MastHeight - 0.9f);
-                    Build.Part(town, PrimitiveType.Cube, head, new Vector3(0.55f, 1.5f, 0.55f), housing);
+                    Fix(Build.Part(town, PrimitiveType.Cube, head, new Vector3(0.55f, 1.5f, 0.55f), housing));
                     for (var lamp = 0; lamp < 3; lamp++)
                     {
                         var bulb = Build.Part(signals.transform, PrimitiveType.Sphere, head + facing * 0.24f + Vector3.up * (0.48f - lamp * 0.48f), Vector3.one * 0.4f, unlit[lamp]);
-                        (forNorthSouth ? signals.northSouth : signals.eastWest)[lamp].Add(bulb.GetComponent<Renderer>());
+                        (forMain ? signals.northSouth : signals.eastWest)[lamp].Add(bulb.GetComponent<Renderer>());
                     }
 
                     // Two walk signs a corner. Each is a dark box with one lit face, turned toward the people
                     // waiting on the far side of the crossing it governs, so nobody reads the wrong one.
-                    foreach (var overNorthSouth in new[] { true, false })
+                    foreach (var overMain in new[] { true, false })
                     {
-                        var toward = overNorthSouth ? Vector3.left * x : Vector3.back * z;
-                        var flat = Vector3.one * 0.44f - new Vector3(Mathf.Abs(toward.x), 0, Mathf.Abs(toward.z)) * 0.4f;
-                        Build.Part(town, PrimitiveType.Cube, foot + toward * 0.3f + Vector3.up * 2.8f, Vector3.one * 0.5f - (Vector3.one * 0.44f - flat) * 0.4f, housing);
+                        Vector3 towardFlat = overMain ? Vector3.left * x : Vector3.back * z, toward = turn * towardFlat;
+                        var flat = Vector3.one * 0.44f - new Vector3(Mathf.Abs(towardFlat.x), 0, Mathf.Abs(towardFlat.z)) * 0.4f;
+                        Fix(Build.Part(town, PrimitiveType.Cube, foot + toward * 0.3f + Vector3.up * 2.8f, Vector3.one * 0.5f - (Vector3.one * 0.44f - flat) * 0.4f, housing));
                         var face = Build.Part(signals.transform, PrimitiveType.Cube, foot + toward * 0.5f + Vector3.up * 2.8f, flat, wait);
-                        (overNorthSouth ? signals.crossNorthSouthSigns : signals.crossEastWestSigns).Add(face.GetComponent<Renderer>());
+                        Fix(face);
+                        (overMain ? signals.crossNorthSouthSigns : signals.crossEastWestSigns).Add(face.GetComponent<Renderer>());
                     }
                 }
             }

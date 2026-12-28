@@ -30,9 +30,17 @@ namespace OpenTown
 
         public readonly List<WalkNode> Walk = new();
 
-        public int Add(Vector3 at, bool signal = false)
+        /// At a signalled junction, the direction of the street whose traffic goes in the first half of the
+        /// cycle. On the grid that is north-south; elsewhere it is whichever street runs through.
+        public readonly List<Vector3> Axis = new();
+
+        /// True if something heading that way at a junction is on its main street, false if on the one crossing it.
+        public bool Main(int node, Vector3 direction) => Mathf.Abs(Vector3.Dot(direction.normalized, Axis[node])) > 0.7071f;
+
+        public int Add(Vector3 at, bool signal = false, Vector3 axis = default)
         {
             Nodes.Add(at);
+            Axis.Add(axis == default ? Vector3.forward : axis.normalized);
             Links.Add(new List<int>());
             Signal.Add(signal);
             return Nodes.Count - 1;
@@ -70,7 +78,7 @@ namespace OpenTown
                 {
                     Walk.Add(new WalkNode { At = Nodes[a] + along * WalkOffset + aside * side });
                     Walk.Add(new WalkNode { At = Nodes[b] - along * WalkOffset + aside * side });
-                    Join(Walk.Count - 2, Walk.Count - 1, false);
+                    Join(Walk.Count - 2, Walk.Count - 1, false, Vector3.forward);
                     atJunction[a].Add(Walk.Count - 2);
                     atJunction[b].Add(Walk.Count - 1);
                 }
@@ -82,14 +90,15 @@ namespace OpenTown
                 foreach (var second in atJunction[node])
                 {
                     var gap = Vector3.Distance(Walk[first].At, Walk[second].At);
-                    if (first < second && gap < WalkOffset * 2.3f) Join(first, second, Signal[node] && gap > 1);
+                    if (first < second && gap < WalkOffset * 2.3f) Join(first, second, Signal[node] && gap > 1, Axis[node]);
                 }
         }
 
-        void Join(int a, int b, bool signalled)
+        void Join(int a, int b, bool signalled, Vector3 axis)
         {
             var step = Walk[b].At - Walk[a].At;
-            var link = new WalkLink { Signalled = signalled, CrossesNorthSouth = Mathf.Abs(step.x) > Mathf.Abs(step.z) };
+            // A step across the main street runs square to it.
+            var link = new WalkLink { Signalled = signalled, CrossesNorthSouth = Mathf.Abs(Vector3.Dot(step, Vector3.Cross(Vector3.up, axis))) > Mathf.Abs(Vector3.Dot(step, axis)) };
             link.To = b;
             Walk[a].Links.Add(link);
             link.To = a;
