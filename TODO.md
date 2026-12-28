@@ -14,9 +14,8 @@ Ideas parked for later, roughly in the order they came up.
 9. Tools and weapons of the cartoon kind, such as zappers and foam bats.
 10. Planes.
 11. iPad on a real device (needs a bundle ID and signing; it runs in the simulator), Apple TV and Windows builds.
-12. Online play, further: play over the internet through a relay; smoother motion on slow links (the joining
-    device shows what the host sent with no prediction); other players' fishing lines and wreck smoke; typing
-    names and addresses on a touchscreen.
+12. Online play, further: run `Tools/relay.py` on a server with a public address for play across networks;
+    prediction of your own movement on slow links (motion is interpolated between updates, not predicted).
 13. Music, and more sounds (horns, ambience, voices). Effects are synthesised in `Sound.cs`.
 14. Real art in place of the block models.
 15. A day and night cycle, and a clock.
@@ -28,6 +27,7 @@ Ideas parked for later, roughly in the order they came up.
 
 ## Done
 
+- A relay for play across networks, steadier motion for joined players, other players' fishing floats, and a version check on joining.
 - Hairstyles, saved outfits, text entry without a keyboard, and switching character from the game menu.
 - Old Town: traffic lights where streets meet the ring road, and five halls to walk into.
 - A lake, docks on the sea, river and lake, a rowboat and a speedboat, fishing in the river and lake.

@@ -292,18 +292,29 @@ namespace OpenTown
                         new()
                         {
                             // Selected, not nudged: a sideways push meant for walking must not shut everyone out.
-                            Label = "Let others join", Value = game.Net.Role == NetRole.Host ? $"On    {Session.Address()}" : "Off",
+                            Label = "Let others join", Value = game.Net.Role != NetRole.Host ? "Off" : game.Net.Code != null ? $"On    code {game.Net.Code}" : $"On    {Session.Address()}",
                             Hint = game.Net.Role == NetRole.Host ? "Select to stop hosting; anyone visiting goes home" : "Select to let others join",
-                            Pick = () => game.Net.Host(game.Net.Role != NetRole.Host),
+                            Pick = () =>
+                            {
+                                game.Net.Host(game.Net.Role != NetRole.Host);
+                                // With a relay set, the town is also given a code for players on other networks.
+                                if (game.Net.Role == NetRole.Host && game.RelayAddress.Length > 0 && !game.Net.Publish(game.RelayAddress)) player.Say("Couldn't reach the relay; hosting on this network only");
+                            },
                         },
                     };
                     rows.AddRange(game.Net.Found.Select(found => new Row { Label = $"Join {found.Value}", Value = found.Key, Pick = () => game.Join(found.Key) }));
                     rows.Add(new Row
                     {
-                        Label = "Address", Value = (game.JoinAddress.Length > 0 ? game.JoinAddress : "none") + (player.Typing ? "_" : ""),
-                        Hint = "Select to write the address of a town to join", Pick = () => player.Edit("Address", () => game.JoinAddress, typed => game.JoinAddress = typed, 40),
+                        Label = "Address or code", Value = (game.JoinAddress.Length > 0 ? game.JoinAddress : "none") + (player.Typing ? "_" : ""),
+                        Hint = "Select to write a town's address, or its five-letter code on the relay", Pick = () => player.Edit("Address", () => game.JoinAddress, typed => game.JoinAddress = typed, 40),
                     });
                     if (game.JoinAddress.Length > 0) rows.Add(new Row { Label = $"Join {game.JoinAddress}", Pick = () => game.Join(game.JoinAddress) });
+                    rows.Add(new Row
+                    {
+                        Label = "Relay", Value = game.RelayAddress.Length > 0 ? game.RelayAddress : "none",
+                        Hint = "For playing with people on other networks: the address of a relay server",
+                        Pick = () => player.Edit("Relay", () => game.RelayAddress, typed => game.RelayAddress = typed, 60),
+                    });
                     if (Saves.On) rows.Add(new Row { Label = "Switch character", Hint = "Put this character away and choose or make another", Pick = () => game.Switch(player) });
                     rows.Add(new Row { Label = "Close", Pick = () => player.Open(null) });
                     return rows;

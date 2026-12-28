@@ -64,7 +64,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Vehicle.cs` — `VehicleSpecs` holds one `VehicleSpec` per model (price, size, hit points, top speed, acceleration, braking, turning, flags); a new model is an entry there plus a case in `CreateModel`. Also arcade ground vehicles and the helicopter, crash damage, wrecks, and striking people on foot.
   - `AutoShop.cs` — the drive-in garage (`Town.AutoSite`): repairs any owned vehicle inside its `Zone`; its panel repaints and sells `Tune` levels.
   - `Sound.cs` — sound effects (`Sfx`), synthesised on first use; `Sound.Play(kind, place)` for events, `Sound.Loop` for engines. Only the first player's camera listens.
-  - `Net.cs`, `PlayerNet.cs` — online play. The host runs the whole town; a joining device (`Game.Joining`) builds the same town, sends its `Controls`, and draws what the host describes 20 times a second. On that device every character and vehicle is a `Puppet` moved by `Mirror`, which reads exactly what the matching `Describe` wrote. TCP on port 47600; hosts announce themselves by UDP broadcast on 47601.
+  - `Net.cs`, `PlayerNet.cs` — online play. The host runs the whole town; a joining device (`Game.Joining`) builds the same town, sends its `Controls`, and draws what the host describes 20 times a second. On that device every character and vehicle is a `Puppet` moved by `Mirror`, which reads exactly what the matching `Describe` wrote. TCP on port 47600; hosts announce themselves by UDP broadcast on 47601. For players on other networks, `Tools/relay.py` (run on a machine both can reach, port 47700) pairs a host and a joiner by a five-letter code and then only copies bytes; `Session.Publish` and a `CODE@relay` join address use it. `Session.Version` must go up whenever what is sent changes.
   - `TouchPad.cs` — on-screen stick and buttons for a touchscreen, named for what they do.
   - `Blast.cs` — the explosion effect. `Game.Explode` applies the damage; `Game.Upkeep` keeps the town stocked.
   - `Controls.cs` — reads gamepad and keyboard directly.
@@ -162,7 +162,7 @@ A wrecked vehicle smokes and flashes red for 30 seconds, then explodes, hurting 
 
 Deferred ideas live in `TODO.md`. `docs/world-model.md` is the audit of how the town is defined and the agreed direction toward a data-driven map and an OpenStreetMap import.
 
-Not done yet: an iPad build on a real device (it runs in the simulator), tvOS and Windows builds, play over the internet (joining needs the same network or a reachable address), missions, tools beyond the fishing pole, planes, music, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
+Not done yet: an iPad build on a real device (it runs in the simulator), tvOS and Windows builds, a relay server actually deployed for internet play (the relay and the game's side of it exist and are tested locally), missions, tools beyond the fishing pole, planes, music, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
 
 ## Only the user can
 

@@ -335,3 +335,101 @@ Answers to the open questions above, from the project owner:
 - **Ground.** Flat, except for water depth. Elevation is a far-future goal.
 - **Editor.** A far-future goal. For now it matters only as a check on the data model: nothing should be expressible only in code.
 
+## Prior art: games and tools built on real map data
+
+Read on the web on 27 December 2026. Nothing was run or tried, and these projects change quickly.
+
+### Cycle Dash
+
+[dash.dfeldman.org](https://dash.dfeldman.org/index.html) is a browser game: ride a bike through real cities, with
+deliveries, tours and free riding. The page credits OpenStreetMap (ODbL) and AWS Terrain Tiles for elevation,
+and says the first load is slow because a whole city streams in. It links to no source or blog. The source
+turned up by search at [dfeldman/cityengine](https://github.com/dfeldman/cityengine); everything below comes
+from that repository's `README.md`, `DIRECTION.md`, `CREDITS.md` and `docs/`. GitHub reports **no licence**
+for it, so borrow ideas, not code. Its author describes it as entirely AI-written.
+
+**Pipeline.** All offline, before the game ships (`npm run bake`); the running game calls no map service.
+
+- OSM comes from a local Geofabrik extract cut with `osmium`, with Overpass only as a fallback. Public
+  Overpass cost them hours of rate-limit errors; the local cut takes a minute or two (`OSM-DATA.md`).
+- Streets are split at every shared node into a graph, and only the largest connected piece is kept.
+- A tag layer borrowed from streets-gl (MIT) reads heights, levels and colours. Buildings are drawn from
+  seven invented facade styles, seeded by OSM id, so a re-bake changes nothing.
+- The map is 200 m tiles of JSON with whole-centimetre coordinates and baked heights (`MAP-FORMAT.md`).
+- Hand fixes are **patches**: suppress, override or add, keyed to stable OSM-derived ids, applied after the
+  bake. Area-wide style (trees, crowd, traffic) comes from drawn **zones**, not code.
+- The renderer streams tiles with levels of detail, and uses smaller memory budgets on phones.
+
+**What the author found hard.**
+
+- **Intersections.** Called "the single biggest issue for real players": kinks, off-centre crossings, divided
+  streets that split and rejoin, clusters of nodes standing for one junction (`INTERSECTIONS.md`). It took
+  merging, re-centring, smoothing and named hand corrections. A later audit of San Francisco still listed
+  hundreds of junction clusters and width jumps (`JUNCTION-AUDIT.md`).
+- **Silent loss.** Sixty-nine landmarks had stopped appearing because the bake replaced the outlines their
+  ids named, and every step reported success (`PIPELINE.md`).
+- **Hand-modelling buildings does not scale.** The new direction is a few typical styles per neighbourhood,
+  with each building assigned to one, and custom models only for landmarks (`DIRECTION.md`).
+- **Draw calls and memory**, not the data, limit speed: desktop frames are bound by mesh count, and iPhones
+  needed a much reduced tier (`PERFORMANCE.md`, `README.md`).
+- **Courtyard blocks and rivers** are OSM *relations*; an early bake that read only ways lost them (`README.md`).
+
+The same repository has a partly finished C++ and Godot port (`port/`), a sign that the author is moving
+beyond the browser renderer. I did not find a stated reason.
+
+### Neon Gamewall's real-city list
+
+[neongamewall.com/real-city-games](https://neongamewall.com/real-city-games) is a curated list of 47 free browser
+games set in real places, by many makers. It is a directory, not a tool, and describes no shared pipeline. Many
+use OSM; a few use national terrain scans or live data; several say which parts are invented. Three worth
+knowing:
+
+- [Bike Around NYC](https://tympanus.net/codrops/discover/ride-a-bike-through-new-york/): OSM, Overture and NYC
+  Open Data merged into one map database, offered under ODbL; gaps are guessed; shop names are invented.
+  No build pipeline or repository is described.
+- [Sorpasso](https://neongamewall.com/game/sorpasso): the player types two cities and drives the real route
+  (OpenStreetMap, OSRM, OpenFreeMap) through generated scenery.
+- [Earth (Modded)](https://neongamewall.com/game/earth-modded): the player types an address and lands there after
+  12 to 25 seconds; one visit loaded about 123 MB. How it builds the place is not described.
+
+That is the whole "pick your city" flow seen: a text box, a list of matching names, then a wait. It suits
+games that accept whatever the data gives. OpenTown's hand-curated areas are a different thing.
+
+### Tools
+
+| Tool | What it does | Use to OpenTown |
+|---|---|---|
+| [osmium-tool](https://osmcode.org/osmium-tool/) (GPL-3) | Cuts and filters OSM extracts on the command line. | **Yes**, to make a fixed, repeatable source file for an area. A build tool, so it does not ship. |
+| Overpass API | Queries OSM for a box, returns JSON. | **Yes** for one neighbourhood; cache the reply. |
+| [OSMnx](https://osmnx.readthedocs.io/en/stable/getting-started.html) | Python: street graphs, simplification, merging of junction clusters and divided roads. | **Likely**, in the import script, for the hardest step. |
+| [osm2streets](https://github.com/a-b-street/osm2streets) (Apache-2.0) | From A/B Street: OSM to detailed street geometry, merging dual carriageways and needless junctions. Says its API is not stable. | **Maybe**. Richer than we need; good to compare against. |
+| [streets-gl](https://github.com/StrandedKitty/streets-gl) (MIT) | Web renderer of OSM in 3D. | **Reference only**: its reading of building tags is worth copying, with credit. |
+| [Overture buildings](https://docs.overturemaps.org/guides/buildings/) (ODbL) | OSM footprints conflated with other sources and ML roofprints. | **Later**, if OSM has holes where we look. |
+| [OSM2World](https://osm2world.org/) | OSM to textured 3D models (glTF, OBJ). | **No**: it makes meshes, not data our builder or junction graph can use. |
+| [Blosm](https://github.com/vvoovv/blosm) (GPL) | Imports OSM and terrain into Blender. | **No**, except to preview an area. |
+| [PMTiles](https://docs.protomaps.com/pmtiles/) | One-file tile archive read in pieces over HTTP. | **No**: a single neighbourhood does not need it. |
+
+### What this suggests for OpenTown
+
+Worth adopting:
+
+- **Import offline, commit the result.** Keep the raw OSM cut and its date, and never query at run time.
+- **Keep hand work separate from the import.** An area is the imported `TownMap` plus a patch file
+  (suppress, override, add) and the `use` choices, all keyed to OSM ids. Then "redo" means re-import and
+  re-apply. Design this into stage 1's model, before the stage 8 importer.
+- **Fail loudly when a patch or a chosen shop no longer matches anything.**
+- **Treat junction clean-up as the main work of stage 8**, not one step of it: merge node clusters, centre
+  each junction on its streets, forbid short kinks, and have a script list the bad ones. Drawing road and
+  lane paths from the same geometry (stage 2) avoids their paint-versus-path mismatch.
+- **One small test area** (their 500 m `sf-mini` bakes in seconds), then grow, counting meshes and load time.
+- **Style by neighbourhood, chosen by seed**, with custom building code only for a few landmarks.
+- **Zones** as an `areas` kind, for trees, crowd and traffic density.
+
+To avoid:
+
+- Reading only OSM ways; courtyard buildings and rivers need relations.
+- Numbering roads or junctions by import order. Use ids made from OSM ids.
+- Building each facade from many separate objects; mesh count is what ran out for them.
+- A player-typed "any city" feature. It conflicts with hand-picked homes, shops and jobs, and nothing read
+  here shows it working well for a game with rules.
+

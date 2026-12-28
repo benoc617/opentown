@@ -37,6 +37,14 @@ namespace OpenTown
         public Player Mine => IsClient ? Net.Mine : Players.Find(player => player.Remote == null);
         /// The address typed into the game menu for joining a town directly.
         public string JoinAddress = "";
+        /// A relay server for playing with people on other networks; kept between runs.
+        public string RelayAddress
+        {
+            get => relayAddress ??= PlayerPrefs.GetString("relay", "");
+            set => PlayerPrefs.SetString("relay", relayAddress = value.Trim());
+        }
+
+        string relayAddress;
         /// Set before a game starts to make it play in the town at that address, as the saved character given.
         public static (string address, string save)? Joining;
         /// Something to tell the first player once the next game has started.
@@ -149,7 +157,10 @@ namespace OpenTown
         {
             SaveAll();
             Resume = Mine.SaveId;
-            Restart((address.Trim(), Record(Mine)), null);
+            // Five letters and no dots is a town's code on the relay, not an address.
+            var code = address.Trim();
+            var target = code.Length == 5 && code.All(char.IsLetter) && RelayAddress.Length > 0 ? $"{code}@{RelayAddress}" : code;
+            Restart((target, Record(Mine)), null);
         }
 
         /// Goes back to playing alone in this device's own town.

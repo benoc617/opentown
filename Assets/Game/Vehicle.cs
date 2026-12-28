@@ -167,8 +167,9 @@ namespace OpenTown
         float wreckedFor;
         Vector3 size;
         float heading, wheelTop = 0.5f;
-        Vector3 toldPlace;
-        Quaternion toldTurn = Quaternion.identity;
+        Vector3 toldPlace, toldFrom;
+        Quaternion toldTurn = Quaternion.identity, toldTurnFrom = Quaternion.identity;
+        float toldAt, toldEvery = 0.05f;
         AudioSource engine;
 
         public float EnginePitch => 0.6f + Mathf.Abs(Speed) / TopSpeed * 1.3f;
@@ -255,11 +256,13 @@ namespace OpenTown
         {
             var paint = reader.ReadSByte();
             if (paint != PaintIndex && paint >= 0 && paint < VehicleSpecs.Paints.Length) Repaint(paint);
+            (toldFrom, toldTurnFrom) = (transform.position, transform.rotation);
             (toldPlace, toldTurn) = (reader.Point(), reader.Turn());
+            (toldEvery, toldAt) = (Mathf.Clamp(Time.unscaledTime - toldAt, 0.03f, 0.25f), Time.unscaledTime);
             (Health, Speed, Airborne) = (reader.ReadSingle(), reader.ReadSingle(), reader.ReadBoolean());
             var owner = reader.ReadSByte();
             Owner = town.Players.Find(player => player.Index == owner);
-            if (transform.position.y < -50) transform.SetPositionAndRotation(toldPlace, toldTurn);
+            if (transform.position.y < -50 || Vector3.Distance(toldFrom, toldPlace) > 20) (toldFrom, toldTurnFrom) = (toldPlace, toldTurn);
         }
 
         /// A showroom model: looks like the real thing but can't be driven, hit or damaged.
@@ -392,8 +395,8 @@ namespace OpenTown
             if (!Operable) Smoulder();
             if (Puppet)
             {
-                var ease = 1 - Mathf.Exp(-14 * Time.deltaTime);
-                transform.SetPositionAndRotation(Vector3.Lerp(transform.position, toldPlace, ease), Quaternion.Slerp(transform.rotation, toldTurn, ease));
+                var along = Mathf.Min((Time.unscaledTime - toldAt) / toldEvery, 1.4f);
+                transform.SetPositionAndRotation(Vector3.LerpUnclamped(toldFrom, toldPlace, along), Quaternion.SlerpUnclamped(toldTurnFrom, toldTurn, Mathf.Min(along, 1)));
             }
             if (engine != null)
             {

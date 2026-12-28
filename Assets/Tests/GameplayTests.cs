@@ -22,7 +22,7 @@ namespace OpenTown.Tests
             base.Setup();
             keys = InputSystem.AddDevice<Keyboard>();
             // A port of the tests' own, so they never meet a real game running on this machine.
-            Session.Port = Session.DefaultPort + 50;
+            (Session.Port, Session.RelayPort) = (Session.DefaultPort + 50, Session.DefaultPort + 150);
             // Saving is off unless a test asks for it, so nothing here touches real characters.
             Saves.Folder = null;
             foreach (var old in Object.FindObjectsByType<Game>()) Object.DestroyImmediate(old.gameObject);
@@ -1401,7 +1401,7 @@ namespace OpenTown.Tests
             var mouse = InputSystem.AddDevice<Mouse>();
             yield return Tap(keys.tabKey);
             Assert.That((player.Panel?.Title, game.MouseHeld), Is.EqualTo(("Play together", false)), "a panel frees the pointer");
-            foreach (var key in new[] { keys.sKey, keys.sKey, keys.enterKey }) yield return Tap(key);
+            foreach (var key in new[] { keys.sKey, keys.sKey, keys.sKey, keys.enterKey }) yield return Tap(key);
             Assert.That(player.Panel, Is.Null);
 
             // Escape frees the pointer; a click on the cog at the top right then opens the menu, and one on its last row closes it.
@@ -1414,7 +1414,7 @@ namespace OpenTown.Tests
             Release(mouse.leftButton, queueEventOnly: true);
             yield return null;
             Assert.That(player.Panel?.Title, Is.EqualTo("Play together"));
-            Set(mouse.position, new Vector2(Screen.width - unit * 6, Screen.height - unit * (5 + 2 * 1.7f + 0.75f)), queueEventOnly: true);
+            Set(mouse.position, new Vector2(Screen.width - unit * 6, Screen.height - unit * (5 + 3 * 1.7f + 0.75f)), queueEventOnly: true);
             yield return null;
             Press(mouse.leftButton, queueEventOnly: true);
             yield return null;
@@ -1513,6 +1513,31 @@ namespace OpenTown.Tests
             Assert.That((player.Cash, player.Home.Owns(Upgrade.TV), player.Panel.Title, Saves.All().Single().Cash), Is.EqualTo((Player.StartingCash, false, "Choose a character", Player.StartingCash + 100)));
             yield return Tap(keys.enterKey);
             Assert.That((player.Cash, player.Home.Owns(Upgrade.TV), player.Panel), Is.EqualTo((Player.StartingCash + 100, true, (Panel)null)));
+        }
+
+        [UnityTest]
+        public IEnumerator ATownIsJoinedThroughARelayByItsCode()
+        {
+            const string python = "/usr/bin/python3";
+            if (!System.IO.File.Exists(python)) Assert.Ignore("needs python3 to run the relay");
+            var script = System.IO.Path.Combine(Application.dataPath, "../Tools/relay.py");
+            var relay = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(python, $"\"{script}\" --port {Session.RelayPort}") { UseShellExecute = false });
+            try
+            {
+                yield return new WaitForSeconds(1.5f);
+                game.Net.Host(true);
+                Assert.That((game.Net.Publish("127.0.0.1"), (game.Net.Code ?? "").Length), Is.EqualTo((true, 5)));
+
+                // Neither side connects to the other: both dial the relay, which pairs them by the town's code.
+                Game.Joining = ($"{game.Net.Code.ToLowerInvariant()}@127.0.0.1", "");
+                var device = new GameObject("Device").AddComponent<Game>();
+                yield return new WaitForSeconds(1.5f);
+                Assert.That((game.Players.Count, device.IsClient, device.Mine?.Index, device.Players.Count), Is.EqualTo((2, true, (int?)1, 2)));
+            }
+            finally
+            {
+                if (!relay.HasExited) relay.Kill();
+            }
         }
     }
 }

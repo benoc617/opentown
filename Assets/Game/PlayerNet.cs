@@ -53,12 +53,19 @@ namespace OpenTown
             base.Describe(writer);
             writer.Write((sbyte)(Pack.Left is { } left ? (int)left : -1));
             writer.Write((sbyte)(Pack.Right is { } right ? (int)right : -1));
+            writer.Write(Fishing);
+            writer.Put(Fishing ? bobber.position : default);
         }
 
         public override void Mirror(BinaryReader reader, System.Func<int, Vehicle> vehicles)
         {
             base.Mirror(reader, vehicles);
             Pack.Hold(Held(reader.ReadSByte()), Held(reader.ReadSByte()));
+            // A float on the water wherever this player's line is out.
+            var (fishing, float_) = (reader.ReadBoolean(), reader.Point());
+            if (fishing && bobber == null) bobber = Build.Part(game.Layout.Moving, PrimitiveType.Sphere, float_, Vector3.one * 0.3f, Color.red).transform;
+            if (fishing) bobber.position = float_;
+            else StopFishing();
         }
 
         /// Everything the on-screen display and the map show for this player.
@@ -169,7 +176,7 @@ namespace OpenTown
         void ShadowView()
         {
             if (this != game.Mine) return;
-            var ease = 1 - Mathf.Exp(-14 * Time.deltaTime);
+            var ease = 1 - Mathf.Exp(-20 * Time.deltaTime);
             View.transform.SetPositionAndRotation(Vector3.Lerp(View.transform.position, viewPlace, ease), Quaternion.Slerp(View.transform.rotation, viewTurn, ease));
             map.Refresh();
         }
