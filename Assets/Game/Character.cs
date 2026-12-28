@@ -120,7 +120,7 @@ namespace OpenTown
             var steps = figure.Steps;
             figure.Animate(pose, moved);
             // Only players' own footsteps are heard; a street full of townspeople would drown everything else.
-            if (this is Player && pose == Pose.Walk && figure.Steps != steps) Sound.Play(Sfx.Step, transform.position, 0.5f, 25);
+            if (this is Player && pose == Pose.Walk && figure.Steps != steps) Sound.Play(Sfx.Step, transform.position, 0.5f, 15);
             climbing = false;
         }
 

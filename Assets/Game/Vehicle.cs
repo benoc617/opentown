@@ -203,7 +203,8 @@ namespace OpenTown
 
         void OnCollisionEnter(Collision collision)
         {
-            var impact = collision.relativeVelocity.magnitude;
+            // Only the speed going into the surface counts: rolling onto a bridge deck or a kerb is no crash.
+            var impact = collision.contactCount == 0 ? 0 : Mathf.Abs(Vector3.Dot(collision.relativeVelocity, collision.GetContact(0).normal));
             if (collision.collider is CharacterController || impact <= CrashSpeed) return;
             Sound.Play(Sfx.Crash, transform.position, impact / 20);
             // Nothing protects someone on a bicycle or motorcycle: a crash pitches them over the handlebars.

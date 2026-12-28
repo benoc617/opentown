@@ -12,7 +12,8 @@ namespace OpenTown
     public static partial class Sound
     {
         const int Rate = 22050, Voices = 24;
-        const float Range = 45;
+        // How far an ordinary sound carries. Loudness falls with the square of the way there, so it is mostly gone by half.
+        const float Range = 28;
 
         /// Whoever is listening; a sound too far from them is not played at all.
         public static Transform Ear;
@@ -22,6 +23,7 @@ namespace OpenTown
         static readonly Dictionary<Sfx, AudioClip> clips = new();
         static readonly List<AudioSource> voices = new();
         static AudioClip engine, rotor;
+        static AnimationCurve fade;
         static Transform root;
 
         /// Plays a sound at a place in the world. Reach is how far it carries.
@@ -51,7 +53,7 @@ namespace OpenTown
             rotor ??= Make("Rotor", 1, Rotor());
             var source = on.gameObject.AddComponent<AudioSource>();
             (source.clip, source.loop, source.playOnAwake, source.volume) = (flies ? rotor : engine, true, false, flies ? 0.5f : 0.3f);
-            Shape(source, flies ? 90 : 40);
+            Shape(source, flies ? 50 : 22);
             return source;
         }
 
@@ -61,8 +63,19 @@ namespace OpenTown
             Heard.Add(sound);
         }
 
-        static void Shape(AudioSource source, float reach) =>
-            (source.spatialBlend, source.rolloffMode, source.minDistance, source.maxDistance, source.dopplerLevel) = (1, AudioRolloffMode.Linear, 3, reach, 0);
+        static void Shape(AudioSource source, float reach)
+        {
+            (source.spatialBlend, source.rolloffMode, source.maxDistance, source.dopplerLevel) = (1, AudioRolloffMode.Custom, reach, 0);
+            source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, fade ??= Fade());
+        }
+
+        /// Full volume close by, a quarter at half the reach, silent at the end of it.
+        static AnimationCurve Fade()
+        {
+            var curve = new AnimationCurve();
+            for (var step = 0; step <= 8; step++) curve.AddKey(step / 8f, Mathf.Pow(1 - step / 8f, 2));
+            return curve;
+        }
 
         /// A source that isn't busy, or the next in turn once all of them exist.
         static AudioSource Voice()

@@ -1237,6 +1237,14 @@ namespace OpenTown.Tests
             yield return Hold(keys.wKey, 9);
             Assert.That((player.transform.position.x < West.RiverWest, player.Health), Is.EqualTo((true, Character.MaxHealth)));
 
+            // Riding over is as uneventful: nobody is thrown where the road meets the deck.
+            var bicycle = game.Vehicles.First(v => v.Kind == VehicleKind.Bicycle);
+            bicycle.Place(new Vector3(West.RiverEast + 15, 0, -2.5f), 270);
+            yield return Board(bicycle);
+            yield return Hold(keys.wKey, 6);
+            Assert.That((player.Vehicle, bicycle.transform.position.x < West.RiverWest, player.Health), Is.EqualTo((bicycle, true, Character.MaxHealth)));
+            yield return Tap(keys.eKey);
+
             player.Teleport(new Vector3(-220, 0, 60), 0);
             yield return new WaitForSeconds(2.5f);
             Assert.That((player.transform.position.y < -1.5f, player.Health < Character.MaxHealth), Is.EqualTo((true, true)));

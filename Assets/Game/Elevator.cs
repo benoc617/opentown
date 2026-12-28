@@ -64,7 +64,7 @@ namespace OpenTown
                 transform.position = foot + Vector3.up * height;
                 foreach (var rider in riders) rider.Carry(Vector3.up * rise);
             }
-            if (!Moving && Floor != target) Sound.Play(Sfx.Ding, transform.position, 0.7f, 25);
+            if (!Moving && Floor != target) Sound.Play(Sfx.Ding, transform.position, 0.7f, 14);
             if (!Moving) Floor = target;
             for (var floor = 0; floor < gates.Length; floor++) gates[floor].SetActive(Moving || Floor != floor);
         }

@@ -32,7 +32,7 @@ namespace OpenTown
                 var away = player.transform.position - closed;
                 wanted |= Mathf.Abs(away.y) < 3 && Vector3.ProjectOnPlane(away, Vector3.up).magnitude < reach;
             }
-            if (wanted != opening) Sound.Play(Sfx.Door, closed, 0.6f, 25);
+            if (wanted != opening) Sound.Play(Sfx.Door, closed, 0.6f, 14);
             opening = wanted;
             openness = Mathf.MoveTowards(openness, wanted ? 1 : 0, 3 * Time.deltaTime);
 

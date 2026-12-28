@@ -263,7 +263,7 @@ namespace OpenTown
             if (vehicle.Owner != null) lost.Add((vehicle.Owner, vehicle.State, Time.time + RespawnDelay));
             Remove(vehicle);
             Blast.Spawn(transform, center);
-            Sound.Play(Sfx.Explosion, center, 1, 160);
+            Sound.Play(Sfx.Explosion, center, 1, 90);
 
             float Force(Vector3 point) => BlastDamage * Mathf.Clamp01(1 - Vector3.Distance(point, center) / BlastRadius);
             foreach (var character in Characters)
