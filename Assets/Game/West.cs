@@ -63,39 +63,101 @@ namespace OpenTown
             layout.Landmarks.Add(new Vector3(RiverWest - 20, 0, 0));
         }
 
-        /// A level deck from bank to bank with solid parapets, hung from a pair of towers at each end.
+        /// How high the bridge decks stand, how far back from each bank they start, and how long the approaches are.
+        public const float DeckHeight = 2.4f, Setback = 4, Approach = 36, Buried = 0.5f;
+        /// Where the level road ends either side of a bridge and its approach takes over.
+        public static float RampFoot => Approach * Buried / (DeckHeight + Buried) + 1;
+
+        /// True for a stretch of road that crosses the river, which is carried by a bridge and not laid on the ground.
+        public static bool Crosses(Vector3 a, Vector3 b) => Mathf.Min(a.x, b.x) < RiverWest && Mathf.Max(a.x, b.x) > RiverEast;
+
+        /// A closed solid with the given outline in X and Y, running from one Z to another. The outline must be convex.
+        static GameObject Extrude(Transform town, Vector2[] outline, float near, float far, Color color)
+        {
+            var vertices = new System.Collections.Generic.List<Vector3>();
+            var triangles = new System.Collections.Generic.List<int>();
+            var middle = Vector2.zero;
+            foreach (var corner in outline) middle += corner / outline.Length;
+            void Face(Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
+            {
+                if (Vector3.Dot(Vector3.Cross(b - a, c - a), outward) < 0) (b, c) = (c, b);
+                foreach (var corner in new[] { a, b, c })
+                {
+                    triangles.Add(vertices.Count);
+                    vertices.Add(corner);
+                }
+            }
+            for (var i = 0; i < outline.Length; i++)
+            {
+                Vector2 here = outline[i], next = outline[(i + 1) % outline.Length];
+                Vector3 outward = (here + next) / 2 - middle;
+                Face(new Vector3(here.x, here.y, near), new Vector3(next.x, next.y, near), new Vector3(next.x, next.y, far), outward);
+                Face(new Vector3(here.x, here.y, near), new Vector3(next.x, next.y, far), new Vector3(here.x, here.y, far), outward);
+                if (i == 0 || i == outline.Length - 1) continue;
+                Face(new Vector3(outline[0].x, outline[0].y, near), new Vector3(here.x, here.y, near), new Vector3(next.x, next.y, near), Vector3.back);
+                Face(new Vector3(outline[0].x, outline[0].y, far), new Vector3(here.x, here.y, far), new Vector3(next.x, next.y, far), Vector3.forward);
+            }
+            var mesh = new Mesh { vertices = vertices.ToArray(), triangles = triangles.ToArray() };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            var solid = Build.Group(town, "Span").gameObject;
+            solid.AddComponent<MeshFilter>().sharedMesh = mesh;
+            solid.AddComponent<MeshRenderer>().sharedMaterial = Build.Paint(color);
+            solid.AddComponent<MeshCollider>().convex = true;
+            return solid;
+        }
+
+        /// A raised deck with a long approach either side, high enough for boats to pass beneath. Each approach
+        /// starts below the ground and rises through it, so there is no edge at road level for a vehicle to catch.
         static void Bridge(Transform town, float z)
         {
-            const float Half = 9.5f, Reach = 2;
-            float from = RiverWest - Reach, to = RiverEast + Reach, across = (from + to) / 2, span = to - from;
-            // The deck's ends slope away under the ground. A square end would sit exactly at road level, and the
-            // front of a fast vehicle catches on that as if it were a wall.
-            // The prism is built upright and laid on its side, so its outline is given about its own middle
-            // with "down" as the positive direction, and one end is left open and closed off with a plate.
-            var profile = new[] { new Vector2(-span / 2 - 6, 0.6f), new Vector2(-span / 2, -0.6f), new Vector2(span / 2, -0.6f), new Vector2(span / 2 + 6, 0.6f) };
-            Build.Prism(town, new Vector3(across, -0.6f, z - Half), profile, Half * 2, stone, solid: true).transform.localRotation = Quaternion.Euler(90, 0, 0);
-            Build.Part(town, PrimitiveType.Cube, new Vector3(across, -0.6f, z - Half), new Vector3(span, 1.2f, 0.05f), stone);
-            foreach (var x in new[] { RiverWest + 12, across, RiverEast - 12 })
-                Build.Part(town, PrimitiveType.Cube, new Vector3(x, -1.6f, z), new Vector3(2.4f, 2.4f, Half * 2 - 2), stone, solid: true);
-            foreach (var side in new[] { -1f, 1f })
+            const float Half = 9.5f;
+            Color asphalt = new(0.25f, 0.26f, 0.28f), paving = new(0.7f, 0.7f, 0.68f);
+            float east = RiverEast - Setback, west = RiverWest + Setback, top = DeckHeight;
+            // Where an approach meets the deck, each one's end slopes down inside the other. Square ends would
+            // put an edge at road level at the very place vehicles cross from one to the other.
+            const float Tuck = 4, Under = 0.5f;
+            Extrude(town, new[] { new Vector2(east + Approach, -Buried), new Vector2(east, top), new Vector2(east - Tuck, top - Under), new Vector2(east, -Buried) }, z - Half, z + Half, stone);
+            Extrude(town, new[] { new Vector2(west - Approach, -Buried), new Vector2(west, top), new Vector2(west + Tuck, top - Under), new Vector2(west, -Buried) }, z - Half, z + Half, stone);
+            Extrude(town, new[] { new Vector2(east + Tuck, top - Under), new Vector2(east, top), new Vector2(west, top), new Vector2(west - Tuck, top - Under) }, z - Half, z + Half, stone);
+            // One pier mid-stream, end on to the current, leaves a channel either side.
+            Build.Part(town, PrimitiveType.Cube, new Vector3((east + west) / 2, (top - 0.5f - RiverDepth - 0.5f) / 2, z), new Vector3(2.4f, top - 0.5f + RiverDepth + 0.5f, Half * 2 - 2), stone, solid: true);
+
+            // Road, sidewalks, centre line and parapets on each of the three surfaces, following its slope.
+            foreach (var (fromX, fromY, toX, toY) in new[] { (east + Approach, -Buried, east, top), (east, top, west, top), (west, top, west - Approach, -Buried) })
             {
-                var edge = z + side * (Half - 0.2f);
-                Build.Part(town, PrimitiveType.Cube, new Vector3(across, 0.5f, edge), new Vector3(span, 1, 0.4f), stone, solid: true);
-                Build.Part(town, PrimitiveType.Cube, new Vector3(across, 1.05f, edge), new Vector3(span, 0.1f, 0.55f), steel);
-                foreach (var end in new[] { from + 6, to - 6 })
+                var middle = new Vector3((fromX + toX) / 2, (fromY + toY) / 2, z);
+                var length = Mathf.Sqrt((toX - fromX) * (toX - fromX) + (toY - fromY) * (toY - fromY));
+                // Measured west to east, so that "up" off the surface is always the sky side.
+                var tilt = Quaternion.Euler(0, 0, Mathf.Atan2((toY - fromY) * Mathf.Sign(toX - fromX), Mathf.Abs(toX - fromX)) * Mathf.Rad2Deg);
+                void Lay(float aside, float lift, float width, float thick, Color color, bool solid = false) =>
+                    Build.Part(town, PrimitiveType.Cube, middle + Vector3.forward * aside + tilt * Vector3.up * lift, new Vector3(length, thick, width), color, solid).transform.localRotation = tilt;
+                Lay(0, Town.RoadHeight, RoadGraph.HalfWidth * 2, 0.04f, asphalt);
+                foreach (var side in new[] { -1f, 1f })
                 {
-                    Build.Part(town, PrimitiveType.Cube, new Vector3(end, 5, edge), new Vector3(1.1f, 10, 1.1f), red, solid: true);
-                    // Cables fan down from each tower top to the parapet.
+                    Lay(side * RoadGraph.WalkOffset, Town.PavingHeight, 2.5f, 0.04f, paving);
+                    Lay(side * 0.17f, Town.MarkingHeight, 0.14f, 0.04f, Town.CenterLine);
+                    Lay(side * (Half - 0.2f), 0.5f, 0.4f, 1, stone, solid: true);
+                    Lay(side * (Half - 0.2f), 1.05f, 0.55f, 0.1f, steel);
+                }
+            }
+
+            // A tower at each corner of the deck, tied across the top, with cables fanning down to the parapets.
+            foreach (var end in new[] { east - 1, west + 1 })
+            {
+                Build.Part(town, PrimitiveType.Cube, new Vector3(end, top + 9.2f, z), new Vector3(0.9f, 0.9f, Half * 2), red);
+                foreach (var side in new[] { -1f, 1f })
+                {
+                    var edge = z + side * (Half - 0.2f);
+                    Build.Part(town, PrimitiveType.Cube, new Vector3(end, top / 2 + 4.8f, edge), new Vector3(1.1f, top + 9.6f, 1.1f), red, solid: true);
                     for (var cable = 1; cable <= 4; cable++)
                     {
-                        var reach = (end < across ? 1 : -1) * cable * 4.4f;
-                        var hang = Build.Part(town, PrimitiveType.Cube, new Vector3(end + reach / 2, 5.5f, edge), new Vector3(0.12f, Mathf.Sqrt(reach * reach + 81), 0.12f), steel).transform;
-                        hang.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(reach, 9) * Mathf.Rad2Deg);
+                        var reach = (end < (east + west) / 2 ? 1 : -1) * cable * 3.4f;
+                        var hang = Build.Part(town, PrimitiveType.Cube, new Vector3(end + reach / 2, top + 5.2f, edge), new Vector3(0.12f, Mathf.Sqrt(reach * reach + 64), 0.12f), steel).transform;
+                        hang.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(reach, 8) * Mathf.Rad2Deg);
                     }
                 }
             }
-            foreach (var end in new[] { from + 6, to - 6 })
-                Build.Part(town, PrimitiveType.Cube, new Vector3(end, 9.6f, z), new Vector3(0.9f, 0.9f, Half * 2), red);
         }
     }
 }

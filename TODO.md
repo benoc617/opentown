@@ -3,7 +3,7 @@
 Ideas parked for later, roughly in the order they came up.
 
 1. More vehicle models still (each is one entry in `VehicleSpecs` plus a model).
-2. Water, further: bridges high enough for boats to pass under, fishing from a boat, swimming.
+2. Water, further: fishing from a boat, swimming.
 3. Interiors for the remaining town buildings (one per block can be entered; the rest are solid with
    painted-on windows), and something to do on the upper floors.
 4. Friends: let a home's owner allow other players through their locked doors.
@@ -27,6 +27,7 @@ Ideas parked for later, roughly in the order they came up.
 
 ## Done
 
+- Bridges raised on approaches so boats pass underneath.
 - A relay for play across networks, steadier motion for joined players, other players' fishing floats, and a version check on joining.
 - Hairstyles, saved outfits, text entry without a keyboard, and switching character from the game menu.
 - Old Town: traffic lights where streets meet the ring road, and five halls to walk into.

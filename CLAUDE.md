@@ -44,7 +44,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Roads.cs` — `RoadGraph`: junctions, the stretches between them, and sidewalk points either side. Cars, pedestrians and routing all use it, so streets can run at any angle. The 5x5 grid's junctions come first (index `column * 5 + row`), then Old Town's.
   - `Signals.cs` — traffic lights on mast arms and walk signs for the grid, all on one 48-second clock (`Clock`, `Rate`). A walk sign shows white for 15 seconds, then flashes for the 9 the slowest walker needs before the cross traffic's green.
   - `OldTown.cs` — the district north of the grid: ring road, diagonal avenues, prism and round buildings, four enterable towers (one a café), five six- and eight-sided halls to walk into (`OldTown.Hall`), lights where streets meet the ring, and a roundabout at the plaza. The roundabout's junctions are joined with `RoadGraph.OneWay`, which has no sidewalks or road surface of its own.
-  - `West.cs` — the river down the grid's west side (sloped banks, deep enough to drown in), three bridges at Z = -120, 0 and 120, and the district on the far bank. Its junctions come after Old Town's in the road network.
+  - `West.cs` — the river down the grid's west side (sloped banks, deep enough to drown in), three raised bridges at Z = -120, 0 and 120 (deck 2.4 m up on 36 m approaches, clear for boats), and the district on the far bank. Its junctions come after Old Town's in the road network.
   - `Water.cs` — `Water.Depth(point)` for the sea, river and lake; the lake basin; `Dock`s (the marina and one per stretch of river and on the lake) and their moorings. Boats (`VehicleSpec.Floats`) go only where the water is at least `Water.Navigable` deep.
   - `Tower.cs` — the one building per block you can enter: shop at street level, floors joined by a zig-zag stairwell and an elevator, glass all round, a hut with a door onto the roof. Another building per block is solid with a roof ladder.
   - `Figure.cs` — the jointed figure every person uses (lathed parts from `Build.Lathe`, poses, clothing covers), plus `Appearance`, `Garment` and the `Looks` ranges they index.
@@ -103,7 +103,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - A parked vehicle's origin rests about 5 cm below the ground, so a zone that vehicles are tested against must start below y = 0 (`AutoShop.Zone`).
 - Anything a player sees that the host decides must be written in a `Describe` and read in the matching `Mirror`, in the same order, or a joined device shows stale or garbled state. New HUD state goes in `Player.DescribeHud`.
 - Hints are worded per device with `Player.Says(keys, pad, touch)`; never name a key in a string a touch or gamepad player will read.
-- Nothing solid may have an edge or face exactly at road level where vehicles drive: a fast vehicle's underside catches it and is wrecked. Bridge decks slope away under the ground at each end and the riverbanks sit 6 cm low for this. `Vehicle.LastCrash` says what was hit.
+- Nothing solid may have an edge or face exactly at road level where vehicles drive: a fast vehicle's underside catches it and is wrecked. Each bridge approach starts below the ground and rises through it, the deck and approaches tuck their ends inside each other, and the riverbanks sit 6 cm low for this. Coming down on a surface is forgiven up to `LandingSpeed`. `Vehicle.LastCrash` says what was hit.
 - A crash is judged by the speed into the surface hit (`Vehicle.OnCollisionEnter`), so driving onto a new collider at the same height is not one.
 - `Players[i]` is not the player in home `i`: homes are found by `player.Home`, since players on other devices take whichever is free.
 - Signals no longer assume a grid: each signalled junction has a main street (`RoadGraph.Axis`) and `RoadGraph.Main(node, direction)` says which phase a direction is in. "NorthSouth" in older names means "the main street".
@@ -142,7 +142,7 @@ The auto shop (south-east of the park, spanner icon) mends any vehicle you own a
 
 A vehicle you own is called "your Car" in its prompts. In the auto shop in someone else's vehicle, a line explains that it only works on ones you own.
 
-Boats: a rowboat ($500) and a speedboat ($6,000) are sold at the marina on the sea front (sail icon) and delivered to the buyer's own slip there. A free rowboat waits at each river dock and on the lake. Boats are boarded from a dock, stop at the shallows, and can't pass the bridges, so each stretch of river is its own water. There is no swimming. The bus is too long for a garage and lives on the driveway.
+Boats: a rowboat ($500) and a speedboat ($6,000) are sold at the marina on the sea front (sail icon) and delivered to the buyer's own slip there. A free rowboat waits at each river dock and on the lake. Boats are boarded from a dock, stop at the shallows, and pass under the bridges either side of the pier in mid-stream. There is no swimming. The bus is too long for a garage and lives on the driveway.
 
 Water over a person's neck or a vehicle's wheels drains health.
 

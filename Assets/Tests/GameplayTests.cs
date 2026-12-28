@@ -1243,15 +1243,17 @@ namespace OpenTown.Tests
             Assert.That((Passes(Town.RoadLines[0]), Passes(West.Columns[0])), Is.EqualTo((true, true)), "the way west is over the middle bridge");
 
             // On the bridge's sidewalk it is a dry walk; off it, the river is over a person's head.
-            player.Teleport(new Vector3(West.RiverEast + 6, 0, 7), 270);
-            yield return Hold(keys.wKey, 9);
+            player.Teleport(new Vector3(West.RiverEast + 45, 0, 7), 270);
+            yield return Hold(keys.wKey, 8);
+            Assert.That(player.transform.position.y, Is.EqualTo(West.DeckHeight).Within(0.3f), "by now they are up on the deck");
+            yield return Hold(keys.wKey, 8);
             Assert.That((player.transform.position.x < West.RiverWest, player.Health), Is.EqualTo((true, Character.MaxHealth)));
 
             // Riding over is as uneventful: nobody is thrown where the road meets the deck.
             var bicycle = game.Vehicles.First(v => v.Kind == VehicleKind.Bicycle);
-            bicycle.Place(new Vector3(West.RiverEast + 15, 0, -2.5f), 270);
+            bicycle.Place(new Vector3(West.RiverEast + 45, 0, -2.5f), 270);
             yield return Board(bicycle);
-            yield return Hold(keys.wKey, 6);
+            yield return Hold(keys.wKey, 9);
             Assert.That((player.Vehicle, bicycle.transform.position.x < West.RiverWest, player.Health), Is.EqualTo((bicycle, true, Character.MaxHealth)));
             yield return Tap(keys.enterKey);
 
@@ -1448,6 +1450,16 @@ namespace OpenTown.Tests
             yield return Tap(keys.enterKey);
             yield return new WaitForSeconds(0.5f);
             Assert.That((player.Riding, Water.Depth(player.transform.position), player.Health), Is.EqualTo((false, 0f, Character.MaxHealth)));
+
+            // A speedboat runs the length of the river: the bridges stand clear of the water.
+            var fast = Vehicle.Spawn(game, VehicleKind.Speedboat, new Vector3(West.RiverWest + 14, Town.WaterLevel - Water.Draught, -175), 0);
+            yield return Board(fast);
+            yield return Hold(keys.wKey, 5);
+            Assert.That((fast.transform.position.z > West.Bridges[0] + 15, fast.Health), Is.EqualTo((true, fast.MaxHealth)), fast.LastCrash);
+            yield return Hold(keys.spaceKey, 2.5f);
+            yield return Tap(keys.enterKey);
+            game.Vehicles.Remove(fast);
+            Object.Destroy(fast.gameObject);
 
             // A bought boat is delivered to the buyer's own slip at the marina.
             player.Earn(6000);

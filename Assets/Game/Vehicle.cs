@@ -156,6 +156,8 @@ namespace OpenTown
         public Vector3 Seat => transform.TransformPoint(0, 0.05f, -0.2f);
 
         const float ClimbRate = 8, SinkLimit = -10, FloodRate = 25;
+        /// A vehicle can come down on its wheels this fast, off a hump or a kerb, without it counting as a crash.
+        const float LandingSpeed = 12;
         const float StrikeSpeed = 4, StrikeReach = 0.6f, StrikeDamage = 2.5f, CrashSpeed = 5, CrashDamage = 3, RiderDamage = 4;
         const int Scenery = ~(1 << Build.ActorLayer);
 
@@ -296,13 +298,15 @@ namespace OpenTown
         {
             // Only the speed going into the surface counts: rolling onto a bridge deck or a kerb is no crash.
             var impact = collision.contactCount == 0 ? 0 : Mathf.Abs(Vector3.Dot(collision.relativeVelocity, collision.GetContact(0).normal));
-            if (collision.collider is CharacterController || impact <= CrashSpeed) return;
+            // Coming down onto a surface is forgiven far more than running into one.
+            var spare = collision.contactCount > 0 && collision.GetContact(0).normal.y > 0.7f ? LandingSpeed : CrashSpeed;
+            if (collision.collider is CharacterController || impact <= spare) return;
             LastCrash = $"{collision.collider.name} at {collision.GetContact(0).point:0.0}, normal {collision.GetContact(0).normal:0.00}, {impact:0} m/s";
             Sound.Play(Sfx.Crash, transform.position, impact / 20);
             // Nothing protects someone on a bicycle or motorcycle: a crash pitches them over the handlebars.
             if (ShowsRider && !Floats && Driver != null)
-                Driver.Unseat((impact - CrashSpeed) * RiderDamage, transform.forward * (impact * 0.6f) + Vector3.up * 5);
-            if (impact > CrashSpeed) Damage((impact - CrashSpeed) * CrashDamage);
+                Driver.Unseat((impact - spare) * RiderDamage, transform.forward * (impact * 0.6f) + Vector3.up * 5);
+            Damage((impact - spare) * CrashDamage);
         }
 
         /// A clear spot beside the vehicle, or on top of it when both sides are blocked.

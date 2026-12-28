@@ -59,23 +59,34 @@ namespace OpenTown
         public static void Create(Transform town, TownLayout layout, int firstEdge)
         {
             var roads = layout.Roads;
-            for (var edge = firstEdge; edge < roads.Edges.Count; edge++)
+            // A stretch of level road from one point to another, with its centre line stopping short of each end by a gap.
+            void Lay(Vector3 a, Vector3 b, float near, float far)
             {
-                Vector3 a = roads.Nodes[roads.Edges[edge].a], b = roads.Nodes[roads.Edges[edge].b];
                 var turn = Quaternion.LookRotation(b - a);
                 var aside = turn * Vector3.right * RoadGraph.WalkOffset;
                 var length = Vector3.Distance(a, b);
                 void Strip(Vector3 offset, float height, float width, Color color) =>
                     Build.Part(town, PrimitiveType.Cube, (a + b) / 2 + offset + Vector3.up * height, new Vector3(width, 0.04f, length), color).transform.localRotation = turn;
                 Strip(Vector3.zero, Town.RoadHeight, RoadGraph.HalfWidth * 2, asphalt);
-                // The centre line stops short of each end, further at the plaza, whose junction is twice the size.
-                float near = Town.CenterLineGap, far = Town.CenterLineGap;
                 if (length > near + far + 2)
                     foreach (var side in new[] { -0.17f, 0.17f })
                         Build.Part(town, PrimitiveType.Cube, a + turn * new Vector3(side, Town.MarkingHeight, (near + length - far) / 2),
                             new Vector3(0.14f, 0.04f, length - near - far), Town.CenterLine).transform.localRotation = turn;
                 Strip(aside, Town.PavingHeight, 2.5f, paving);
                 Strip(-aside, Town.PavingHeight, 2.5f, paving);
+            }
+            for (var edge = firstEdge; edge < roads.Edges.Count; edge++)
+            {
+                Vector3 a = roads.Nodes[roads.Edges[edge].a], b = roads.Nodes[roads.Edges[edge].b];
+                if (!West.Crosses(a, b))
+                {
+                    Lay(a, b, Town.CenterLineGap, Town.CenterLineGap);
+                    continue;
+                }
+                // Over the river the road is the bridge's own; the level part stops where each approach rises out of the ground.
+                var (eastEnd, westEnd) = a.x > b.x ? (a, b) : (b, a);
+                Lay(eastEnd, new Vector3(West.RiverEast - West.Setback + West.Approach - West.RampFoot, 0, eastEnd.z), Town.CenterLineGap, 0);
+                Lay(new Vector3(West.RiverWest + West.Setback - West.Approach + West.RampFoot, 0, westEnd.z), westEnd, 0, Town.CenterLineGap);
             }
             // Asphalt lies over paving, so a sidewalk never shows on top of a street it meets. At each junction
             // a disc of paving rounds off the sidewalk corners and a disc of asphalt fills the middle.

@@ -60,7 +60,7 @@ namespace OpenTown
             yield return new Vector3(Lake.xMax - 14, Town.WaterLevel, Lake.center.y);
         }
 
-        /// One dock in each stretch of river between the bridges, which are too low to pass under.
+        /// A dock in each stretch of river between the bridges.
         public static readonly float[] RiverDocks = { -160, -60, 60, 200 };
         public const float MarinaZ = 15;
 
