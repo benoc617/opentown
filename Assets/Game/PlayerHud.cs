@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenTown
@@ -18,7 +19,7 @@ namespace OpenTown
             GUI.skin.box.normal.background = Build.Backing;
             GUI.skin.box.normal.textColor = Color.white;
             GUI.color = Faded(Color.white);
-            var text = new GUIStyle(GUI.skin.box) { fontSize = (int)unit, alignment = TextAnchor.MiddleCenter };
+            var text = Style(true, (int)unit, TextAnchor.MiddleCenter);
             // GUI space runs top-down; camera rects run bottom-up.
             GUI.BeginGroup(new Rect(area.x, Screen.height - area.yMax, area.width, area.height));
 
@@ -68,7 +69,7 @@ namespace OpenTown
         /// What is in each hand and the backpack, at the bottom right.
         void DrawInventory(Rect area, float unit)
         {
-            var small = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.75f), alignment = TextAnchor.MiddleLeft };
+            var small = Style(true, (int)(unit * 0.75f), TextAnchor.MiddleLeft);
             // Each line leaves room at its start for a picture of what it is.
             string Hand(string key, Item? held) => $"       {key}  {(held is { } item ? Items.Name(item) : "empty")}";
             var contents = string.Join(", ", System.Linq.Enumerable.Select(Pack.Contents, entry => $"{Items.Name(entry.item)} x{entry.count}"));
@@ -135,7 +136,7 @@ namespace OpenTown
         void DrawGear(Rect area, float unit)
         {
             var box = GearBox(area.width);
-            GUI.Box(box, $"        Menu    {Says("Tab", "Start", "")}", new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.8f), alignment = TextAnchor.MiddleLeft });
+            GUI.Box(box, $"        Menu    {Says("Tab", "Start", "")}", Style(true, (int)(unit * 0.8f), TextAnchor.MiddleLeft));
             // Two squares, one turned an eighth, make the teeth; a dark middle makes it a cog.
             var hub = new Vector2(box.x + unit * 1.1f, box.center.y);
             var tooth = new Rect(hub.x - unit * 0.42f, hub.y - unit * 0.42f, unit * 0.84f, unit * 0.84f);
@@ -152,7 +153,7 @@ namespace OpenTown
         /// The touch buttons, each labelled with the key it stands in for, and the stick while a thumb is on it.
         void DrawTouchPad(float unit)
         {
-            var label = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.8f), alignment = TextAnchor.MiddleCenter };
+            var label = Style(true, (int)(unit * 0.8f), TextAnchor.MiddleCenter);
             Rect Flip(Rect box) => new(box.x, Screen.height - box.yMax, box.width, box.height);
             TouchPad.Modal = Panel != null;
             foreach (TouchPad.Button button in System.Enum.GetValues(typeof(TouchPad.Button)))
@@ -178,9 +179,9 @@ namespace OpenTown
         /// The open panel: a title, its rows with the chosen one marked, and how to work it.
         void DrawPanel(Rect area, float unit)
         {
-            var line = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.85f), alignment = TextAnchor.MiddleLeft };
-            var note = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.7f), alignment = TextAnchor.MiddleCenter, wordWrap = true };
-            var width = Mathf.Min(unit * 18, area.width - unit * 2);
+            var line = Style(true, (int)(unit * 0.85f), TextAnchor.MiddleLeft);
+            var note = Style(true, (int)(unit * 0.7f), TextAnchor.MiddleCenter, wrap: true);
+            var width = PanelWidth(area.width);
             var left = area.width - width - unit;
             GUI.Box(new Rect(left, unit * 3, width, unit * 1.7f), Panel.Title, new GUIStyle(line) { alignment = TextAnchor.MiddleCenter });
             var rows = Panel.Rows();
@@ -204,7 +205,7 @@ namespace OpenTown
         /// A list to choose from, with the highlighted row marked.
         void DrawMenu(Rect area, float unit)
         {
-            var row = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.85f), alignment = TextAnchor.MiddleLeft };
+            var row = Style(true, (int)(unit * 0.85f), TextAnchor.MiddleLeft);
             for (var i = 0; i < Menu.Length; i++)
             {
                 GUI.color = Faded(i == MenuChoice ? Color.yellow : Color.white);
@@ -249,7 +250,7 @@ namespace OpenTown
 
             if (!MapOpen) return;
             // Key to the icons, down the right-hand side of the map; on a touchscreen the left, clear of the buttons.
-            var entry = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.75f), alignment = TextAnchor.MiddleLeft };
+            var entry = Style(true, (int)(unit * 0.75f), TextAnchor.MiddleLeft);
             var kinds = new[] { (MapIcon.Home, "Home"), (MapIcon.VehicleStore, "Vehicle store"), (MapIcon.FishMarket, "Fish market"), (MapIcon.Diner, "Diner"), (MapIcon.Grocery, "Grocery"), (MapIcon.Clothes, "Clothes"), (MapIcon.AutoShop, "Auto shop"), (MapIcon.Cafe, "Café"), (MapIcon.Marina, "Marina"), (MapIcon.Post, "Post office"), (MapIcon.Toys, "Toy shop"), (MapIcon.Taxi, "Taxi rank"), (MapIcon.Board, "Missions"), (MapIcon.Shop, "Shop") };
             for (var i = 0; i < kinds.Length; i++)
             {
@@ -262,7 +263,7 @@ namespace OpenTown
             var keys = Says("Mouse or WASD: move   Space: next place   Click or Enter: go there   Right-click or Shift: clear   M: close",
                 "Stick: move   A: next place   Y: go there   B: clear   Select: close", "Tap: go there   Jump: next place   Down: clear   Map: close");
             Caption(keys, frame.yMax + unit * 0.3f, area.width, text);
-            GUI.Label(new Rect(frame.x, frame.y - unit * 1.2f, frame.width, unit), game.Layout.District.Map.credit, new GUIStyle(GUI.skin.label) { fontSize = (int)(unit * 0.55f), alignment = TextAnchor.MiddleCenter });
+            GUI.Label(new Rect(frame.x, frame.y - unit * 1.2f, frame.width, unit), game.Layout.District.Map.credit, Style(false, (int)(unit * 0.55f), TextAnchor.MiddleCenter));
         }
 
         /// Text pinned over a place in the world, shrinking with distance.
@@ -272,9 +273,19 @@ namespace OpenTown
             if (screen.z < 0.5f || screen.z > range) return;
             var area = View.pixelRect;
             var scale = Mathf.Clamp(18 / screen.z, 0.8f, 1.2f);
-            var tag = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.8f * scale), alignment = TextAnchor.MiddleCenter };
+            var tag = Style(true, (int)(unit * 0.8f * scale), TextAnchor.MiddleCenter);
             var width = unit * (2 + words.Length * 0.5f) * scale;
             GUI.Box(new Rect(screen.x - area.x - width / 2, area.yMax - screen.y - unit * 0.7f * scale, width, unit * 1.4f * scale), words, tag);
+        }
+
+        readonly Dictionary<(bool, int, TextAnchor, bool), GUIStyle> styles = new();
+
+        /// A text style, made once for each size and kept: building one on every repaint is steady garbage.
+        GUIStyle Style(bool box, int size, TextAnchor anchor, bool wrap = false)
+        {
+            if (!styles.TryGetValue((box, size, anchor, wrap), out var style))
+                styles[(box, size, anchor, wrap)] = style = new GUIStyle(box ? GUI.skin.box : GUI.skin.label) { fontSize = size, alignment = anchor, wordWrap = wrap };
+            return style;
         }
 
         const float MilesAnHour = 2.237f;

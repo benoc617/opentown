@@ -49,7 +49,7 @@ namespace OpenTown
         protected void Flourish(bool right) => (strikeHand, strikeUntil) = (right ? 1 : 0, Time.time + StrikeTime);
 
         Vector3 lastPlace, toldPlace, toldFrom;
-        float toldAt, toldEvery = 0.05f;
+        Beat told;
         int toldLook;
         float fallSpeed, tumble, recovery;
         Vector3 momentum, rollDirection = Vector3.forward;
@@ -107,10 +107,7 @@ namespace OpenTown
         /// Moves a copy smoothly toward where the host last said it was.
         protected void Glide()
         {
-            // Steadily from where it was to where it was last said to be, in the time between tellings, and a
-            // little on past that if the next one is late.
-            var along = Mathf.Min((Time.unscaledTime - toldAt) / toldEvery, 1.4f);
-            transform.position = Vector3.Distance(toldFrom, toldPlace) > 8 ? toldPlace : Vector3.LerpUnclamped(toldFrom, toldPlace, along);
+            transform.position = Vector3.Distance(toldFrom, toldPlace) > 8 ? toldPlace : Vector3.LerpUnclamped(toldFrom, toldPlace, told.Along);
         }
 
         /// Writes what another device needs to draw this character. Mirror reads it back in the same order.
@@ -138,7 +135,7 @@ namespace OpenTown
         public virtual void Mirror(BinaryReader reader, System.Func<int, Vehicle> vehicles)
         {
             (toldFrom, toldPlace) = (transform.position, reader.Point());
-            (toldEvery, toldAt) = (Mathf.Clamp(Time.unscaledTime - toldAt, 0.03f, 0.25f), Time.unscaledTime);
+            told.Mark();
             model.SetLocalPositionAndRotation(reader.Point(), reader.Turn());
             model.gameObject.SetActive(reader.ReadBoolean());
             (Stance, Pace, Health) = ((Pose)reader.ReadByte(), reader.ReadSingle(), reader.ReadSingle());

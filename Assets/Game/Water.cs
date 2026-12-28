@@ -34,7 +34,7 @@ namespace OpenTown
         /// How far a boat's keel sits below the surface, and the least water one needs under it.
         public const float Draught = 0.3f, Navigable = 0.45f;
 
-        static readonly Color mud = new(0.5f, 0.45f, 0.34f), water = new(0.22f, 0.5f, 0.74f, 0.6f), plank = new(0.6f, 0.45f, 0.28f),
+        static readonly Color mud = Palette.Mud, water = Palette.River, plank = new(0.6f, 0.45f, 0.28f),
             post = new(0.36f, 0.27f, 0.18f), reed = new(0.35f, 0.5f, 0.22f), rock = new(0.55f, 0.55f, 0.56f);
 
         /// How deep the bed lies below the ground at a point: zero on land.

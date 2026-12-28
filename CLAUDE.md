@@ -64,9 +64,13 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `PlayerHud.cs` — the on-screen display: health, cash, prompts, health bars, and the map's rim and compass.
   - `MapView.cs` — each player's map: an overhead camera turned to their view, with markers on a private layer (27 to 30).
   - `Npc.cs` — townspeople who walk the sidewalks or drive in the right-hand lane. Drivers stop for red and yellow lights; walkers only start a signalled crossing on a walk sign.
-  - `Vehicle.cs` — `VehicleSpecs` holds one `VehicleSpec` per model (price, size, hit points, top speed, acceleration, braking, turning, flags); a new model is an entry there plus a case in `CreateModel`. Also arcade ground vehicles and the helicopter, crash damage, wrecks, and striking people on foot.
+  - `VehicleSpecs.cs` — `VehicleKind`, `Tune`, `VehicleSave`, and `VehicleSpecs`, which holds one `VehicleSpec` per model (price, size, hit points, top speed, acceleration, braking, turning, flags). A new model is an entry there plus a case in `CreateModel`.
+  - `VehicleModels.cs` — `Vehicle.CreateModel`: how each model is put together from primitives.
+  - `Vehicle.cs` — arcade ground vehicles, boats and the helicopter: driving, grip, crash damage, wrecks, and striking people on foot.
   - `AutoShop.cs` — the drive-in garage (`Town.AutoSite`): repairs any owned vehicle inside its `Zone`; its panel repaints and sells `Tune` levels.
   - `Sound.cs` — sound effects (`Sfx`), synthesised on first use; `Sound.Play(kind, place)` for events, `Sound.Loop` for engines. Only the first player's camera listens.
+  - `Wire.cs` — the pieces under online play: `Wire` (reading and writing the shapes that are sent), `Link` (one framed TCP connection), `Peer` (a player on another device as the host sees them) and `Beat` (the pace a copy glides at between updates).
+  - `Palette.cs` — the colours more than one builder uses (asphalt, paving, grass, steel and so on). Take a shared colour from here; keep one-off colours local.
   - `Net.cs`, `PlayerNet.cs` — online play. The host runs the whole town; a joining device (`Game.Joining`) builds the same town, sends its `Controls`, and draws what the host describes 20 times a second. On that device every character and vehicle is a `Puppet` moved by `Mirror`, which reads exactly what the matching `Describe` wrote. TCP on port 47600; hosts announce themselves by UDP broadcast on 47601. For players on other networks, `Tools/relay.py` (run on a machine both can reach, port 47700) pairs a host and a joiner by a five-letter code and then only copies bytes; `Session.Publish` and a `CODE@relay` join address use it. `Session.Version` must go up whenever what is sent changes.
   - `TouchPad.cs` — on-screen stick and buttons for a touchscreen, named for what they do.
   - `Jobs.cs` — `TaxiService` (fares for whoever drives a taxi) and `DeliveryJob` (timed rounds to `TownLayout.Addresses`; parcels from the post office, pizzas from the diner).
@@ -121,7 +125,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - Nothing solid may have an edge or face exactly at road level where vehicles drive: a fast vehicle's underside catches it and is wrecked. Each bridge approach starts below the ground and rises through it, the deck and approaches tuck their ends inside each other, and the riverbanks sit 6 cm low for this. Coming down on a surface is forgiven up to `LandingSpeed`. `Vehicle.LastCrash` says what was hit.
 - A crash is judged by the speed into the surface hit (`Vehicle.OnCollisionEnter`), so driving onto a new collider at the same height is not one.
 - `Players[i]` is not the player in home `i`: homes are found by `player.Home`, since players on other devices take whichever is free.
-- Signals no longer assume a grid: each signalled junction has a main street (`RoadGraph.Axis`) and `RoadGraph.Main(node, direction)` says which phase a direction is in. "NorthSouth" in older names means "the main street".
+- Signals no longer assume a grid: each signalled junction has a main street (`RoadGraph.Axis`) and `RoadGraph.Main(node, direction)` says which phase a direction is in.
 - Tests call `game.Populate(0, 0)` first so townspeople and traffic can't wander into them.
 - In tests, queue one input event per frame (`Hold` and `Tap` do this). Two in one frame overwrite each other's key state.
 - Unity 6.7 warns on static state (UAL0010/UAL0013). Mark such types `[AutoStaticsCleanup]` and `partial`.
@@ -175,7 +179,7 @@ Online: from the game menu a town can be opened to others on the same network, w
 
 More work: driving a taxi (one waits at the rank by the vehicle store; they are also for sale) finds fares waiting at a kerb, marked on the map, and pays $20 plus 15 cents a metre on arrival. A parcel round from the post office or a pizza round from the diner gives four deliveries and four minutes: $30 a door and a bonus for time left. The sea gives fish ($20) and now and then tuna ($80); the river trout ($30) and pike ($60); the lake bass ($35) and catfish ($70).
 
-Every fare has a clock set from the length of the road at 12 m/s plus 6 seconds: a late pickup loses the fare, a late drop-off loses the pay, and each second to spare is a $1 tip (`TaxiService.Pace`, `Grace`, `Tip`).
+Every fare has a clock set from the length of the road at 12 m/s plus 6 seconds: a late pickup loses the fare, a late drop-off loses the pay, and each second to spare is a $1 tip (`TaxiService.Pace`, `Grace`, `TipRate`).
 
 Missions come from the notice board at the park's south-west corner (pink "!" on the map): Getting your bearings ($100, a tour of four shops), Gone fishing ($150, three fish sold at the market), River pilot ($250, a boat under all three bridges), Water fight ($300, soak three challengers in the park) and The number 9 ($400, a four-stop bus route in three and a half minutes). The board also gives up the one in hand.
 

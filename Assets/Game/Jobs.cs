@@ -17,7 +17,7 @@ namespace OpenTown
         /// for getting going and pulling up. A car flat out does 28, so lights and corners leave little to spare.
         public float Pace = 12, Grace = 6;
         /// What a fare tips for each second left on the clock at the door.
-        public const int Tip = 1;
+        public const int TipRate = 1;
 
         class Fare
         {
@@ -57,7 +57,7 @@ namespace OpenTown
                 var stopped = Mathf.Abs(cab.Speed) < 1;
                 var left = Mathf.Max(0, fare.Due - Time.time);
                 driver.Instruct(this, "Taxi",
-                    fare.Aboard ? $"Take your fare to the marker and stop there before the clock runs out. Each second to spare is a ${Tip} tip."
+                    fare.Aboard ? $"Take your fare to the marker and stop there before the clock runs out. Each second to spare is a ${TipRate} tip."
                         : "Drive to the marker and stop beside your fare before they give up waiting.",
                     "Get out of the cab at any time to stop taking fares.", fare.Aboard ? $"${Pay(fare)} fare" : "pick up your fare", fare.Due);
                 if (left <= 0)
@@ -84,7 +84,7 @@ namespace OpenTown
                 else
                 {
                     if (!stopped || Vector3.Distance(cab.transform.position, fare.Dropoff) > StopWithin) continue;
-                    var tip = (int)left * Tip;
+                    var tip = (int)left * TipRate;
                     driver.Earn(Pay(fare) + tip);
                     driver.Say($"Fare paid: ${Pay(fare)} and a ${tip} tip");
                     driver.Dismiss(this);

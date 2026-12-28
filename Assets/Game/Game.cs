@@ -570,7 +570,7 @@ namespace OpenTown
 
         void Furnish(Home home, List<Upgrade> owned)
         {
-            foreach (Upgrade upgrade in System.Enum.GetValues(typeof(Upgrade))) home.Install(upgrade, owned.Contains(upgrade));
+            foreach (var upgrade in HomeUpgrades.All) home.Install(upgrade, owned.Contains(upgrade));
         }
 
         public string Record(Player player) => JsonUtility.ToJson(new CharacterSave
@@ -578,7 +578,7 @@ namespace OpenTown
             Id = player.SaveId, Look = player.Look, Closet = player.Closet, Worn = player.Worn, Outfits = player.Outfits, Missions = player.Finished, Cash = player.Cash,
             Left = (int?)player.Pack.Left ?? -1, Right = (int?)player.Pack.Right ?? -1,
             Pack = player.Pack.Contents.SelectMany(entry => Enumerable.Repeat(entry.item, entry.count)).ToList(),
-            Upgrades = System.Enum.GetValues(typeof(Upgrade)).Cast<Upgrade>().Where(player.Home.Owns).ToList(),
+            Upgrades = HomeUpgrades.All.Where(player.Home.Owns).ToList(),
             Garage = Vehicles.Where(v => v.Owner == player).Select(v => v.State).ToList(),
         });
 

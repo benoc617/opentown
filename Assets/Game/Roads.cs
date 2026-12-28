@@ -27,7 +27,7 @@ namespace OpenTown
         {
             public int To;
             /// A crossing governed by a walk sign, and whether the road it crosses is the junction's main street.
-            public bool Signalled, CrossesNorthSouth;
+            public bool Signalled, CrossesMain;
         }
 
         public readonly List<WalkNode> Walk = new();
@@ -126,7 +126,7 @@ namespace OpenTown
         {
             var step = Walk[b].At - Walk[a].At;
             // A step across the main street runs square to it.
-            var link = new WalkLink { Signalled = signalled, CrossesNorthSouth = Mathf.Abs(Vector3.Dot(step, Vector3.Cross(Vector3.up, axis))) > Mathf.Abs(Vector3.Dot(step, axis)) };
+            var link = new WalkLink { Signalled = signalled, CrossesMain = Mathf.Abs(Vector3.Dot(step, Vector3.Cross(Vector3.up, axis))) > Mathf.Abs(Vector3.Dot(step, axis)) };
             link.To = b;
             Walk[a].Links.Add(link);
             link.To = a;

@@ -27,7 +27,7 @@ namespace OpenTown
         Transform root;
         Color paint;
         static readonly Color inner = new(0.86f, 0.84f, 0.8f), floor = new(0.8f, 0.72f, 0.58f), wood = new(0.5f, 0.35f, 0.22f),
-            awning = new(0.9f, 0.25f, 0.3f), concrete = new(0.62f, 0.62f, 0.6f);
+            awning = new(0.9f, 0.25f, 0.3f), concrete = Palette.Concrete;
 
         /// Even flights climb toward +Z in lane A; odd ones come back toward -Z in lane B.
         static bool Rises(int flight) => flight % 2 == 0;

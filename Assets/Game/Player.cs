@@ -62,7 +62,7 @@ namespace OpenTown
             }
         }
 
-        static float HudUnit => Mathf.Max(14f, Screen.height / 36f);
+        public static float HudUnit => Mathf.Max(14f, Screen.height / 36f);
 
         const float PanelView = 3.4f;
         const float WalkSpeed = 6, ClimbSpeed = 4, ReachDistance = 2.5f, SpotReach = 1.8f, BailSpeed = 5, BailDamage = 0.8f;

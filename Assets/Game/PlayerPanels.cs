@@ -171,9 +171,17 @@ namespace OpenTown
         /// Where a panel's row is drawn, in the player's own view with Y down. Taps are tested against the same box.
         static Rect PanelRow(int index, float viewWidth)
         {
-            var unit = HudUnit;
-            var width = Mathf.Min(unit * 18, viewWidth - unit * 2);
+            var (unit, width) = (HudUnit, PanelWidth(viewWidth));
             return new Rect(viewWidth - width - unit, unit * (5 + index * 1.7f), width, unit * 1.5f);
+        }
+
+        static float PanelWidth(float viewWidth) => Mathf.Min(HudUnit * 18, viewWidth - HudUnit * 2);
+
+        /// The middle of a panel row when one player has the whole screen, in screen coordinates.
+        public static Vector2 RowOnScreen(int index)
+        {
+            var box = PanelRow(index, Screen.width);
+            return new Vector2(box.center.x, Screen.height - box.center.y);
         }
 
         public void StartTyping() => StartTyping(() => Look.Name, name => Look.Name = name, NameLength);

@@ -208,7 +208,7 @@ namespace OpenTown
         void Choose()
         {
             var ways = Roads.Walk[node].Links;
-            var open = ways.Where(way => way.To != previous && (!way.Signalled || game.Layout.Signals.Walk(way.CrossesNorthSouth))).ToList();
+            var open = ways.Where(way => way.To != previous && (!way.Signalled || game.Layout.Signals.Walk(way.CrossesMain))).ToList();
             if (open.Count == 0 && ways.All(way => way.To == previous)) open = ways;
             if (open.Count > 0) (previous, node) = (node, open[Random.Range(0, open.Count)].To);
         }
@@ -240,8 +240,8 @@ namespace OpenTown
 
             // A red or yellow light holds the car with its nose short of the crosswalk, unless it is already over the line.
             var toLine = length - StopLine - Vehicle.HalfLength - travelled;
-            var northSouth = Roads.Main(node, along);
-            var held = Roads.Signal[node] && !game.Layout.Signals.CarsGo(northSouth) && toLine > -1.5f && toLine < 4 + Vehicle.Speed * 1.2f;
+            var onMain = Roads.Main(node, along);
+            var held = Roads.Signal[node] && !game.Layout.Signals.CarsGo(onMain) && toLine > -1.5f && toLine < 4 + Vehicle.Speed * 1.2f;
 
             // Slowing with the distance left brings it to rest at the line, not wherever it first braked.
             if (held) limit = Mathf.Min(limit, Mathf.Max(0, toLine) * 1.2f);

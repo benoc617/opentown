@@ -16,7 +16,7 @@ namespace OpenTown
         public static readonly int[] Lit = { 2, 4, 5, 6, 7, 8, 10 };
         const int RingStops = 12;
 
-        static readonly Color asphalt = new(0.25f, 0.26f, 0.28f), paving = new(0.7f, 0.7f, 0.68f), glass = new(0.35f, 0.5f, 0.66f),
+        static readonly Color asphalt = Palette.Asphalt, paving = Palette.Paving, glass = Palette.Windows,
             slate = new(0.4f, 0.42f, 0.5f), stone = new(0.7f, 0.69f, 0.65f);
 
         static readonly Color[] paints =

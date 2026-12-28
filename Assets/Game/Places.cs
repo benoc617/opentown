@@ -31,6 +31,12 @@ namespace OpenTown
     /// byte: add at the end, eight at most.
     public enum Upgrade { Refrigerator, Couch, TV, GarageSpot }
 
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+    public static class HomeUpgrades
+    {
+        public static readonly Upgrade[] All = (Upgrade[])System.Enum.GetValues(typeof(Upgrade));
+    }
+
     public static class Upgrades
     {
         public static string Name(Upgrade upgrade) => upgrade == Upgrade.GarageSpot ? "Second garage spot" : upgrade.ToString();
@@ -111,6 +117,8 @@ namespace OpenTown
         public readonly List<Bounds> SafeZones = new();
         public FishMarket FishMarket;
         public ServiceJob Diner, Grocery, Cafe;
+        /// The counter jobs in the order they are sent to a joined device.
+        public ServiceJob[] Counters => new[] { Diner, Grocery, Cafe };
         public Sea Sea;
         public Vector3 ClothesCounter;
         public AutoShop AutoShop;
@@ -234,7 +242,7 @@ namespace OpenTown
         (string row, string offer)[] Catalog(Player player)
         {
             var catalog = new List<(string, string)>();
-            foreach (Upgrade upgrade in System.Enum.GetValues(typeof(Upgrade)))
+            foreach (var upgrade in HomeUpgrades.All)
             {
                 var (name, price) = (Upgrades.Name(upgrade), Upgrades.Price(upgrade));
                 var offer = Owns(upgrade) ? $"{name}: owned" : player.Cash < price ? "Not enough cash" : $"Buy {name} ${price}";

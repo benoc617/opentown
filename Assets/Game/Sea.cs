@@ -28,6 +28,7 @@ namespace OpenTown
     /// The fishing areas along the shore and the fish swimming in them.
     public class Sea : MonoBehaviour
     {
+        const float Watched = 90;
         public readonly List<FishingArea> Areas = new();
         Game game;
 
@@ -70,6 +71,8 @@ namespace OpenTown
             {
                 if (area.Stock == 0 && Time.time >= area.RestockAt && !Puppet) area.Stock = FishingArea.FullStock;
                 area.Patch.gameObject.SetActive(area.Stock > 0);
+                // Fish only swim where someone could see them.
+                if (!game.Players.Exists(player => (player.transform.position - area.Center).sqrMagnitude < Watched * Watched)) continue;
                 for (var i = 0; i < area.Fish.Length; i++)
                 {
                     // One fish shows for each left to catch, circling inside the patch.

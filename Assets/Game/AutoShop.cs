@@ -13,7 +13,7 @@ namespace OpenTown
 
         public static AutoShop Create(Transform town, TownLayout layout, Vector3 at)
         {
-            Color paint = new(0.75f, 0.76f, 0.78f), brand = MapView.IconColor(MapIcon.AutoShop), concrete = new(0.62f, 0.62f, 0.6f),
+            Color paint = new(0.75f, 0.76f, 0.78f), brand = MapView.IconColor(MapIcon.AutoShop), concrete = Palette.Concrete,
                 dark = new(0.2f, 0.21f, 0.23f), yellow = new(0.95f, 0.8f, 0.2f), red = new(0.8f, 0.15f, 0.15f);
             GameObject Box(float x, float y, float z, float sx, float sy, float sz, Color color, bool solid = false) =>
                 Build.Part(town, PrimitiveType.Cube, at + new Vector3(x, y, z), new Vector3(sx, sy, sz), color, solid);

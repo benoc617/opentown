@@ -44,6 +44,17 @@ namespace OpenTown.Tests
             base.TearDown();
         }
 
+        // A click is three events, each in its own frame: the pointer arrives, the button goes down, it comes up.
+        IEnumerator Click(Mouse mouse, Vector2 at)
+        {
+            Set(mouse.position, at, queueEventOnly: true);
+            yield return null;
+            Press(mouse.leftButton, queueEventOnly: true);
+            yield return null;
+            Release(mouse.leftButton, queueEventOnly: true);
+            yield return null;
+        }
+
         // Queued events land in the next frame's input update, so wasPressedThisFrame is seen by Update.
         IEnumerator Tap(UnityEngine.InputSystem.Controls.KeyControl key) => Hold(key, 0);
 
@@ -279,15 +290,15 @@ namespace OpenTown.Tests
 
                 signals.Clock = time;
                 if (signals.CarsGo(true) && signals.CarsGo(false)) faults.Add($"{time}: both directions have a green");
-                foreach (var crossesNorthSouth in new[] { true, false })
+                foreach (var crossesMain in new[] { true, false })
                 {
                     signals.Clock = time;
-                    var sign = signals.Sign(crossesNorthSouth);
+                    var sign = signals.Sign(crossesMain);
                     // The street being crossed carries the traffic that runs along it.
-                    if (sign != Crossing.Wait && At(time, crossesNorthSouth) != Lamp.Red) faults.Add($"{time}: {sign} while that street's traffic isn't stopped");
+                    if (sign != Crossing.Wait && At(time, crossesMain) != Lamp.Red) faults.Add($"{time}: {sign} while that street's traffic isn't stopped");
                     if (sign != Crossing.Walk) continue;
-                    if (crossesNorthSouth) walkTime += step;
-                    if (At(time + slowestCrossing, crossesNorthSouth) != Lamp.Red) faults.Add($"{time}: too late for the slowest walker to finish");
+                    if (crossesMain) walkTime += step;
+                    if (At(time + slowestCrossing, crossesMain) != Lamp.Red) faults.Add($"{time}: too late for the slowest walker to finish");
                 }
             }
 
@@ -1336,8 +1347,7 @@ namespace OpenTown.Tests
             yield return null;
             Assert.That(player.InventoryOpen, Is.True);
             var rows = player.Panel.Rows().Count;
-            var unit = Mathf.Max(14f, Screen.height / 36f);
-            var close = new Vector2(Screen.width - unit * 6, Screen.height - unit * (5 + (rows - 1) * 1.7f + 0.75f));
+            var close = Player.RowOnScreen(rows - 1) + Vector2.right * Player.HudUnit * 4;
             BeginTouch(4, close, queueEventOnly: true);
             yield return null;
             EndTouch(4, close, queueEventOnly: true);
@@ -1434,20 +1444,10 @@ namespace OpenTown.Tests
 
             // Escape frees the pointer; a click on the cog at the top right then opens the menu, and one on its last row closes it.
             yield return Tap(keys.escapeKey);
-            var unit = Mathf.Max(14f, Screen.height / 36f);
-            Set(mouse.position, new Vector2(Screen.width - unit * 4, Screen.height - unit * 1.4f), queueEventOnly: true);
-            yield return null;
-            Press(mouse.leftButton, queueEventOnly: true);
-            yield return null;
-            Release(mouse.leftButton, queueEventOnly: true);
-            yield return null;
+            var unit = Player.HudUnit;
+            yield return Click(mouse, new Vector2(Screen.width - unit * 4, Screen.height - unit * 1.4f));
             Assert.That(player.Panel?.Title, Is.EqualTo("Play together"));
-            Set(mouse.position, new Vector2(Screen.width - unit * 6, Screen.height - unit * (5 + (rows.Count - 1) * 1.7f + 0.75f)), queueEventOnly: true);
-            yield return null;
-            Press(mouse.leftButton, queueEventOnly: true);
-            yield return null;
-            Release(mouse.leftButton, queueEventOnly: true);
-            yield return null;
+            yield return Click(mouse, Player.RowOnScreen(rows.Count - 1));
             Assert.That(player.Panel, Is.Null);
         }
 

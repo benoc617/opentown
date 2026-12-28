@@ -34,8 +34,8 @@ namespace OpenTown
     public class District
     {
         const float Storey = 3.6f, LabelRange = 24;
-        static readonly Color glass = new(0.3f, 0.42f, 0.55f), lawn = new(0.45f, 0.72f, 0.38f), paving = new(0.7f, 0.7f, 0.68f),
-            steel = new(0.3f, 0.3f, 0.33f), stone = new(0.85f, 0.83f, 0.78f);
+        static readonly Color glass = new(0.3f, 0.42f, 0.55f), lawn = Palette.Lawn, paving = Palette.Paving,
+            steel = Palette.Steel, stone = new(0.85f, 0.83f, 0.78f);
 
         public DistrictMap Map { get; private set; }
         /// Where each of the map's junctions is in the road network.

@@ -10,181 +10,6 @@ using UnityEngine.InputSystem;
 
 namespace OpenTown
 {
-    public enum NetRole { Solo, Host, Client }
-
-    /// What a player is holding to play with, which decides how hints are worded.
-    public enum Device : byte { Keys, Pad, Touch }
-
-    /// Reading and writing the shapes the game sends, so both ends agree on the order.
-    public static class Wire
-    {
-        public static void Put(this BinaryWriter writer, Vector3 value)
-        {
-            writer.Write(value.x);
-            writer.Write(value.y);
-            writer.Write(value.z);
-        }
-
-        public static void Put(this BinaryWriter writer, Quaternion value)
-        {
-            writer.Write(value.x);
-            writer.Write(value.y);
-            writer.Write(value.z);
-            writer.Write(value.w);
-        }
-
-        /// A string that may be null.
-        public static void Text(this BinaryWriter writer, string value)
-        {
-            writer.Write(value != null);
-            if (value != null) writer.Write(value);
-        }
-
-        public static Vector3 Point(this BinaryReader reader) => new(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-        public static Quaternion Turn(this BinaryReader reader) => new(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-        public static string Text(this BinaryReader reader) => reader.ReadBoolean() ? reader.ReadString() : null;
-    }
-
-    /// One connection: whole messages in and out over TCP, never blocking the game for long.
-    public class Link
-    {
-        const int Largest = 4 << 20;
-
-        public bool Alive { get; private set; } = true;
-
-        readonly TcpClient socket;
-        readonly NetworkStream stream;
-        byte[] inbox = new byte[1 << 16];
-        int filled;
-
-        public Link(TcpClient socket)
-        {
-            this.socket = socket;
-            (socket.NoDelay, socket.SendTimeout) = (true, 250);
-            stream = socket.GetStream();
-        }
-
-        /// Sends one message: its length, its kind, then whatever write puts after.
-        /// True when the other end is taking what is sent. A state update is skipped when it isn't, since
-        /// writing to a full socket would hold up the whole game.
-        public bool Ready => Alive && socket.Client.Poll(0, SelectMode.SelectWrite);
-
-        public void Send(byte kind, Action<BinaryWriter> write = null)
-        {
-            if (!Alive) return;
-            using var memory = new MemoryStream();
-            using var writer = new BinaryWriter(memory);
-            writer.Write(0);
-            writer.Write(kind);
-            write?.Invoke(writer);
-            writer.Flush();
-            var bytes = memory.ToArray();
-            BitConverter.GetBytes(bytes.Length - 4).CopyTo(bytes, 0);
-            try
-            {
-                stream.Write(bytes, 0, bytes.Length);
-            }
-            catch (Exception problem) when (problem is IOException or SocketException or ObjectDisposedException)
-            {
-                Debug.Log($"Link lost while sending: {problem.Message}");
-                Alive = false;
-            }
-        }
-
-        /// Every whole message that has arrived since the last call.
-        public List<(byte kind, BinaryReader reader)> Receive()
-        {
-            var messages = new List<(byte, BinaryReader)>();
-            try
-            {
-                // Readable with nothing to read is how a closed connection shows itself.
-                if (socket.Client.Poll(0, SelectMode.SelectRead) && socket.Available == 0) Alive = false;
-                while (Alive && stream.DataAvailable)
-                {
-                    if (filled == inbox.Length) Array.Resize(ref inbox, inbox.Length * 2);
-                    var got = stream.Read(inbox, filled, inbox.Length - filled);
-                    if (got <= 0) Alive = false;
-                    filled += Mathf.Max(0, got);
-                }
-            }
-            catch (Exception problem) when (problem is IOException or SocketException or ObjectDisposedException)
-            {
-                Debug.Log($"Link lost while receiving: {problem.Message}");
-                Alive = false;
-            }
-
-            var at = 0;
-            while (filled - at >= 4)
-            {
-                var length = BitConverter.ToInt32(inbox, at);
-                if (length < 1 || length > Largest)
-                {
-                    Alive = false;
-                    break;
-                }
-                if (filled - at - 4 < length) break;
-                var body = new byte[length - 1];
-                Buffer.BlockCopy(inbox, at + 5, body, 0, body.Length);
-                messages.Add((inbox[at + 4], new BinaryReader(new MemoryStream(body))));
-                at += 4 + length;
-            }
-            Buffer.BlockCopy(inbox, at, inbox, 0, filled - at);
-            filled -= at;
-            return messages;
-        }
-
-        public void Close()
-        {
-            Alive = false;
-            socket.Close();
-        }
-    }
-
-    /// Someone playing on another device, as the host sees them.
-    public class Peer
-    {
-        public Link Link;
-        public Player Player;
-        public Device Device;
-        public string Saved;
-        /// When anything last arrived from this device.
-        public float Heard = Time.unscaledTime;
-        Controls latched;
-
-        /// Takes in the newest input. Presses are kept until the player has acted on them.
-        public void Latch(Controls input)
-        {
-            var kept = latched;
-            latched = input;
-            latched.Swipe += kept.Swipe;
-            latched.Interact |= kept.Interact;
-            latched.Map |= kept.Map;
-            latched.Next |= kept.Next;
-            latched.Previous |= kept.Previous;
-            latched.UseLeft |= kept.UseLeft;
-            latched.UseRight |= kept.UseRight;
-            latched.Inventory |= kept.Inventory;
-            latched.Click |= kept.Click;
-            latched.AltClick |= kept.AltClick;
-            latched.RowTap ??= kept.RowTap;
-        }
-
-        /// The input for this frame; anything that counts once is then forgotten.
-        public Controls Take()
-        {
-            var input = latched;
-            latched = new Controls { Move = input.Move, Look = input.Look, Throttle = input.Throttle, Jump = input.Jump, Descend = input.Descend, Pointer = input.Pointer, Aim = input.Aim };
-            return input;
-        }
-
-        /// A sound for this player alone, such as their own footsteps or a menu click.
-        public void Hear(Sfx sound) => Link.Send(Session.SoundMessage, writer =>
-        {
-            writer.Write((byte)sound);
-            writer.Write(true);
-        });
-    }
-
     /// A game's connection to others: hosting for players on other devices, or playing in someone else's game.
     /// The host runs the whole town. A client sends its controls and draws what the host describes.
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
@@ -561,12 +386,12 @@ namespace OpenTown
             var layout = game.Layout;
             writer.Write(layout.Signals.Clock);
             foreach (var home in layout.Homes)
-                writer.Write((byte)Enum.GetValues(typeof(Upgrade)).Cast<Upgrade>().Sum(upgrade => home.Owns(upgrade) ? 1 << (int)upgrade : 0));
+                writer.Write((byte)HomeUpgrades.All.Sum(upgrade => home.Owns(upgrade) ? 1 << (int)upgrade : 0));
             writer.Write((ushort)game.CashIds.Count);
             foreach (var coin in game.CashIds) writer.Write((ushort)coin);
             foreach (var elevator in layout.Elevators) elevator.Describe(writer);
             foreach (var area in layout.Sea.Areas) writer.Write((byte)area.Stock);
-            foreach (var job in new[] { layout.Diner, layout.Grocery, layout.Cafe }) job.Describe(writer);
+            foreach (var job in layout.Counters) job.Describe(writer);
 
             // Only what is near enough to matter is sent, plus every player and whatever they own or drive.
             var here = viewer.transform.position;
@@ -724,14 +549,14 @@ namespace OpenTown
             foreach (var home in layout.Homes)
             {
                 var owned = reader.ReadByte();
-                foreach (Upgrade upgrade in Enum.GetValues(typeof(Upgrade))) home.Install(upgrade, (owned & 1 << (int)upgrade) != 0);
+                foreach (var upgrade in HomeUpgrades.All) home.Install(upgrade, (owned & 1 << (int)upgrade) != 0);
             }
             var coins = new HashSet<int>();
             for (var left = reader.ReadUInt16(); left > 0; left--) coins.Add(reader.ReadUInt16());
             game.KeepCash(coins);
             foreach (var elevator in layout.Elevators) elevator.Mirror(reader);
             foreach (var area in layout.Sea.Areas) area.Stock = reader.ReadByte();
-            foreach (var job in new[] { layout.Diner, layout.Grocery, layout.Cafe }) job.Mirror(reader);
+            foreach (var job in layout.Counters) job.Mirror(reader);
 
             var present = new HashSet<int>();
             for (var left = reader.ReadUInt16(); left > 0; left--)

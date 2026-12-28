@@ -31,10 +31,10 @@ namespace OpenTown
 
         const float FloorSpacing = 3.5f;
 
-        static readonly Color grass = new(0.36f, 0.62f, 0.33f), park = new(0.45f, 0.72f, 0.38f),
-            asphalt = new(0.25f, 0.26f, 0.28f), paving = new(0.7f, 0.7f, 0.68f),
-            glass = new(0.35f, 0.5f, 0.66f), steel = new(0.3f, 0.3f, 0.33f),
-            block = new(0.55f, 0.55f, 0.6f), sand = new(0.87f, 0.8f, 0.58f), sea = new(0.2f, 0.48f, 0.78f, 0.6f);
+        static readonly Color grass = Palette.Grass, park = Palette.Lawn,
+            asphalt = Palette.Asphalt, paving = Palette.Paving,
+            glass = Palette.Windows, steel = Palette.Steel,
+            block = new(0.55f, 0.55f, 0.6f), sand = Palette.Sand, sea = new(0.2f, 0.48f, 0.78f, 0.6f);
 
         static readonly Color[] paints =
         {
@@ -290,7 +290,7 @@ namespace OpenTown
         /// The vehicle store: an office, a canopy over the vehicles for sale, and bays where purchases appear.
         static void Dealership(Transform town, TownLayout layout)
         {
-            Color brand = new(0.55f, 0.3f, 0.75f), concrete = new(0.62f, 0.62f, 0.6f);
+            Color brand = new(0.55f, 0.3f, 0.75f), concrete = Palette.Concrete;
             var lot = StoreCenter;
             layout.Store = lot + new Vector3(0, 0, 10);
             layout.Icons.Add((lot, MapIcon.VehicleStore, MapView.IconColor(MapIcon.VehicleStore)));

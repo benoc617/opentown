@@ -9,7 +9,7 @@ namespace OpenTown
         public const float RiverEast = -200, RiverWest = -240, BankWidth = 8, RiverDepth = 2.2f;
         public static readonly float[] Columns = { -300, -360 }, Bridges = { -120, 0, 120 };
 
-        static readonly Color mud = new(0.5f, 0.45f, 0.34f), water = new(0.22f, 0.5f, 0.74f, 0.6f), stone = new(0.72f, 0.71f, 0.68f),
+        static readonly Color mud = Palette.Mud, water = Palette.River, stone = new(0.72f, 0.71f, 0.68f),
             steel = new(0.32f, 0.36f, 0.42f), red = new(0.75f, 0.25f, 0.2f);
 
 
@@ -115,7 +115,7 @@ namespace OpenTown
         static void Bridge(Transform town, float z)
         {
             const float Half = 9.5f;
-            Color asphalt = new(0.25f, 0.26f, 0.28f), paving = new(0.7f, 0.7f, 0.68f);
+            Color asphalt = Palette.Asphalt, paving = Palette.Paving;
             float east = RiverEast - Setback, west = RiverWest + Setback, top = DeckHeight;
             // Where an approach meets the deck, each one's end slopes down inside the other. Square ends would
             // put an edge at road level at the very place vehicles cross from one to the other.

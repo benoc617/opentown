@@ -217,8 +217,10 @@ namespace OpenTown
             Lock(Tuft(0, 0.33f, -0.06f, 0.52f, 0.42f, 0.44f), 7);
             foreach (var side in new[] { -1, 1 })
             {
-                Build.Part(head, PrimitiveType.Sphere, new Vector3(side * 0.075f, 0.22f, 0.165f), new Vector3(0.07f, 0.075f, 0.04f), Color.white);
+                // Eyes are too small for their shadows to show, so they cast none.
+                Build.Part(head, PrimitiveType.Sphere, new Vector3(side * 0.075f, 0.22f, 0.165f), new Vector3(0.07f, 0.075f, 0.04f), Color.white).GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 irises.Add(Build.Part(head, PrimitiveType.Sphere, new Vector3(side * 0.075f, 0.22f, 0.18f), new Vector3(0.04f, 0.045f, 0.03f), Color.black).GetComponent<Renderer>());
+                irises[^1].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
 
             for (var i = 0; i < 2; i++)
