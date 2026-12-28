@@ -114,6 +114,7 @@ namespace OpenTown
             return false;
         }
         public District District;
+        public Subway Subway;
         public readonly List<Bounds> SafeZones = new();
         public FishMarket FishMarket;
         public ServiceJob Diner, Grocery, Cafe;

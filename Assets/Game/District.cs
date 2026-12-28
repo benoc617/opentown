@@ -16,13 +16,16 @@ namespace OpenTown
         public Site[] towers;
         public Named[] places;
         public Kerbside[] docks, stops;
+        public Site[] stations;
+        public Green[] parks;
         public Lane alley;
 
         /// A junction; one with `existing` at zero or above is a junction the town already has.
-        [Serializable] public class Junction { public int existing; public float x, z; public bool signal; }
+        [Serializable] public class Junction { public int existing; public float x, z, ax, az; public bool signal; }
         [Serializable] public class Road { public int a, b; public string name; public bool oneWay; }
         /// A solid building: corners as X and Z offsets from its own point, in pairs.
-        [Serializable] public class Outline { public long id; public string name, kind; public float x, z, height, r, g, b; public float[] outline; }
+        [Serializable] public class Outline { public long id; public string name, kind, use, style; public float x, z, height, r, g, b; public float[] outline; }
+        [Serializable] public class Green { public string name; public float x, z, width, depth; public bool court; }
         [Serializable] public class Site { public string name; public float x, z, r, g, b; public int floors; }
         [Serializable] public class Named { public float x, y, z; public string text; }
         [Serializable] public class Kerbside { public float x, z; public int side; }
@@ -34,7 +37,7 @@ namespace OpenTown
     public class District
     {
         const float Storey = 3.6f, LabelRange = 24;
-        static readonly Color glass = new(0.3f, 0.42f, 0.55f), lawn = Palette.Lawn, paving = Palette.Paving,
+        static readonly Color lawn = Palette.Lawn, paving = Palette.Paving,
             steel = Palette.Steel, stone = new(0.85f, 0.83f, 0.78f);
 
         public DistrictMap Map { get; private set; }
@@ -45,7 +48,7 @@ namespace OpenTown
 
         public void Roads(RoadGraph roads)
         {
-            Node = Map.nodes.Select(node => node.existing >= 0 ? node.existing : roads.Add(new Vector3(node.x, 0, node.z), node.signal)).ToArray();
+            Node = Map.nodes.Select(node => node.existing >= 0 ? node.existing : roads.Add(new Vector3(node.x, 0, node.z), node.signal, new Vector3(node.ax, 0, node.az))).ToArray();
             foreach (var road in Map.roads) roads.Link(Node[road.a], Node[road.b], road.oneWay);
         }
 
@@ -57,13 +60,22 @@ namespace OpenTown
             {
                 var at = new Vector3(building.x, 0, building.z);
                 var corners = Enumerable.Range(0, building.outline.Length / 2).Select(i => new Vector2(building.outline[i * 2], building.outline[i * 2 + 1])).ToArray();
-                Build.Block(town, at, corners, building.height, new Color(building.r, building.g, building.b), solid: true);
-                // A shopfront band at street level and a ribbon of windows on each floor above, standing just proud of the wall.
-                var proud = corners.Select(corner => corner * 1.012f).ToArray();
-                Build.Block(town, at + Vector3.up * 0.9f, proud, 2.1f, glass, solid: false, roof: false);
-                for (var sill = Storey + 1.2f; sill + 2 < building.height; sill += Storey)
-                    Build.Block(town, at + Vector3.up * sill, proud, 1.5f, glass, solid: false, roof: false);
-                if (building.kind == "cityhall") CityHall(town, layout, at, corners, building.height);
+                var (paint, shop) = (new Color(building.r, building.g, building.b), building.use == "shop");
+                var style = building.style == "siding" ? Walls.Style.Siding : building.style == "stone" ? Walls.Style.Stone : Walls.Style.Brick;
+                // A whole number of storeys, and a parapet's worth of plain wall above the top windows.
+                var storeys = Mathf.Max(1, Mathf.RoundToInt(building.height / Walls.Storey));
+                var top = storeys * Walls.Storey + 0.45f;
+                if (shop && storeys > 1)
+                {
+                    Build.Block(town, at, corners, Walls.Storey, Walls.Of(paint, style, shop: true), solid: true, roof: false);
+                    Build.Block(town, at + Vector3.up * Walls.Storey, corners, top - Walls.Storey, Walls.Of(paint, style), solid: true);
+                }
+                else Build.Block(town, at, corners, top, Walls.Of(paint, style, shop), solid: true);
+                // A cornice standing just proud of the wall, and dark roofing over the top.
+                var proud = corners.Select(corner => corner * 1.02f).ToArray();
+                Build.Block(town, at + Vector3.up * (top - 0.35f), proud, 0.35f, Walls.Trim(paint), solid: false, roof: false);
+                Build.Block(town, at + Vector3.up * top, proud, 0.08f, Walls.Roofing, solid: false);
+                if (building.kind == "cityhall") CityHall(town, layout, at, corners, top);
             }
             foreach (var site in Map.towers)
             {
@@ -100,6 +112,39 @@ namespace OpenTown
                 layout.Names.Add((at + Vector3.up * 3.2f, "Bus stop"));
             }
             Alley(town, layout);
+            foreach (var park in Map.parks) Park(town, layout, park);
+        }
+
+        /// A lawn with benches and, where the real park has one, a basketball court to shoot at.
+        static void Park(Transform town, TownLayout layout, DistrictMap.Green park)
+        {
+            var at = new Vector3(park.x, 0, park.z);
+            Build.Part(town, PrimitiveType.Cube, at + Vector3.up * 0.012f, new Vector3(park.width, 0.02f, park.depth), Palette.Lawn);
+            layout.Names.Add((at + Vector3.up * 4, park.name));
+            layout.Landmarks.Add(at);
+            foreach (var side in new[] { -1, 1 }) Furniture.Bench(town, layout, at + new Vector3(side * (park.width / 2 - 2), 0, park.depth / 2 - 2), 180);
+            if (!park.court) return;
+
+            var court = at + new Vector3(0, 0, -park.depth / 6);
+            Build.Part(town, PrimitiveType.Cube, court + Vector3.up * Town.PavingHeight, new Vector3(15, 0.04f, 26), new Color(0.3f, 0.42f, 0.36f));
+            Build.Part(town, PrimitiveType.Cube, court + Vector3.up * Town.MarkingHeight, new Vector3(15, 0.04f, 0.12f), Color.white);
+            foreach (var end in new[] { -1, 1 })
+            {
+                var post = court + new Vector3(0, 0, end * 12.5f);
+                Build.Part(town, PrimitiveType.Cylinder, post + Vector3.up * 1.6f, new Vector3(0.16f, 1.6f, 0.16f), Palette.Steel, solid: true);
+                Build.Part(town, PrimitiveType.Cube, post + new Vector3(0, 3.2f, -end * 0.3f), new Vector3(1.8f, 1.1f, 0.06f), Color.white);
+                Build.Part(town, PrimitiveType.Cylinder, post + new Vector3(0, 2.9f, -end * 0.65f), new Vector3(0.5f, 0.02f, 0.5f), new Color(0.95f, 0.45f, 0.1f));
+                Build.Part(town, PrimitiveType.Cube, court + new Vector3(0, Town.MarkingHeight, end * 8), new Vector3(4, 0.04f, 0.12f), Color.white);
+            }
+            layout.Spots.Add(new Spot
+            {
+                Position = court, Label = _ => "Shoot a basket",
+                Use = player =>
+                {
+                    player.Say(UnityEngine.Random.value < 0.5f ? "Swish!" : "Off the rim");
+                    Sound.Play(Sfx.Thump, court);
+                },
+            });
         }
 
         /// The lawn, steps and clock tower in front of City Hall, and a second notice board on the lawn.

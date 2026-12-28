@@ -18,7 +18,7 @@ try:
     patch = json.load(open(base + ".patch.json", encoding="utf-8"))
 except (OSError, ValueError, KeyError) as problem:
     sys.exit(f"Can't read the extract or its patch file: {problem}")
-missing = [key for key in ("scale", "origin", "extent", "gutters", "nodes", "roads", "alley", "towers", "buildings", "bus_stops", "skip_amenities") if key not in patch]
+missing = [key for key in ("scale", "origin", "areas", "gutters", "nodes", "roads", "alley", "towers", "buildings", "bus_stops", "skip_amenities") if key not in patch]
 if missing:
     sys.exit(f"{base}.patch.json has no {', '.join(missing)}")
 S, X0, Z0 = patch["scale"], patch["origin"]["x"], patch["origin"]["z"]
@@ -51,7 +51,7 @@ def drift(u):
     return avenue[0][1] if u < avenue[0][0] else avenue[-1][1]
 
 
-def warp(gutters):
+def warp(gutters, tail=None):
     """A stretch-and-squeeze along one axis: scaled overall, but each street keeps the width the game needs.
     Everything between two streets is squeezed evenly, so buildings that touch still touch."""
     knots = sorted(k for at, real, game in gutters for k in ((at - real, S * at - game), (at, S * at), (at + real, S * at + game)))
@@ -62,12 +62,12 @@ def warp(gutters):
         for (r0, g0), (r1, g1) in zip(knots, knots[1:]):
             if value <= r1:
                 return g0 + (g1 - g0) * (value - r0) / (r1 - r0)
-        return knots[-1][1] + S * (value - knots[-1][0])
+        return knots[-1][1] + (tail or S) * (value - knots[-1][0])
     return to_game
 
 
 along = warp([(g["at"], g["real"], g.get("game", CLEAR)) for g in patch["gutters"]["along"]])
-across = warp([(g["at"], g["real"], g.get("game", CLEAR)) for g in patch["gutters"]["across"]])
+across = warp([(g["at"], g["real"], g.get("game", CLEAR)) for g in patch["gutters"]["across"]], patch["gutters"].get("across_tail"))
 
 
 def place(u, l):
@@ -79,15 +79,25 @@ nodes, index = [], {}
 for key, node in patch["nodes"].items():
     index[key] = len(nodes)
     if "existing" in node:
-        nodes.append({"existing": node["existing"], "x": node["xz"][0], "z": node["xz"][1], "signal": False})
+        nodes.append({"existing": node["existing"], "x": node["xz"][0], "z": node["xz"][1], "signal": False, "ax": 0, "az": 1})
         continue
     x, z = node["xz"] if "xz" in node else place(*node["ul"])
-    nodes.append({"existing": -1, "x": round(x, 2), "z": round(z, 2), "signal": node.get("signal", False)})
+    ax, az = node.get("axis", [0, 1])
+    nodes.append({"existing": -1, "x": round(x, 2), "z": round(z, 2), "signal": node.get("signal", False), "ax": ax, "az": az})
 roads = [{"a": index[a], "b": index[b], "name": street, "oneWay": bool(rest)} for a, b, street, *rest in patch["roads"]]
 segments = [((nodes[r["a"]]["x"], nodes[r["a"]]["z"]), (nodes[r["b"]]["x"], nodes[r["b"]]["z"]), CLEAR) for r in roads]
 alley = patch["alley"]
 alley_ends = [(nodes[index[alley[k]]]["x"], nodes[index[alley[k]]]["z"]) for k in ("from", "to")]
 segments.append((alley_ends[0], alley_ends[1], 2.6))
+
+stations = []
+for station in patch.get("stations", []):
+    x, z = place(station["u"], 0)
+    stations.append({"name": station["name"], "x": X0 + station["side"] * (CLEAR + 4.5), "z": round(z, 2), "side": station["side"]})
+parks = []
+for park in patch.get("parks", []):
+    x, z = place(*park["ul"])
+    parks.append({"name": park["name"], "x": round(x, 1), "z": round(z, 1), "width": park["size"][0], "depth": park["size"][1], "court": park.get("court", False)})
 
 towers = []
 for tower in patch["towers"]:
@@ -159,7 +169,9 @@ def overlaps(one, other):
 
 PALETTE = [(0.62, 0.33, 0.27), (0.7, 0.42, 0.32), (0.55, 0.3, 0.28), (0.78, 0.72, 0.62), (0.66, 0.64, 0.6),
            (0.74, 0.55, 0.42), (0.52, 0.44, 0.4), (0.82, 0.78, 0.7)]
-extent, special = patch["extent"], patch["buildings"]["by_name"]
+special = patch["buildings"]["by_name"]
+HOMES = ("house", "residential", "detached", "apartments", "semidetached_house", "terrace", "dormitory")
+SIDING = [(0.9, 0.88, 0.8), (0.72, 0.78, 0.82), (0.74, 0.8, 0.7), (0.92, 0.86, 0.62), (0.94, 0.94, 0.92), (0.62, 0.66, 0.74), (0.82, 0.7, 0.62)]
 found = []
 for way in ways:
     tags = way["tags"]
@@ -170,7 +182,7 @@ for way in ways:
         continue
     uc, vc = sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points)
     lc = vc - drift(uc)
-    if not (extent["u"][0] <= uc <= extent["u"][1] and extent["l"][0] <= lc <= extent["l"][1]):
+    if not any(inside((uc, lc), outline) for outline in patch["areas"]["outlines"]):
         continue
     x, z = place(uc, lc)
     ring = simplify([(px - x, pz - z) for px, pz in (place(u, v - vc + lc) for u, v in points)])
@@ -178,13 +190,19 @@ for way in ways:
         continue
     levels = tags.get("building:levels")
     seed = zlib.crc32(str(way["id"]).encode())
-    height = float(levels) * 3.6 + 1.5 if levels and levels.replace(".", "").isdigit() else (9 if tags["building"] in ("house", "residential", "detached") else (8, 11, 14)[seed % 3])
+    home = tags["building"] in HOMES or (tags["building"] == "yes" and abs(lc) > 45 and area(ring) < 260)
+    height = float(levels) * 3.6 if levels and levels.replace(".", "").isdigit() else (10.8 if home else (7.2, 10.8, 14.4)[seed % 3])
     choice = special.get(tags.get("name"), {})
+    use = "home" if home else "shop" if abs(lc) < 45 else "work"
+    style = "stone" if choice else "siding" if home and seed % 4 else "brick" if seed // 3 % len(PALETTE) in (0, 1, 2, 5, 6) or home else "stone"
+    tint = SIDING[seed // 5 % len(SIDING)] if style == "siding" else PALETTE[seed // 3 % len(PALETTE)]
     found.append({"id": way["id"], "name": tags.get("name", ""), "kind": choice.get("kind", ""), "x": x, "z": z, "ring": ring, "height": height,
-                  "color": choice.get("color", PALETTE[seed // 3 % len(PALETTE)]), "area": area(ring)})
+                  "color": choice.get("color", tint), "area": area(ring), "use": use, "style": style})
 
 kept, dropped = [], 0
 reserved = [[(t["x"] + dx, t["z"] + dz) for dx, dz in ((-9.6, -9.6), (9.6, -9.6), (9.6, 9.6), (-9.6, 9.6))] for t in towers]
+reserved += [[(t["x"] + dx, t["z"] + dz) for dx, dz in ((-5, -5), (5, -5), (5, 5), (-5, 5))] for t in stations]
+reserved += [[(t["x"] + dx * t["width"] / 2, t["z"] + dz * t["depth"] / 2) for dx, dz in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for t in parks]
 for building in sorted(found, key=lambda b: (not b["name"], -b["area"])):
     x, z, moved = building["x"], building["z"], 0
     for _ in range(8):
@@ -214,7 +232,7 @@ for element in osm:
         continue
     u, v = along_across(element["lat"], element["lon"])
     l = v - drift(u)
-    if not (extent["u"][0] <= u <= extent["u"][1]) or abs(l) > 34:
+    if not (-345 <= u <= 420) or abs(l) > 34:
         continue
     side = 1 if l > 0 else -1
     x, z = X0 + side * (CLEAR + 0.3), place(u, l)[1]
@@ -227,9 +245,9 @@ stops = [{"x": X0 + stop["side"] * 8.8, "z": round(place(stop["u"], 0)[1], 1), "
 out = {
     "name": name,
     "credit": "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License",
-    "nodes": nodes, "roads": roads, "towers": towers, "places": places, "docks": docks, "stops": stops,
+    "nodes": nodes, "roads": roads, "towers": towers, "places": places, "docks": docks, "stops": stops, "stations": stations, "parks": parks,
     "alley": {"name": alley["name"], "a": index[alley["from"]], "b": index[alley["to"]]},
-    "buildings": [{"id": b["id"], "name": b["name"], "kind": b["kind"], "x": round(b["x"], 2), "z": round(b["z"], 2), "height": b["height"],
+    "buildings": [{"id": b["id"], "name": b["name"], "kind": b["kind"], "x": round(b["x"], 2), "z": round(b["z"], 2), "height": b["height"], "use": b["use"], "style": b["style"],
                    "r": b["color"][0], "g": b["color"][1], "b": b["color"][2],
                    "outline": [round(c, 2) for p in b["ring"] for c in p]} for b in kept],
 }

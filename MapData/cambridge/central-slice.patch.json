@@ -1,47 +1,467 @@
 {
-  "about": "Hand choices for the Central Square slice. Positions are (u, l): metres along Massachusetts Avenue heading south-east from the import origin, and metres to its north-east side. Building entries are keyed by OpenStreetMap way id.",
-  "scale": 0.67,
-  "origin": {"x": -120, "z": -400},
-  "extent": {"u": [-345, 185], "l": [-78, 104]},
-  "gutters": {
-    "about": "Streets that keep their game width when everything else is scaled: where each is, and the real distance from its centre to the building line.",
-    "along": [{"at": -218, "real": 7.5}, {"at": -39, "real": 7.5}, {"at": 119, "real": 2, "game": 2.8}, {"at": 165, "real": 6}],
-    "across": [{"at": 0, "real": 14}, {"at": 110, "real": 8}]
-  },
-  "nodes": {
-    "grid": {"existing": 0, "xz": [-120, -120]},
-    "inman": {"ul": [-218, 0], "signal": true},
-    "prospect": {"ul": [-39, 0], "signal": true},
-    "modica": {"ul": [119, 0]},
-    "norfolk": {"ul": [165, 0]},
-    "ba_inman": {"ul": [-212, 110]},
-    "ba_prospect": {"ul": [-36, 110]},
-    "ba_modica": {"ul": [119, 110]},
-    "ba_norfolk": {"ul": [162, 110]},
-    "fork": {"ul": [-51, -55]},
-    "western_bank": {"xz": [-190, -322]},
-    "river_bank": {"xz": [-190, -372]}
-  },
-  "roads": [
-    ["grid", "inman", "Massachusetts Avenue"], ["inman", "prospect", "Massachusetts Avenue"],
-    ["prospect", "modica", "Massachusetts Avenue"], ["modica", "norfolk", "Massachusetts Avenue"],
-    ["inman", "ba_inman", "Inman Street"], ["prospect", "ba_prospect", "Prospect Street"], ["norfolk", "ba_norfolk", "Norfolk Street"],
-    ["ba_inman", "ba_prospect", "Bishop Allen Drive"], ["ba_prospect", "ba_modica", "Bishop Allen Drive"], ["ba_modica", "ba_norfolk", "Bishop Allen Drive"],
-    ["prospect", "fork", "River Street"],
-    ["fork", "western_bank", "Western Avenue", "oneway"], ["western_bank", "river_bank", "Memorial Drive", "oneway"], ["river_bank", "fork", "River Street", "oneway"]
+ "about": "Hand choices for Central Square and the near side of The Port. Positions are (u, l): metres along Massachusetts Avenue heading south-east from the import origin, and metres to its north-east side. Building entries are keyed by name.",
+ "scale": 0.67,
+ "origin": {
+  "x": -120,
+  "z": -400
+ },
+ "gutters": {
+  "about": "Streets that keep their game width when everything else is scaled: where each is, and the real distance from its centre to the building line. Beyond the last street across, distances shrink by across_tail so the district stays clear of the shore.",
+  "along": [
+   {
+    "at": -218,
+    "real": 7.5
+   },
+   {
+    "at": -39,
+    "real": 7.5
+   },
+   {
+    "at": 119,
+    "real": 2,
+    "game": 2.8
+   },
+   {
+    "at": 165,
+    "real": 6
+   }
   ],
-  "alley": {"name": "Richard B. \"Rico\" Modica Way", "from": "modica", "to": "ba_modica"},
-  "towers": [
-    {"name": "Cantab Lounge", "u": -159, "floors": 2, "color": [0.55, 0.2, 0.2]},
-    {"name": "Chipotle", "u": 63, "floors": 3, "color": [0.8, 0.72, 0.6]}
+  "across": [
+   {
+    "at": 0,
+    "real": 14
+   },
+   {
+    "at": 110,
+    "real": 8
+   }
   ],
-  "buildings": {
-    "by_name": {
-      "Cambridge City Hall": {"kind": "cityhall", "color": [0.78, 0.66, 0.62]},
-      "Cambridge Post Office": {"color": [0.86, 0.84, 0.78]},
-      "Saint Peter's Episcopal Church": {"color": [0.6, 0.6, 0.62]}
-    }
+  "across_tail": 0.5
+ },
+ "nodes": {
+  "grid": {
+   "existing": 0,
+   "xz": [
+    -120,
+    -120
+   ]
   },
-  "bus_stops": [{"u": -70, "side": 1}, {"u": 20, "side": -1}],
-  "skip_amenities": ["atm", "toilets", "charging_station", "parcel_locker", "bicycle_rental", "police", "bench", "post_box", "waste_basket", "bicycle_parking", "vending_machine", "drinking_water", "parking", "parking_entrance", "telephone", "fountain", "clock", "recycling"]
+  "inman": {
+   "ul": [
+    -218,
+    0
+   ],
+   "signal": true
+  },
+  "prospect": {
+   "ul": [
+    -39,
+    0
+   ],
+   "signal": true
+  },
+  "modica": {
+   "ul": [
+    119,
+    0
+   ]
+  },
+  "norfolk": {
+   "ul": [
+    165,
+    0
+   ]
+  },
+  "ba_inman": {
+   "ul": [
+    -212,
+    110
+   ]
+  },
+  "ba_prospect": {
+   "ul": [
+    -36,
+    110
+   ],
+   "signal": true,
+   "axis": [
+    1,
+    0
+   ]
+  },
+  "ba_modica": {
+   "ul": [
+    119,
+    110
+   ]
+  },
+  "ba_norfolk": {
+   "ul": [
+    162,
+    110
+   ]
+  },
+  "fork": {
+   "ul": [
+    -51,
+    -55
+   ]
+  },
+  "western_bank": {
+   "xz": [
+    -190,
+    -322
+   ]
+  },
+  "river_bank": {
+   "xz": [
+    -190,
+    -372
+   ]
+  },
+  "lafayette": {
+   "ul": [
+    410,
+    0
+   ]
+  },
+  "ba_columbia": {
+   "ul": [
+    352,
+    111
+   ]
+  },
+  "columbia_washington": {
+   "ul": [
+    325,
+    215
+   ]
+  },
+  "norfolk_washington": {
+   "ul": [
+    144,
+    205
+   ]
+  },
+  "harvard_inman": {
+   "ul": [
+    -248,
+    309
+   ]
+  },
+  "harvard_prospect": {
+   "ul": [
+    -78,
+    345
+   ],
+   "signal": true,
+   "axis": [
+    1,
+    0
+   ]
+  },
+  "harvard_norfolk": {
+   "ul": [
+    108,
+    394
+   ]
+  }
+ },
+ "roads": [
+  [
+   "grid",
+   "inman",
+   "Massachusetts Avenue"
+  ],
+  [
+   "inman",
+   "prospect",
+   "Massachusetts Avenue"
+  ],
+  [
+   "prospect",
+   "modica",
+   "Massachusetts Avenue"
+  ],
+  [
+   "modica",
+   "norfolk",
+   "Massachusetts Avenue"
+  ],
+  [
+   "inman",
+   "ba_inman",
+   "Inman Street"
+  ],
+  [
+   "prospect",
+   "ba_prospect",
+   "Prospect Street"
+  ],
+  [
+   "norfolk",
+   "ba_norfolk",
+   "Norfolk Street"
+  ],
+  [
+   "ba_inman",
+   "ba_prospect",
+   "Bishop Allen Drive"
+  ],
+  [
+   "ba_prospect",
+   "ba_modica",
+   "Bishop Allen Drive"
+  ],
+  [
+   "ba_modica",
+   "ba_norfolk",
+   "Bishop Allen Drive"
+  ],
+  [
+   "prospect",
+   "fork",
+   "River Street"
+  ],
+  [
+   "fork",
+   "western_bank",
+   "Western Avenue",
+   "oneway"
+  ],
+  [
+   "western_bank",
+   "river_bank",
+   "Memorial Drive",
+   "oneway"
+  ],
+  [
+   "river_bank",
+   "fork",
+   "River Street",
+   "oneway"
+  ],
+  [
+   "norfolk",
+   "lafayette",
+   "Massachusetts Avenue"
+  ],
+  [
+   "lafayette",
+   "ba_columbia",
+   "Columbia Street"
+  ],
+  [
+   "ba_norfolk",
+   "ba_columbia",
+   "Bishop Allen Drive"
+  ],
+  [
+   "ba_columbia",
+   "columbia_washington",
+   "Columbia Street"
+  ],
+  [
+   "norfolk_washington",
+   "columbia_washington",
+   "Washington Street"
+  ],
+  [
+   "ba_norfolk",
+   "norfolk_washington",
+   "Norfolk Street"
+  ],
+  [
+   "norfolk_washington",
+   "harvard_norfolk",
+   "Norfolk Street"
+  ],
+  [
+   "ba_inman",
+   "harvard_inman",
+   "Inman Street"
+  ],
+  [
+   "ba_prospect",
+   "harvard_prospect",
+   "Prospect Street"
+  ],
+  [
+   "harvard_inman",
+   "harvard_prospect",
+   "Harvard Street"
+  ],
+  [
+   "harvard_prospect",
+   "harvard_norfolk",
+   "Harvard Street"
+  ]
+ ],
+ "alley": {
+  "name": "Richard B. \"Rico\" Modica Way",
+  "from": "modica",
+  "to": "ba_modica"
+ },
+ "towers": [
+  {
+   "name": "Cantab Lounge",
+   "u": -159,
+   "floors": 2,
+   "color": [
+    0.55,
+    0.2,
+    0.2
+   ]
+  },
+  {
+   "name": "Chipotle",
+   "u": 63,
+   "floors": 3,
+   "color": [
+    0.8,
+    0.72,
+    0.6
+   ]
+  }
+ ],
+ "buildings": {
+  "by_name": {
+   "Cambridge City Hall": {
+    "kind": "cityhall",
+    "color": [
+     0.78,
+     0.66,
+     0.62
+    ]
+   },
+   "Cambridge Post Office": {
+    "color": [
+     0.86,
+     0.84,
+     0.78
+    ]
+   },
+   "Saint Peter's Episcopal Church": {
+    "color": [
+     0.6,
+     0.6,
+     0.62
+    ]
+   }
+  }
+ },
+ "bus_stops": [
+  {
+   "u": -70,
+   "side": 1
+  },
+  {
+   "u": 20,
+   "side": -1
+  }
+ ],
+ "skip_amenities": [
+  "atm",
+  "toilets",
+  "charging_station",
+  "parcel_locker",
+  "bicycle_rental",
+  "police",
+  "bench",
+  "post_box",
+  "waste_basket",
+  "bicycle_parking",
+  "vending_machine",
+  "drinking_water",
+  "parking",
+  "parking_entrance",
+  "telephone",
+  "fountain",
+  "clock",
+  "recycling"
+ ],
+ "areas": {
+  "about": "Buildings are kept if their middle falls inside one of these outlines, given in (u, l).",
+  "outlines": [
+   [
+    [
+     -345,
+     -78
+    ],
+    [
+     420,
+     -78
+    ],
+    [
+     420,
+     104
+    ],
+    [
+     -345,
+     104
+    ]
+   ],
+   [
+    [
+     -245,
+     104
+    ],
+    [
+     160,
+     104
+    ],
+    [
+     112,
+     380
+    ],
+    [
+     -75,
+     333
+    ],
+    [
+     -250,
+     296
+    ]
+   ],
+   [
+    [
+     160,
+     104
+    ],
+    [
+     350,
+     104
+    ],
+    [
+     322,
+     208
+    ],
+    [
+     146,
+     198
+    ]
+   ]
+  ]
+ },
+ "stations": [
+  {
+   "name": "Central",
+   "u": -8,
+   "side": -1
+  }
+ ],
+ "parks": [
+  {
+   "name": "Clement G. Morgan Park",
+   "ul": [
+    376,
+    196
+   ],
+   "size": [
+    36,
+    30
+   ],
+   "court": true
+  }
+ ]
 }

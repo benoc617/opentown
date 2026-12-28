@@ -1728,7 +1728,7 @@ namespace OpenTown.Tests
             yield return null;
             // Every junction can be reached and left, so traffic never meets a dead end.
             var stuck = district.Node.Where(node => roads.Links[node].Count == 0 || !roads.Links.Any(links => links.Contains(node)));
-            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 52, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
+            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 192, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
 
             // Western Avenue runs out to the river and River Street runs back: the way between them goes round, not against the flow.
             Vector3 fork = roads.Nodes[district.Node[9]], bank = roads.Nodes[district.Node[10]], back = roads.Nodes[district.Node[11]];
@@ -1939,6 +1939,47 @@ namespace OpenTown.Tests
             var told = towns.SelectMany(town => town.Players).Select(player => player.Message).Append(Game.Notice);
             Assert.That((game.Players.Count, towns.Count(town => town.IsClient)), Is.EqualTo((Game.MaxPlayers, 0)));
             Assert.That(told, Has.Member("That game is full"));
+        }
+
+        [UnityTest]
+        public IEnumerator TheSubwayCarriesARiderBetweenItsThreeStations()
+        {
+            var player = game.Players[0];
+            var subway = game.Layout.Subway;
+            Assert.That(subway.Stations.Select(station => station.name), Is.EqualTo(new[] { "Central", "Old Town", "West Bank" }));
+            player.Teleport(subway.Stations[0].at, 0);
+            yield return null;
+            Assert.That(player.Prompt, Is.EqualTo("Subway"));
+            yield return Tap(keys.enterKey);
+            Assert.That(player.Panel.Rows().Select(row => row.Label), Is.EqualTo(new[] { "Ride to Old Town", "Ride to West Bank", "Close" }));
+            yield return Tap(keys.enterKey);
+            yield return null;
+            Assert.That((player.Panel, player.Cash, Vector3.Distance(player.transform.position, subway.Stations[1].at) < 4, player.Message),
+                Is.EqualTo(((Panel)null, Player.StartingCash - Subway.Fare, true, "Old Town station")));
+
+            // Without the fare there is no ride.
+            player.Spend(player.Cash);
+            yield return Tap(keys.enterKey);
+            yield return Tap(keys.enterKey);
+            Assert.That((Vector3.Distance(player.transform.position, subway.Stations[1].at) < 4, player.Message), Is.EqualTo((true, "The fare is $2")));
+        }
+
+        [UnityTest]
+        public IEnumerator ThePortHasItsParkAndTexturedBuildings()
+        {
+            var player = game.Players[0];
+            var park = game.Layout.District.Map.parks.Single();
+            yield return null;
+            Assert.That((park.name, game.Layout.Names.Any(name => name.text == park.name)), Is.EqualTo(("Clement G. Morgan Park", true)));
+            player.Teleport(new Vector3(park.x, 0, park.z - park.depth / 6), 0);
+            yield return null;
+            Assert.That(player.Prompt, Is.EqualTo("Shoot a basket"));
+            yield return Tap(keys.enterKey);
+            Assert.That(new[] { "Swish!", "Off the rim" }, Has.Member(player.Message));
+
+            // A wall's material is shared by every building of that colour and make, and carries its picture.
+            var wall = Walls.Of(Color.red, Walls.Style.Brick);
+            Assert.That((wall.mainTexture != null, Walls.Of(Color.red, Walls.Style.Brick), Walls.Of(Color.red, Walls.Style.Siding) == wall), Is.EqualTo((true, wall, false)));
         }
     }
 }

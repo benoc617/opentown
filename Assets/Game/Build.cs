@@ -176,7 +176,12 @@ namespace OpenTown
 
         /// An upright block on any outline that doesn't cross itself, hollow corners and all, given as X and Z
         /// offsets from its base point. Without a roof it is only the walls.
-        public static GameObject Block(Transform parent, Vector3 at, Vector2[] outline, float height, Color color, bool solid, bool roof = true, bool convex = false)
+        public static GameObject Block(Transform parent, Vector3 at, Vector2[] outline, float height, Color color, bool solid, bool roof = true, bool convex = false) =>
+            Block(parent, at, outline, height, Paint(color), solid, roof, convex);
+
+        /// The same with a material of its own. UVs count in bays along each wall and storeys up it, with a whole
+        /// number of bays to a wall so no window is cut by a corner; the roof points at the tile's plain corner.
+        public static GameObject Block(Transform parent, Vector3 at, Vector2[] outline, float height, Material material, bool solid, bool roof = true, bool convex = false)
         {
             var ring = new List<Vector2>(outline);
             var twice = 0f;
@@ -184,6 +189,8 @@ namespace OpenTown
             if (twice < 0) ring.Reverse();
             var vertices = new List<Vector3>();
             var triangles = new List<int>();
+            var uvs = new List<Vector2>();
+            System.Func<Vector3, Vector2> wrap = _ => Walls.Plain;
             void Face(Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
             {
                 if (Vector3.Dot(Vector3.Cross(b - a, c - a), outward) < 0) (b, c) = (c, b);
@@ -191,6 +198,7 @@ namespace OpenTown
                 {
                     triangles.Add(vertices.Count);
                     vertices.Add(corner);
+                    uvs.Add(wrap(corner));
                 }
             }
             Vector3 Up(Vector2 corner) => new(corner.x, height, corner.y);
@@ -199,11 +207,15 @@ namespace OpenTown
             {
                 Vector2 here = ring[i], next = ring[(i + 1) % ring.Count];
                 Vector3 low = new(here.x, 0, here.y), lowNext = new(next.x, 0, next.y), outward = new(next.y - here.y, 0, here.x - next.x);
+                float length = Vector3.Distance(low, lowNext), bays = Mathf.Round(length / Walls.Bay);
+                var along = (lowNext - low) / Mathf.Max(length * length, 0.0001f);
+                wrap = corner => new Vector2(Vector3.Dot(corner - low, along) * bays + Walls.Plain.x, corner.y / Walls.Storey);
                 Face(low, lowNext, Up(next), outward);
                 Face(low, Up(next), Up(here), outward);
             }
             // The roof, an ear at a time: a corner whose triangle turns the right way and holds no other corner is cut off.
             static float Turn(Vector2 a, Vector2 b, Vector2 c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+            wrap = _ => Walls.Plain;
             var left = new List<Vector2>(ring);
             while (roof && left.Count >= 3)
             {
@@ -223,13 +235,13 @@ namespace OpenTown
                 left.RemoveAt(ear);
             }
 
-            var mesh = new Mesh { vertices = vertices.ToArray(), triangles = triangles.ToArray() };
+            var mesh = new Mesh { vertices = vertices.ToArray(), triangles = triangles.ToArray(), uv = uvs.ToArray() };
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             var block = Group(parent, "Block", parent.gameObject.layer).gameObject;
             block.transform.localPosition = at;
             block.AddComponent<MeshFilter>().sharedMesh = mesh;
-            block.AddComponent<MeshRenderer>().sharedMaterial = Paint(color);
+            block.AddComponent<MeshRenderer>().sharedMaterial = material;
             if (solid) block.AddComponent<MeshCollider>().convex = convex;
             return block;
         }

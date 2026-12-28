@@ -5,7 +5,7 @@ using UnityEngine.Rendering.Universal;
 namespace OpenTown
 {
     /// The kinds of place that get a symbol on the map.
-    public enum MapIcon { Home, VehicleStore, FishMarket, Diner, Grocery, Clothes, AutoShop, Cafe, Marina, Post, Toys, Taxi, Board, Shop }
+    public enum MapIcon { Home, VehicleStore, FishMarket, Diner, Grocery, Clothes, AutoShop, Cafe, Marina, Post, Toys, Taxi, Board, Subway, Shop }
 
     /// One player's map: a camera looking straight down on the real town, turned so the way they are
     /// looking is up, plus markers on a layer only that camera draws.
@@ -25,6 +25,7 @@ namespace OpenTown
             MapIcon.Toys => new Color(0.3f, 0.75f, 0.9f),
             MapIcon.Taxi => new Color(0.95f, 0.75f, 0.1f),
             MapIcon.Board => new Color(0.9f, 0.3f, 0.55f),
+            MapIcon.Subway => new Color(0.85f, 0.15f, 0.15f),
             MapIcon.Shop => new Color(0.45f, 0.45f, 0.5f),
             _ => Color.white,
         };
@@ -115,6 +116,12 @@ namespace OpenTown
                     // A star, near enough: two squares.
                     Shape(PrimitiveType.Cube, 0, 0, 0.4f, 0.4f, Color.white);
                     Shape(PrimitiveType.Cube, 0, 0, 0.4f, 0.4f, Color.white, turn: 45);
+                    break;
+                case MapIcon.Subway:
+                    // The front of a train: a body with two windows.
+                    Shape(PrimitiveType.Cube, 0, 0, 0.6f, 0.7f, Color.white);
+                    Shape(PrimitiveType.Cube, -0.14f, 0.12f, 0.2f, 0.2f, IconColor(MapIcon.Subway));
+                    Shape(PrimitiveType.Cube, 0.14f, 0.12f, 0.2f, 0.2f, IconColor(MapIcon.Subway));
                     break;
                 case MapIcon.Board:
                     // An exclamation mark.

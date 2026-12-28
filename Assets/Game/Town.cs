@@ -8,7 +8,7 @@ namespace OpenTown
     {
         public const float HalfSize = 190, RoadWidth = 10, RoadReach = 155;
         /// The town runs from South to North along Z: Central Square, the grid, then Old Town.
-        public const float North = 430, South = -560, Length = North - South, MapSpan = 1180;
+        public const float North = 430, South = -760, Length = North - South, MapSpan = 1380;
         /// Which way real north lies, in degrees clockwise from +Z. The world is laid out so that the avenue
         /// from Central Square runs straight down the grid's west side, which turns the compass by this much.
         public const float NorthBearing = 52;
@@ -124,6 +124,7 @@ namespace OpenTown
             roads.Finish();
             OldTown.Create(town, layout, gridEdges);
             layout.District.Create(town, layout);
+            layout.Subway = Subway.Create(town, layout);
             layout.Signals = Signals.Create(town, layout);
 
             var index = 0;
@@ -151,8 +152,10 @@ namespace OpenTown
                         AutoShop.Create(town, layout, at);
                         continue;
                     }
-                    Build.Part(town, PrimitiveType.Cube, at + Vector3.up * (height / 2f), new Vector3(18, height, 18), paint, solid: true);
-                    Windows(town, at, 2.2f, height);
+                    // Blockwork with its windows drawn in, a whole number of storeys up the cube, and roofing on top.
+                    var walls = Walls.Of(paint, Walls.Style.Stone, tiling: new Vector2(6, Mathf.Max(2, Mathf.RoundToInt(height / Walls.Storey))));
+                    Build.Part(town, PrimitiveType.Cube, at + Vector3.up * (height / 2f), new Vector3(18, height, 18), paint, solid: true).GetComponent<Renderer>().sharedMaterial = walls;
+                    Build.Part(town, PrimitiveType.Cube, at + Vector3.up * (height + 0.011f), new Vector3(17.96f, 0.02f, 17.96f), Walls.Roofing);
                     Facade(town, at, height, paint, Mathf.Sign(z), index);
                     // One building per block has a ladder to its roof, on the side facing the street.
                     if (x < 0 && z < 0) Ladder(town, layout, at + Vector3.left * ShopHalf, Vector3.left, height);
@@ -257,18 +260,6 @@ namespace OpenTown
             return layout;
         }
 
-        /// A band of glass round each floor of an 18 m building.
-        static void Windows(Transform town, Vector3 center, float from, float height)
-        {
-            for (var y = from; y < height - 1; y += FloorSpacing)
-            {
-                foreach (var side in new[] { -1f, 1f })
-                {
-                    Build.Part(town, PrimitiveType.Cube, center + new Vector3(side * (ShopHalf + 0.02f), y, 0), new Vector3(0.1f, 1.4f, 15.5f), glass);
-                    Build.Part(town, PrimitiveType.Cube, center + new Vector3(0, y, side * (ShopHalf + 0.02f)), new Vector3(15.5f, 1.4f, 0.1f), glass);
-                }
-            }
-        }
 
         /// Rails and rungs up a wall, plus the zone in which a character climbs instead of falling.
         public static void Ladder(Transform town, TownLayout layout, Vector3 foot, Vector3 outward, float height)
