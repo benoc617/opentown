@@ -173,6 +173,7 @@ namespace OpenTown
             else
             {
                 Served++;
+                Sound.Play(Sfx.Cash, seat.Stand);
                 Clear(seat);
             }
             return true;
@@ -182,6 +183,7 @@ namespace OpenTown
         void Fail(Seat seat, string complaint)
         {
             Failed++;
+            Sound.Play(Sfx.Buzz, seat.Stand);
             seat.GoneAt = Time.time + StormOut;
             endsAt = Time.time + Remaining / 2;
             Worker.Say($"{complaint} Shift cut short");

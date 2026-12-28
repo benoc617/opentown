@@ -85,8 +85,10 @@ namespace OpenTown
             var (across, up) = (push.x != lastPush.x ? push.x : 0, push.y != lastPush.y ? push.y : 0);
             lastPush = push;
             var rows = Panel.Rows();
+            var chosen = Panel.Choice;
             Panel.Choice = Mathf.Clamp(Panel.Choice + (controls.Next ? 1 : 0) - (controls.Previous ? 1 : 0) - up, 0, rows.Count - 1);
             var row = rows[Panel.Choice];
+            if (Panel.Choice != chosen || (across != 0 && row.Change != null) || (controls.Interact && row.Pick != null)) Sound.Play(Sfx.Click);
             if (across != 0) row.Change?.Invoke(across);
             if (controls.Interact) row.Pick?.Invoke();
         }

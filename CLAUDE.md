@@ -60,6 +60,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Npc.cs` — townspeople who walk the sidewalks or drive in the right-hand lane. Drivers stop for red and yellow lights; walkers only start a signalled crossing on a walk sign.
   - `Vehicle.cs` — `VehicleSpecs` holds one `VehicleSpec` per model (price, size, hit points, top speed, acceleration, braking, turning, flags); a new model is an entry there plus a case in `CreateModel`. Also arcade ground vehicles and the helicopter, crash damage, wrecks, and striking people on foot.
   - `AutoShop.cs` — the drive-in garage (`Town.AutoSite`): repairs any owned vehicle inside its `Zone`; its panel repaints and sells `Tune` levels.
+  - `Sound.cs` — sound effects (`Sfx`), synthesised on first use; `Sound.Play(kind, place)` for events, `Sound.Loop` for engines. Only the first player's camera listens.
   - `Blast.cs` — the explosion effect. `Game.Explode` applies the damage; `Game.Upkeep` keeps the town stocked.
   - `Controls.cs` — reads gamepad and keyboard directly.
 - `Assets/Tests/` — PlayMode tests that drive real input through `InputTestFixture`.
@@ -145,7 +146,7 @@ A wrecked vehicle smokes and flashes red for 30 seconds, then explodes, hurting 
 
 Deferred ideas live in `TODO.md`.
 
-Not done yet: iOS and tvOS builds, touch controls, Windows build, missions, tools beyond the fishing pole, planes, online multiplayer, audio, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
+Not done yet: iOS and tvOS builds, touch controls, Windows build, missions, tools beyond the fishing pole, planes, online multiplayer, music, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
 
 ## Only the user can
 

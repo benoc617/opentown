@@ -1196,5 +1196,26 @@ namespace OpenTown.Tests
             yield return Tap(keys.eKey);
             Assert.That((player.Panel, player.Vehicle), Is.EqualTo(((Panel)null, car)));
         }
+
+        [UnityTest]
+        public IEnumerator EventsMakeTheirSounds()
+        {
+            var player = game.Players[0];
+            Sound.Heard.Clear();
+            player.Teleport(game.Layout.CashSpots[0] + Vector3.left * 3, 90);
+            yield return Hold(keys.wKey, 1);
+            Assert.That(Sound.Heard, Is.SupersetOf(new[] { Sfx.Step, Sfx.Cash }));
+
+            var car = Parked(VehicleKind.Car);
+            car.Place(openRoad, 90);
+            yield return Board(car);
+            var idle = car.EnginePitch;
+            yield return Hold(keys.wKey, 1.5f);
+            Assert.That(car.EnginePitch, Is.GreaterThan(idle + 0.5f), "the engine note climbs with speed");
+
+            game.Explode(car);
+            yield return null;
+            Assert.That(Sound.Heard, Is.SupersetOf(new[] { Sfx.Explosion, Sfx.Thump }));
+        }
     }
 }

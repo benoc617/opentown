@@ -126,6 +126,9 @@ namespace OpenTown
         float wreckedFor;
         Vector3 size;
         float heading, wheelTop = 0.5f;
+        AudioSource engine;
+
+        public float EnginePitch => 0.6f + Mathf.Abs(Speed) / TopSpeed * 1.3f;
 
         float Tuned(float figure, Tune part) => figure * (1 + VehicleSpecs.TuneGain * Tuning[(int)part]);
 
@@ -151,6 +154,7 @@ namespace OpenTown
             vehicle.Kind = kind;
             var spec = vehicle.Spec = VehicleSpecs.Of(kind);
             (vehicle.bodyPaint, vehicle.size, vehicle.Health, vehicle.heading) = (paint ?? spec.Paint, spec.Size, spec.Health, heading);
+            if (kind != VehicleKind.Bicycle) vehicle.engine = Sound.Loop(vehicle.transform, spec.Flies);
             vehicle.model = Build.Group(vehicle.transform, "Model", Build.ActorLayer);
             vehicle.CreateModel();
 
@@ -201,6 +205,7 @@ namespace OpenTown
         {
             var impact = collision.relativeVelocity.magnitude;
             if (collision.collider is CharacterController || impact <= CrashSpeed) return;
+            Sound.Play(Sfx.Crash, transform.position, impact / 20);
             // Nothing protects someone on a bicycle or motorcycle: a crash pitches them over the handlebars.
             if (ShowsRider && Driver != null)
                 Driver.Unseat((impact - CrashSpeed) * RiderDamage, transform.forward * (impact * 0.6f) + Vector3.up * 5);
@@ -278,6 +283,14 @@ namespace OpenTown
         void Update()
         {
             if (!Operable) Smoulder();
+            if (engine != null)
+            {
+                // The engine runs while someone is aboard, rising in pitch with speed.
+                var running = Operable && Driver != null;
+                if (running && !engine.isPlaying) engine.Play();
+                if (!running && engine.isPlaying) engine.Stop();
+                engine.pitch = EnginePitch;
+            }
             if (!Flies) return;
             if (Operable && (Driver != null || Airborne)) rotor.Rotate(0, 1080 * Time.deltaTime, 0);
             model.localRotation = Quaternion.Euler(Speed / TopSpeed * 12, 0, 0);

@@ -15,7 +15,7 @@ Ideas parked for later, roughly in the order they came up.
 10. Planes.
 11. iPhone, Apple TV and Windows builds, plus touch controls for iPhone.
 12. Online multiplayer.
-13. Audio: sound effects and music.
+13. Music, and more sounds (horns, ambience, voices). Effects are synthesised in `Sound.cs`.
 14. Real art in place of the block models.
 15. A day and night cycle, and a clock.
 16. Old Town: buildings to go inside, signals or a roundabout at the plaza, and something to do there.
@@ -26,6 +26,7 @@ Ideas parked for later, roughly in the order they came up.
 
 ## Done
 
+- Sound effects: footsteps, engines and rotors, crashes, explosions, doors, elevators, cash, fishing, menus.
 - The inventory as its own dialog; "your" on owned vehicles' prompts.
 - Double yellow centre lines on every street.
 - A sports car and a sport bike; per-model hit points, speed, acceleration, braking and turning.

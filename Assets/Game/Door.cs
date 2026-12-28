@@ -10,6 +10,7 @@ namespace OpenTown
         Game game;
         int? owner;
         float reach, openness;
+        bool opening;
         Vector3 closed, size, slide;
 
         /// Centre and size are in world space; the panel retracts toward the slide direction.
@@ -31,6 +32,8 @@ namespace OpenTown
                 var away = player.transform.position - closed;
                 wanted |= Mathf.Abs(away.y) < 3 && Vector3.ProjectOnPlane(away, Vector3.up).magnitude < reach;
             }
+            if (wanted != opening) Sound.Play(Sfx.Door, closed, 0.6f, 25);
+            opening = wanted;
             openness = Mathf.MoveTowards(openness, wanted ? 1 : 0, 3 * Time.deltaTime);
 
             // Shrinking toward one edge reads as sliding into the wall, or rolling up for a garage.

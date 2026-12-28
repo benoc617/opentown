@@ -109,6 +109,9 @@ namespace OpenTown
         readonly Dictionary<string, List<GameObject>> covers = new();
         float stride;
 
+        /// Footfalls so far: it goes up by one each time a foot comes down.
+        public int Steps => Mathf.FloorToInt(stride);
+
         static readonly (float y, float r)[] torsoShape = { (0, 0.02f), (0.02f, 0.17f), (0.1f, 0.19f), (0.26f, 0.165f), (0.42f, 0.21f), (0.5f, 0.19f), (0.54f, 0.09f), (0.56f, 0.02f) };
         static readonly (float y, float r)[] headShape = { (0, 0.05f), (0.04f, 0.13f), (0.13f, 0.18f), (0.24f, 0.195f), (0.34f, 0.15f), (0.39f, 0.07f), (0.4f, 0.01f) };
         static readonly (float y, float r)[] hairShape = { (0.275f, 0.193f), (0.31f, 0.187f), (0.36f, 0.157f), (0.405f, 0.08f), (0.42f, 0.01f) };

@@ -65,6 +65,7 @@ namespace OpenTown
         {
             if (KnockedOut || Riding || game.IsSafe(transform.position)) return;
             Stand();
+            if (damage >= 1) Sound.Play(Sfx.Thump, transform.position);
             Health = Mathf.Max(0, Health - damage);
             momentum = Vector3.ProjectOnPlane(velocity, Vector3.up);
             if (momentum.sqrMagnitude > 1) rollDirection = momentum.normalized;
@@ -116,7 +117,9 @@ namespace OpenTown
             var moved = Vector3.ProjectOnPlane(transform.position - lastPlace, Vector3.up).magnitude / Mathf.Max(Time.deltaTime, 0.0001f);
             lastPlace = transform.position;
             var pose = Tumbling ? Pose.Tumble : KnockedOut ? Pose.Down : Riding ? Pose.Ride : Sitting != null ? Pose.Sit : climbing ? Pose.Climb : moved > 0.4f ? Pose.Walk : Pose.Stand;
+            var steps = figure.Steps;
             figure.Animate(pose, moved);
+            if (pose == Pose.Walk && figure.Steps != steps) Sound.Play(Sfx.Step, transform.position, 0.5f, 25);
             climbing = false;
         }
 

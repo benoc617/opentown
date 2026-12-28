@@ -69,6 +69,7 @@ namespace OpenTown
         const float CursorSpeed = 150, RouteInterval = 0.5f, CastDistance = 6, BiteWindow = 2, MessageTime = 3;
 
         MapView map;
+        bool biteHeard;
         Panel inventory;
         Spot menuSpot;
         FishingArea fishingIn;
@@ -100,7 +101,8 @@ namespace OpenTown
             player.View.farClipPlane = 600;
             player.View.cullingMask = ~MapView.AllLayers;
             player.map = new MapView(game, player);
-            if (home.Index == 0) player.View.gameObject.AddComponent<AudioListener>();
+            // One pair of ears: in split screen everyone hears from the first player's camera.
+            if (home.Index == 0) Sound.Ear = player.View.gameObject.AddComponent<AudioListener>().transform;
             player.Teleport(home.Spawn, home.Yaw);
             return player;
         }
@@ -111,7 +113,11 @@ namespace OpenTown
             yaw = facing;
         }
 
-        public void Earn(int amount) => Cash += amount;
+        public void Earn(int amount)
+        {
+            Cash += amount;
+            if (amount > 0) Sound.Play(Sfx.Coins, transform.position);
+        }
 
         public void Say(string text) => (message, messageUntil) = (text, Time.time + MessageTime);
 
@@ -131,6 +137,8 @@ namespace OpenTown
             else if (biting && Time.time > biteAt + BiteWindow) StopFishing("It got away");
             else if (fishingIn.Stock == 0) StopFishing("The fish here are gone");
             else Tip = biting ? $"Bite! Press {key}" : "Waiting for a bite...";
+            if (Fishing && biting && !biteHeard) Sound.Play(Sfx.Bite, transform.position);
+            biteHeard = Fishing && biting;
         }
 
         /// Using the fishing pole: casts, or reels in a line that is already out.
@@ -155,6 +163,8 @@ namespace OpenTown
             }
             castFrom = transform.position;
             biteAt = Time.time + Random.Range(game.BiteWait.x, game.BiteWait.y);
+            Sound.Play(Sfx.Cast, transform.position);
+            Sound.Play(Sfx.Splash, target, 0.6f);
             bobber = Build.Part(game.Layout.Moving, PrimitiveType.Sphere, new Vector3(target.x, Town.WaterLevel, target.z), Vector3.one * 0.3f, Color.red).transform;
         }
 
@@ -194,6 +204,7 @@ namespace OpenTown
             if (Pack.Packed >= Inventory.Capacity) return "Backpack full";
             if (!fishingIn.Take(game.FishRestock)) return "It got away";
             Pack.Add(Item.Fish);
+            Sound.Play(Sfx.Splash, transform.position);
             return "Caught a fish";
         }
 
@@ -208,6 +219,7 @@ namespace OpenTown
         {
             if (Cash < amount) return false;
             Cash -= amount;
+            if (amount > 0) Sound.Play(Sfx.Coins, transform.position);
             return true;
         }
 
