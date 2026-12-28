@@ -10,6 +10,8 @@ namespace OpenTown
         public Vector2 Look;
         /// Degrees the mouse has turned the view this frame, and where its pointer is on screen.
         public Vector2 MouseLook, Pointer;
+        /// Degrees a finger dragged across the screen has turned the view this frame.
+        public Vector2 Swipe;
         public bool Click, AltClick;
         /// Jump on foot, brake in a ground vehicle, climb in an aircraft.
         public bool Jump;
@@ -65,6 +67,22 @@ namespace OpenTown
                 controls.Pointer = mouse.position.ReadValue();
                 controls.Click = mouse.leftButton.wasPressedThisFrame;
                 controls.AltClick = mouse.rightButton.wasPressedThisFrame;
+            }
+            if (useKeyboard && TouchPad.Read())
+            {
+                controls.Move += TouchPad.Move;
+                controls.Swipe = TouchPad.Look;
+                controls.Jump |= TouchPad.Held(TouchPad.Button.Space);
+                controls.Descend |= TouchPad.Held(TouchPad.Button.Shift);
+                controls.Next |= TouchPad.Pressed(TouchPad.Button.Space);
+                controls.Previous |= TouchPad.Pressed(TouchPad.Button.Shift);
+                controls.Interact |= TouchPad.Pressed(TouchPad.Button.E);
+                controls.UseLeft |= TouchPad.Pressed(TouchPad.Button.Q);
+                controls.UseRight |= TouchPad.Pressed(TouchPad.Button.R);
+                controls.Inventory |= TouchPad.Pressed(TouchPad.Button.I);
+                controls.Map |= TouchPad.Pressed(TouchPad.Button.M);
+                // A tap stands in for a mouse click, which is how the map takes a destination.
+                if (TouchPad.Tap is { } tap) (controls.Pointer, controls.Click) = (tap, true);
             }
             controls.Move = Vector2.ClampMagnitude(controls.Move, 1);
             return controls;

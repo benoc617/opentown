@@ -255,8 +255,8 @@ namespace OpenTown
             }
 
             if (!game.MouseHeld) controls.MouseLook = default;
-            yaw += controls.Look.x * 120 * Time.deltaTime + controls.MouseLook.x;
-            pitch = Mathf.Clamp(pitch - controls.Look.y * 90 * Time.deltaTime - controls.MouseLook.y, MinPitch, MaxPitch);
+            yaw += controls.Look.x * 120 * Time.deltaTime + controls.MouseLook.x + controls.Swipe.x;
+            pitch = Mathf.Clamp(pitch - controls.Look.y * 90 * Time.deltaTime - controls.MouseLook.y - controls.Swipe.y, MinPitch, MaxPitch);
             if (Riding) Ride(controls);
             else Walk(controls);
             Navigate();

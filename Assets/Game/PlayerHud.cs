@@ -35,6 +35,7 @@ namespace OpenTown
             if (Status != null) Caption(Status, unit * 0.6f, area.width, text);
             if (Message != null) Caption(Message, unit * 3, area.width, text);
             // The open map's key guide sits where the inventory panel goes.
+            if (Index == 0 && TouchPad.Active) DrawTouchPad(unit);
             if (Panel != null) DrawPanel(area, unit);
             else if (!MapOpen) DrawInventory(area, unit);
             if (Lift != null) DrawFloors(area, unit, text);
@@ -59,6 +60,27 @@ namespace OpenTown
                 GUI.Box(new Rect(area.width - width - unit, area.height - unit * (1 + (lines.Length - i) * 1.4f), width, unit * 1.3f), lines[i], small);
         }
 
+        /// The touch buttons, each labelled with the key it stands in for, and the stick while a thumb is on it.
+        void DrawTouchPad(float unit)
+        {
+            var label = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.8f), alignment = TextAnchor.MiddleCenter };
+            Rect Flip(Rect box) => new(box.x, Screen.height - box.yMax, box.width, box.height);
+            foreach (TouchPad.Button button in System.Enum.GetValues(typeof(TouchPad.Button)))
+            {
+                GUI.color = TouchPad.Held(button) ? Color.yellow : new Color(1, 1, 1, 0.75f);
+                GUI.Box(Flip(TouchPad.Area(button)), button.ToString(), label);
+            }
+            GUI.color = new Color(1, 1, 1, 0.6f);
+            if (TouchPad.StickOrigin is { } origin)
+            {
+                var radius = TouchPad.StickRadius;
+                GUI.Box(Flip(new Rect(origin.x - radius, origin.y - radius, radius * 2, radius * 2)), "", label);
+                var knob = origin + TouchPad.Move * radius;
+                GUI.Box(Flip(new Rect(knob.x - unit * 1.5f, knob.y - unit * 1.5f, unit * 3, unit * 3)), "", label);
+            }
+            GUI.color = Color.white;
+        }
+
         /// The open panel: a title, its rows with the chosen one marked, and how to work it.
         void DrawPanel(Rect area, float unit)
         {
@@ -73,7 +95,7 @@ namespace OpenTown
                 var row = rows[i];
                 GUI.color = i == Panel.Choice ? Color.yellow : Color.white;
                 var text = row.Change != null ? $"  {row.Label}    <  {row.Value}  >" : row.Value != null ? $"  {row.Label}    {row.Value}" : "  " + row.Label;
-                GUI.Box(new Rect(left, unit * (5 + i * 1.7f), width, unit * 1.5f), text, line);
+                GUI.Box(PanelRow(i, area.width), text, line);
             }
             GUI.color = Color.white;
             // Changing is only mentioned where some row can be changed.

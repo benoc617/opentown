@@ -1264,5 +1264,47 @@ namespace OpenTown.Tests
             Assert.That(nearest, Is.InRange(OldTown.Island + 1.5f, OldTown.Circle));
             Assert.That(car.Health, Is.EqualTo(car.MaxHealth));
         }
+
+        [UnityTest]
+        public IEnumerator ATouchscreenWalksLooksAndPressesButtons()
+        {
+            var screen = InputSystem.AddDevice<Touchscreen>();
+            var player = game.Players[0];
+            player.Teleport(openRoad, 0);
+            yield return null;
+            var (start, heading) = (player.transform.position, player.View.transform.eulerAngles.y);
+
+            // A thumb on the left pushes the stick forward; a drag on the right turns the view.
+            var thumb = new Vector2(Screen.width * 0.15f, Screen.height * 0.3f);
+            BeginTouch(1, thumb, queueEventOnly: true);
+            yield return null;
+            MoveTouch(1, thumb + Vector2.up * TouchPad.StickRadius, queueEventOnly: true);
+            yield return new WaitForSeconds(1);
+            EndTouch(1, thumb, queueEventOnly: true);
+            yield return null;
+            var finger = new Vector2(Screen.width * 0.6f, Screen.height * 0.6f);
+            BeginTouch(2, finger, queueEventOnly: true);
+            yield return null;
+            MoveTouch(2, finger + Vector2.right * Screen.height * 0.25f, queueEventOnly: true);
+            yield return null;
+            EndTouch(2, finger, queueEventOnly: true);
+            yield return null;
+            Assert.That((player.transform.position.z - start.z > 4, Mathf.DeltaAngle(heading, player.View.transform.eulerAngles.y) > 30), Is.EqualTo((true, true)));
+
+            // The I button opens the inventory; tapping its Close row shuts it.
+            BeginTouch(3, TouchPad.Area(TouchPad.Button.I).center, queueEventOnly: true);
+            yield return null;
+            EndTouch(3, TouchPad.Area(TouchPad.Button.I).center, queueEventOnly: true);
+            yield return null;
+            Assert.That(player.InventoryOpen, Is.True);
+            var rows = player.Panel.Rows().Count;
+            var unit = Mathf.Max(14f, Screen.height / 36f);
+            var close = new Vector2(Screen.width - unit * 6, Screen.height - unit * (5 + (rows - 1) * 1.7f + 0.75f));
+            BeginTouch(4, close, queueEventOnly: true);
+            yield return null;
+            EndTouch(4, close, queueEventOnly: true);
+            yield return null;
+            Assert.That(player.Panel, Is.Null);
+        }
     }
 }

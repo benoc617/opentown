@@ -80,6 +80,24 @@ namespace OpenTown
                 return;
             }
 
+            // On a touchscreen a row is worked by tapping it: either end of one that changes, anywhere on one that selects.
+            if (Index == 0 && TouchPad.Tap is { } tap)
+            {
+                var view = View.pixelRect;
+                var point = new Vector2(tap.x - view.x, view.yMax - tap.y);
+                var listed = Panel.Rows();
+                for (var index = 0; index < listed.Count; index++)
+                {
+                    var box = PanelRow(index, view.width);
+                    if (!box.Contains(point)) continue;
+                    Panel.Choice = index;
+                    Sound.Play(Sfx.Click);
+                    if (listed[index].Change != null) listed[index].Change(point.x < box.center.x ? -1 : 1);
+                    else listed[index].Pick?.Invoke();
+                    return;
+                }
+            }
+
             // A held direction counts once, when it is first pushed.
             var push = new Vector2Int(Mathf.RoundToInt(controls.Move.x), Mathf.RoundToInt(controls.Move.y));
             var (across, up) = (push.x != lastPush.x ? push.x : 0, push.y != lastPush.y ? push.y : 0);
@@ -91,6 +109,14 @@ namespace OpenTown
             if (Panel.Choice != chosen || (across != 0 && row.Change != null) || (controls.Interact && row.Pick != null)) Sound.Play(Sfx.Click);
             if (across != 0) row.Change?.Invoke(across);
             if (controls.Interact) row.Pick?.Invoke();
+        }
+
+        /// Where a panel's row is drawn, in the player's own view with Y down. Taps are tested against the same box.
+        static Rect PanelRow(int index, float viewWidth)
+        {
+            var unit = HudUnit;
+            var width = Mathf.Min(unit * 18, viewWidth - unit * 2);
+            return new Rect(viewWidth - width - unit, unit * (5 + index * 1.7f), width, unit * 1.5f);
         }
 
         /// Typing needs a keyboard, which only the first player has.

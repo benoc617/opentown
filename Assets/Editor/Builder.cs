@@ -1,0 +1,30 @@
+using System.Linq;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEngine;
+
+/// Builds that need player settings the command line can't pass. Run with
+/// `unity build . --target iOS --execute-method Builder.IosSimulator`.
+public static class Builder
+{
+    public static void IosSimulator() => Ios(iOSSdkVersion.SimulatorSDK, "Builds/iOS-Simulator");
+
+    public static void IosDevice() => Ios(iOSSdkVersion.DeviceSDK, "Builds/iOS");
+
+    /// Writes an Xcode project for iPad and iPhone, landscape only.
+    static void Ios(iOSSdkVersion sdk, string folder)
+    {
+        PlayerSettings.iOS.sdkVersion = sdk;
+        PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneAndiPad;
+        PlayerSettings.iOS.appleDeveloperTeamID = "YOUR_TEAM_ID";
+        PlayerSettings.iOS.appleEnableAutomaticSigning = true;
+        PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+        PlayerSettings.allowedAutorotateToPortrait = PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+        PlayerSettings.allowedAutorotateToLandscapeLeft = PlayerSettings.allowedAutorotateToLandscapeRight = true;
+
+        var scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray();
+        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = scenes, locationPathName = folder, target = BuildTarget.iOS });
+        Debug.Log($"iOS build: {report.summary.result}, {report.summary.totalErrors} errors");
+        if (Application.isBatchMode) EditorApplication.Exit(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded ? 0 : 1);
+    }
+}
