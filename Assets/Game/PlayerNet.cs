@@ -123,9 +123,9 @@ namespace OpenTown
             Prompt = reader.Text();
             PromptActs = reader.ReadBoolean();
             Tip = reader.Text();
-            Status = reader.Text();
+            statusSeen = reader.Text();
             (message, messageUntil) = (reader.Text(), Time.time + 1);
-            Brief = reader.Text();
+            briefSeen = reader.Text();
             var lines = reader.ReadInt16();
             Menu = lines < 0 ? null : Enumerable.Range(0, lines).Select(_ => reader.ReadString()).ToArray();
             MenuChoice = reader.ReadByte();

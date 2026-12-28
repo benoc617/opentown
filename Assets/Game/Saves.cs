@@ -20,6 +20,8 @@ namespace OpenTown
         public Appearance Look;
         public List<Garment> Closet = new(), Worn = new();
         public List<Outfit> Outfits = new();
+        /// The ids of the missions this character has finished.
+        public List<string> Missions = new();
         public int Cash;
         /// Item numbers, -1 for an empty hand.
         public int Left = -1, Right = -1;

@@ -54,10 +54,10 @@ namespace OpenTown
                 if (fare == null) continue;
                 var stopped = Mathf.Abs(cab.Speed) < 1;
                 var left = Mathf.Max(0, fare.Due - Time.time);
-                var clock = $"{(int)left / 60}:{(int)left % 60:00}";
-                driver.Brief = fare.Aboard
-                    ? $"TAXI\nTake your fare to the marker and stop there before the clock runs out. Each second to spare is a ${Tip} tip.\nGet out of the cab at any time to stop taking fares."
-                    : "TAXI\nDrive to the marker and stop beside your fare before they give up waiting.\nGet out of the cab at any time to stop taking fares.";
+                driver.Instruct(this, "Taxi",
+                    fare.Aboard ? $"Take your fare to the marker and stop there before the clock runs out. Each second to spare is a ${Tip} tip."
+                        : "Drive to the marker and stop beside your fare before they give up waiting.",
+                    "Get out of the cab at any time to stop taking fares.", fare.Aboard ? $"${Pay(fare)} fare" : "pick up your fare", fare.Due);
                 if (left <= 0)
                 {
                     driver.Say(fare.Aboard ? "Too slow: your fare got out without paying" : "Too slow: your fare took another cab");
@@ -72,7 +72,6 @@ namespace OpenTown
                         Lose(driver);
                         continue;
                     }
-                    driver.Status = $"Taxi: pick up your fare   {clock}";
                     if (!stopped || Vector3.Distance(cab.transform.position, fare.Pickup) > StopWithin) continue;
                     game.Retire(fare.Rider);
                     fare.Aboard = true;
@@ -82,12 +81,11 @@ namespace OpenTown
                 }
                 else
                 {
-                    driver.Status = $"Taxi: ${Pay(fare)} fare   {clock}";
                     if (!stopped || Vector3.Distance(cab.transform.position, fare.Dropoff) > StopWithin) continue;
                     var tip = (int)left * Tip;
                     driver.Earn(Pay(fare) + tip);
                     driver.Say($"Fare paid: ${Pay(fare)} and a ${tip} tip");
-                    (driver.Status, driver.Brief) = (null, null);
+                    driver.Dismiss(this);
                     // The passenger gets out and goes on their way.
                     game.Summon(game.Layout.Roads.NearestWalk(fare.Dropoff), ++hailed * 17, waiting: false);
                     fares.Remove(driver);
@@ -132,11 +130,10 @@ namespace OpenTown
         {
             var fare = fares[driver];
             fares.Remove(driver);
-            if (driver != null) driver.Brief = null;
             // Someone left waiting gives up and walks on; someone already in the cab gets out where it stands.
             if (fare.Rider != null) fare.Rider.Waiting = false;
             if (driver == null) return;
-            driver.Status = null;
+            driver.Dismiss(this);
             if (!fare.Aboard) return;
             if (!quietly) driver.Say("Your fare got out");
             game.Summon(game.Layout.Roads.NearestWalk(driver.transform.position), ++hailed * 17, waiting: false);
@@ -221,7 +218,8 @@ namespace OpenTown
             {
                 var left = round.EndsAt - Time.time;
                 if (player == null || left <= 0) Finish(player, $"Out of time: {round.Done} delivered");
-                else player.Status = $"{title}: {round.Stops.Count - round.Done} to deliver   {(int)left / 60}:{(int)left % 60:00}";
+                else player.Instruct(this, title, $"Carry each one to the door marked on your map and hand it over there. ${Pay} a door, and a bonus for time to spare.",
+                    "Whatever is left when the time runs out is taken back.", $"{round.Stops.Count - round.Done} to deliver", round.EndsAt);
             }
         }
 
@@ -230,7 +228,8 @@ namespace OpenTown
             rounds.Remove(player);
             if (player == null) return;
             player.Pack.RemoveAll(load);
-            (player.Status, player.OnRound) = (null, false);
+            player.Dismiss(this);
+            player.OnRound = false;
             player.Say(news);
         }
     }

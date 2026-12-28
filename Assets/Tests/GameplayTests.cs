@@ -848,7 +848,7 @@ namespace OpenTown.Tests
                 Assert.That((player.Pack.Right, player.Pack.Has(Item.FishingPole), player.InventoryOpen),
                     Is.EqualTo(((Item?)null, true, false)), "hands are emptied into a backpack that stays shut");
                 yield return new WaitForSeconds(1.8f);
-                Assert.That(player.Status, Does.StartWith("Shift 0:0").And.EndsWith("Orders 0"));
+                Assert.That(player.Status + "|" + player.Brief, Does.Match(@"^Shift: 0 orders   0:0\d\|SHIFT\n(.|\n)*Walk out of the building"));
 
                 // The first customer wants the first thing on the list. Once the order is taken there is no prompt,
                 // only the item over their head: fetch it and hand it over with the hand holding it.
@@ -1655,6 +1655,45 @@ namespace OpenTown.Tests
             Assert.That(target.Health, Is.EqualTo(Character.MaxHealth - Player.BatDamage - Player.ZapDamage));
             yield return Use(Item.Balloon, 17, 1.8f);
             Assert.That((target.Health, player.Pack.Right, player.Health), Is.EqualTo((Character.MaxHealth - Player.BatDamage - Player.ZapDamage - Player.SplashDamage, (Item?)null, Character.MaxHealth)));
+        }
+
+        [UnityTest]
+        public IEnumerator MissionsAreTakenFromTheBoardAndUnlockInTurn()
+        {
+            var player = game.Players[0];
+            var missions = game.Missions;
+            player.Teleport(missions.Board, 0);
+            yield return null;
+            Assert.That(player.Prompt, Is.EqualTo("Notice board"));
+            yield return Tap(keys.enterKey);
+            Assert.That(player.Panel.Rows().Select(row => row.Value).Take(3), Is.EqualTo(new[] { "$100", "locked", "locked" }));
+            yield return Tap(keys.enterKey);
+            Assert.That((player.Panel, missions.Current(player)?.Id, player.Destination), Is.EqualTo(((Panel)null, "bearings", (Vector3?)game.Layout.Store)));
+            Assert.That((player.Status, player.Brief.Split('\n')[0], player.Brief.Split('\n')[2]),
+                Is.EqualTo(("Getting your bearings: step 1 of 5", "GETTING YOUR BEARINGS", "Give it up at the notice board.")));
+
+            // Each place visited moves it on to the next; the last pays out and opens the second mission.
+            foreach (var place in new[] { game.Layout.Store, game.Layout.ToyCounter, game.Layout.AutoShop.Bay, game.Layout.FishMarket.SellSpot, missions.Board })
+            {
+                Assert.That(player.Destination, Is.EqualTo((Vector3?)place));
+                player.Teleport(place, 0);
+                yield return null;
+                yield return null;
+            }
+            Assert.That((missions.Current(player), player.Cash, player.Brief, missions.Open(player, missions.All[1]), missions.Open(player, missions.All[2])),
+                Is.EqualTo(((Mission)null, Player.StartingCash + 100, (string)null, true, false)));
+            Assert.That(JsonUtility.FromJson<CharacterSave>(game.Record(player)).Missions, Is.EqualTo(new[] { "bearings" }));
+
+            // The water fight brings its own challengers and balloons, and is won by soaking all three.
+            player.Finished.AddRange(new[] { "fishing", "pilot" });
+            missions.Start(player, missions.All[3]);
+            yield return null;
+            var rivals = game.Townspeople.Where(n => n.Waiting).ToList();
+            Assert.That((rivals.Count, player.Pack.Count(Item.Balloon) + (player.Pack.Holding(Item.Balloon) ? 1 : 0)), Is.EqualTo((3, 6)));
+            foreach (var rival in rivals) rival.Hit(Player.SplashDamage, Vector3.up);
+            yield return null;
+            yield return null;
+            Assert.That((missions.Current(player), player.Cash, rivals.Count(n => n.Waiting)), Is.EqualTo(((Mission)null, Player.StartingCash + 400, 0)));
         }
     }
 }

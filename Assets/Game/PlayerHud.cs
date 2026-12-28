@@ -35,7 +35,15 @@ namespace OpenTown
 
             if (Status != null) Caption(Status, unit * 0.6f, area.width, text);
             if (Brief != null && Panel == null && !MapOpen)
-                GUI.Box(new Rect(unit, unit * 3.2f, unit * 15, unit * 7.5f), Brief, new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.72f), alignment = TextAnchor.MiddleLeft, wordWrap = true, padding = new RectOffset((int)(unit * 0.5f), (int)(unit * 0.5f), 0, 0) });
+            {
+                var note = new GUIStyle(GUI.skin.label) { fontSize = (int)(unit * 0.72f), wordWrap = true, padding = new RectOffset((int)(unit * 0.5f), (int)(unit * 0.5f), (int)(unit * 0.4f), (int)(unit * 0.4f)) };
+                var box = new Rect(unit, unit * 3.2f, unit * 15, 0);
+                box.height = note.CalcHeight(new GUIContent(Brief), box.width);
+                GUI.color = new Color(0, 0, 0, 0.6f);
+                GUI.DrawTexture(box, Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                GUI.Label(box, Brief, note);
+            }
             if (Message != null) Caption(Message, unit * 3, area.width, text);
             // The open map's key guide sits where the inventory panel goes.
             if (Uses == Device.Touch) DrawTouchPad(unit);
@@ -198,7 +206,7 @@ namespace OpenTown
             if (!MapOpen) return;
             // Key to the icons, down the right-hand side of the map; on a touchscreen the left, clear of the buttons.
             var entry = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.75f), alignment = TextAnchor.MiddleLeft };
-            var kinds = new[] { (MapIcon.Home, "Home"), (MapIcon.VehicleStore, "Vehicle store"), (MapIcon.FishMarket, "Fish market"), (MapIcon.Diner, "Diner"), (MapIcon.Grocery, "Grocery"), (MapIcon.Clothes, "Clothes"), (MapIcon.AutoShop, "Auto shop"), (MapIcon.Cafe, "Café"), (MapIcon.Marina, "Marina"), (MapIcon.Post, "Post office"), (MapIcon.Toys, "Toy shop"), (MapIcon.Taxi, "Taxi rank"), (MapIcon.Shop, "Shop") };
+            var kinds = new[] { (MapIcon.Home, "Home"), (MapIcon.VehicleStore, "Vehicle store"), (MapIcon.FishMarket, "Fish market"), (MapIcon.Diner, "Diner"), (MapIcon.Grocery, "Grocery"), (MapIcon.Clothes, "Clothes"), (MapIcon.AutoShop, "Auto shop"), (MapIcon.Cafe, "Café"), (MapIcon.Marina, "Marina"), (MapIcon.Post, "Post office"), (MapIcon.Toys, "Toy shop"), (MapIcon.Taxi, "Taxi rank"), (MapIcon.Board, "Missions"), (MapIcon.Shop, "Shop") };
             for (var i = 0; i < kinds.Length; i++)
             {
                 var row = new Rect(Uses == Device.Touch ? frame.x - unit * 8 : frame.xMax + unit * 0.5f, frame.y + i * unit * 1.5f, unit * 7.5f, unit * 1.3f);

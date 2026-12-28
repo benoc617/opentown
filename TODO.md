@@ -10,7 +10,7 @@ Ideas parked for later, roughly in the order they came up.
 5. More to buy for the home, and a use for the TV (the couch can be sat on; the TV is decoration so far).
 6. More jobs still (taxi, parcel and pizza rounds, and three counter shifts exist), and sizes of fish (there are six kinds).
 7. A richer inventory screen, with pictures of the items; it is a list for now.
-8. Missions.
+8. Missions with a story: characters who hand them out, chains with choices, co-op missions, and ones in the bolder vein (a chase, a rooftop delivery by helicopter). Five starter missions and the framework exist.
 9. More toys (a foam bat, zapper and water balloons exist); show bolts and balloons to joined players.
 10. Planes.
 11. iPad on a real device (needs a bundle ID and signing; it runs in the simulator), Apple TV and Windows builds.
@@ -69,3 +69,4 @@ Ideas parked for later, roughly in the order they came up.
 
 - A marker in the world for the chosen destination: the map is enough.
 - Carjacking, or otherwise taking a vehicle that has a driver.
+- A notice board with five missions that unlock in turn, and one shared instruction box and status line for missions, taxi fares, delivery rounds and counter shifts.

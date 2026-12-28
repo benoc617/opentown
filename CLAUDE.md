@@ -67,6 +67,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Net.cs`, `PlayerNet.cs` — online play. The host runs the whole town; a joining device (`Game.Joining`) builds the same town, sends its `Controls`, and draws what the host describes 20 times a second. On that device every character and vehicle is a `Puppet` moved by `Mirror`, which reads exactly what the matching `Describe` wrote. TCP on port 47600; hosts announce themselves by UDP broadcast on 47601. For players on other networks, `Tools/relay.py` (run on a machine both can reach, port 47700) pairs a host and a joiner by a five-letter code and then only copies bytes; `Session.Publish` and a `CODE@relay` join address use it. `Session.Version` must go up whenever what is sent changes.
   - `TouchPad.cs` — on-screen stick and buttons for a touchscreen, named for what they do.
   - `Jobs.cs` — `TaxiService` (fares for whoever drives a taxi) and `DeliveryJob` (timed rounds to `TownLayout.Addresses`; parcels from the post office, pizzas from the diner).
+  - `Missions.cs` — `Mission` (title, reward, optional time limit, a list of `Step`s made afresh each run) and `Missions`, which runs one per player from the notice board in the park (`Missions.Board`). Each mission opens when the one before is done; finished ids are saved with the character. A new mission is an entry in `Missions.Write`; `Lend` ties a summoned person or vehicle to the mission's life.
   - `Toys.cs` — the foam bat, zapper and water balloons (`Player.Swing`, `Zap`, `Throw`) and the short-lived `Effect`s they leave.
   - `Blast.cs` — the explosion effect. `Game.Explode` applies the damage; `Game.Upkeep` keeps the town stocked.
   - `Controls.cs` — reads gamepad and keyboard directly.
@@ -104,6 +105,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - A new `VehicleKind` goes at the end of the enum (saves store the number), and tests' `Parked` needs a bay for it.
 - A parked vehicle's origin rests about 5 cm below the ground, so a zone that vehicles are tested against must start below y = 0 (`AutoShop.Zone`).
 - Anything a player sees that the host decides must be written in a `Describe` and read in the matching `Mirror`, in the same order, or a joined device shows stale or garbled state. New HUD state goes in `Player.DescribeHud`.
+- Anything a player is busy with (shift, fare, round, mission) tells them through `Player.Instruct(by, title, task, quit, progress, until)` and clears it with `Dismiss(by)`. That one `Briefing` draws both the box at the side and the status line with its clock; never write those strings by hand. Pass `yields: true` for background work, as missions do.
 - Hints are worded per device with `Player.Says(keys, pad, touch)`; never name a key in a string a touch or gamepad player will read.
 - Nothing solid may have an edge or face exactly at road level where vehicles drive: a fast vehicle's underside catches it and is wrecked. Each bridge approach starts below the ground and rises through it, the deck and approaches tuck their ends inside each other, and the riverbanks sit 6 cm low for this. Coming down on a surface is forgiven up to `LandingSpeed`. `Vehicle.LastCrash` says what was hit.
 - A crash is judged by the speed into the surface hit (`Vehicle.OnCollisionEnter`), so driving onto a new collider at the same height is not one.
@@ -160,15 +162,19 @@ Online: from the game menu a town can be opened to others on the same network, w
 
 More work: driving a taxi (one waits at the rank by the vehicle store; they are also for sale) finds fares waiting at a kerb, marked on the map, and pays $20 plus 15 cents a metre on arrival. A parcel round from the post office or a pizza round from the diner gives four deliveries and four minutes: $30 a door and a bonus for time left. The sea gives fish ($20) and now and then tuna ($80); the river trout ($30) and pike ($60); the lake bass ($35) and catfish ($70).
 
+Every fare has a clock set from the length of the road at 12 m/s plus 6 seconds: a late pickup loses the fare, a late drop-off loses the pay, and each second to spare is a $1 tip (`TaxiService.Pace`, `Grace`, `Tip`).
+
+Missions come from the notice board at the park's south-west corner (pink "!" on the map): Getting your bearings ($100, a tour of four shops), Gone fishing ($150, three fish sold at the market), River pilot ($250, a boat under all three bridges), Water fight ($300, soak three challengers in the park) and The number 9 ($400, a four-stop bus route in three and a half minutes). The board also gives up the one in hand.
+
 The toy shop (south-west block, star icon) sells a foam bat ($30), a zapper ($150) and water balloons ($5 each). Each is used with its hand's action button: the bat knocks down whoever is in reach, the zapper stuns the first person in a line 25 m ahead (or rattles a vehicle), and a balloon bursts where it lands. None works on a home lot or inside a workplace.
 
 Nobody dies on screen. A hurt townsperson flashes yellow, then red when badly hurt, falls over at zero health, vanishes after 90 seconds and is replaced out of sight. A knocked-out player wakes at home a few seconds later and pays a hospital fee.
 
 A wrecked vehicle smokes and flashes red for 30 seconds, then explodes, hurting and throwing everything within 10 m. Wrecked traffic is replaced out of sight. `Game.FuseTime`, `VanishAfter` and `RespawnDelay` set these timings.
 
-Deferred ideas live in `TODO.md`. `docs/world-model.md` is the audit of how the town is defined and the agreed direction toward a data-driven map and an OpenStreetMap import.
+Deferred ideas live in `TODO.md`. `docs/cambridge-plan.md` is the plan for attaching Central Square and The Port (Cambridge, Massachusetts) south of the grid. `docs/world-model.md` is the audit of how the town is defined and the agreed direction toward a data-driven map and an OpenStreetMap import.
 
-Not done yet: an iPad build on a real device (it runs in the simulator), tvOS and Windows builds, a relay server actually deployed for internet play (the relay and the game's side of it exist and are tested locally), missions, planes, music, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
+Not done yet: an iPad build on a real device (it runs in the simulator), tvOS and Windows builds, a relay server actually deployed for internet play (the relay and the game's side of it exist and are tested locally), missions with a story or characters, planes, music, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
 
 ## Only the user can
 

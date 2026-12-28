@@ -23,6 +23,7 @@ namespace OpenTown
         /// How often a bite turns out to be the water's prize fish.
         public float RareCatch = 0.2f;
         public TaxiService Taxis { get; private set; }
+        public Missions Missions { get; private set; }
         /// How long a diner customer waits to be served, and how long an emptied fishing area takes to restock.
         public float CustomerPatience = 25, FishRestock = 240;
 
@@ -135,6 +136,7 @@ namespace OpenTown
             }
 
             Taxis = TaxiService.Create(this);
+            Missions = Missions.Create(this, Layout.Moving);
             // Every address a delivery might be for gets a door that offers to take it.
             foreach (var door in Layout.Addresses)
                 Layout.Spots.Add(new Spot
@@ -534,7 +536,7 @@ namespace OpenTown
 
         public string Record(Player player) => JsonUtility.ToJson(new CharacterSave
         {
-            Id = player.SaveId, Look = player.Look, Closet = player.Closet, Worn = player.Worn, Outfits = player.Outfits, Cash = player.Cash,
+            Id = player.SaveId, Look = player.Look, Closet = player.Closet, Worn = player.Worn, Outfits = player.Outfits, Missions = player.Finished, Cash = player.Cash,
             Left = (int?)player.Pack.Left ?? -1, Right = (int?)player.Pack.Right ?? -1,
             Pack = player.Pack.Contents.SelectMany(entry => Enumerable.Repeat(entry.item, entry.count)).ToList(),
             Upgrades = System.Enum.GetValues(typeof(Upgrade)).Cast<Upgrade>().Where(player.Home.Owns).ToList(),

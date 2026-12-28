@@ -24,8 +24,8 @@ namespace OpenTown
         public string Tip { get; private set; }
         public bool AvatarVisible => model.gameObject.activeSelf;
         public Inventory Pack { get; } = new();
-        /// A standing line of text set by whatever the player is busy with, such as a job.
-        public string Status { get; set; }
+        /// The line at the top for the work in hand: its name, how it stands and its clock.
+        public string Status => work != null ? work.Line : statusSeen;
         /// The latest passing message, while it is still on screen.
         public string Message => Time.time < messageUntil ? message : null;
         public bool Fishing => bobber != null;
@@ -309,8 +309,25 @@ namespace OpenTown
         /// Marks somewhere on this player's map as where to go, as choosing it on the map would.
         public void Guide(Vector3 point) => (Destination, routeAge) = (point, RouteInterval);
 
-        /// A few lines explaining the job in hand, shown in a box at the side for as long as it is set.
-        public string Brief { get; set; }
+        /// The box at the side for the work in hand: its name, what to do and how to stop.
+        public string Brief => work != null ? work.Box : briefSeen;
+
+        Briefing work;
+        // What the host described, on a joined device.
+        string statusSeen, briefSeen;
+
+        /// Shows what a job, fare or mission wants, the same way for all of them. Work that yields stays out of
+        /// sight while other work is being shown.
+        public void Instruct(object by, string title, string task, string quit, string progress, float until = 0, bool yields = false)
+        {
+            if (yields && work != null && work.By != by) return;
+            work = new Briefing { By = by, Title = title, Task = task, Quit = quit, Progress = progress, Until = until };
+        }
+
+        public void Dismiss(object by)
+        {
+            if (work?.By == by) work = null;
+        }
 
         /// True while this player is on a delivery round.
         public bool OnRound { get; set; }
@@ -508,5 +525,19 @@ namespace OpenTown
             StopFishing();
             map?.Destroy();
         }
+    }
+
+    /// What a player is told about the work in hand. Every job, fare and mission fills one in.
+    public class Briefing
+    {
+        public object By;
+        public string Title, Task, Quit, Progress;
+        /// When the clock runs out, or zero for no clock.
+        public float Until;
+
+        string Clock => Until > 0 ? $"   {(int)Left / 60}:{(int)Left % 60:00}" : "";
+        float Left => Mathf.Max(0, Until - Time.time);
+        public string Line => $"{Title}: {Progress}{Clock}";
+        public string Box => $"{Title.ToUpperInvariant()}\n{Task}\n{Quit}";
     }
 }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -11,6 +12,8 @@ namespace OpenTown
 
         /// Sets of clothes saved at the wardrobe.
         public List<Outfit> Outfits { get; } = new();
+        /// The ids of the missions this character has finished.
+        public List<string> Finished { get; } = new();
 
         public Panel Panel { get; private set; }
         /// Every piece of clothing the player owns; Worn is the part of it they have on.
@@ -49,6 +52,8 @@ namespace OpenTown
             Worn.AddRange(save.Worn);
             Outfits.Clear();
             Outfits.AddRange(save.Outfits);
+            Finished.Clear();
+            Finished.AddRange((save.Missions ?? new List<string>()).Where(id => id != null && id.Length < 40).Take(100));
             Cash = save.Cash;
             Pack.Restore(Held(save.Left), Held(save.Right), save.Pack);
             Refresh();
@@ -64,6 +69,7 @@ namespace OpenTown
             Worn.Clear();
             Worn.AddRange(Closet);
             Outfits.Clear();
+            Finished.Clear();
             Cash = StartingCash;
             Pack.Restore(null, null, new List<Item>());
             Refresh();

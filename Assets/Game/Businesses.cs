@@ -47,7 +47,7 @@ namespace OpenTown
         static readonly Item[] Kinds = System.Enum.GetValues(typeof(Item)).Cast<Item>().Where(Items.IsFish).ToArray();
 
         /// How many fish of every kind a player is carrying, in backpack and hands, and what the lot would fetch.
-        static (int count, int worth) Haul(Player player)
+        public static (int count, int worth) Haul(Player player)
         {
             int Carried(Item kind) => player.Pack.Count(kind) + (player.Pack.Left == kind ? 1 : 0) + (player.Pack.Right == kind ? 1 : 0);
             return (Kinds.Sum(Carried), Kinds.Sum(kind => Carried(kind) * Items.FishPrice(kind)));
@@ -224,7 +224,8 @@ namespace OpenTown
                 Finish();
                 return;
             }
-            Worker.Status = $"Shift {(int)remaining / 60}:{(int)remaining % 60:00}   Orders {Served}";
+            Worker.Instruct(this, "Shift", $"Take an order at the counter, fetch what was asked for and hand it over with the button for the hand holding it. ${Pay} an order, paid at the end.",
+                "Walk out of the building at any time to end the shift.", $"{Served} orders", endsAt);
             foreach (var seat in seats)
             {
                 if (seat.Leaving)
@@ -283,7 +284,7 @@ namespace OpenTown
         {
             Worker.Earn(Served * Pay);
             Worker.Say($"Shift over: {Served} orders, ${Served * Pay}");
-            Worker.Status = null;
+            Worker.Dismiss(this);
             Worker.Job = null;
             foreach (var stock in goods) Worker.Pack.RemoveAll(stock);
             foreach (var seat in seats) Clear(seat);
