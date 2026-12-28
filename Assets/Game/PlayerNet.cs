@@ -77,6 +77,7 @@ namespace OpenTown
             writer.Text(Tip);
             writer.Text(Status);
             writer.Text(Message);
+            writer.Text(Brief);
             writer.Write((short)(Menu?.Length ?? -1));
             foreach (var line in Menu ?? new string[0]) writer.Write(line);
             writer.Write((byte)MenuChoice);
@@ -124,6 +125,7 @@ namespace OpenTown
             Tip = reader.Text();
             Status = reader.Text();
             (message, messageUntil) = (reader.Text(), Time.time + 1);
+            Brief = reader.Text();
             var lines = reader.ReadInt16();
             Menu = lines < 0 ? null : Enumerable.Range(0, lines).Select(_ => reader.ReadString()).ToArray();
             MenuChoice = reader.ReadByte();

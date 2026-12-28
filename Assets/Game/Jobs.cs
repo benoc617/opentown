@@ -11,12 +11,19 @@ namespace OpenTown
         /// Pay per metre of the straight line from pick-up to drop-off, on top of the flag fall.
         public const float Rate = 0.15f;
         const float Near = 80, Far = 320, StopWithin = 9;
+        /// How fast a fare expects to be driven along the route, in metres a second, and the seconds allowed on top
+        /// for getting going and pulling up. A car flat out does 28, so lights and corners leave little to spare.
+        public float Pace = 12, Grace = 6;
+        /// What a fare tips for each second left on the clock at the door.
+        public const int Tip = 1;
 
         class Fare
         {
             public Npc Rider;
             public Vector3 Pickup, Dropoff;
             public bool Aboard;
+            /// When the fare gives up waiting, or once aboard, gets out without paying.
+            public float Due;
         }
 
         Game game;
@@ -46,6 +53,17 @@ namespace OpenTown
                 if (!fares.TryGetValue(driver, out var fare)) fare = Hail(driver, cab);
                 if (fare == null) continue;
                 var stopped = Mathf.Abs(cab.Speed) < 1;
+                var left = Mathf.Max(0, fare.Due - Time.time);
+                var clock = $"{(int)left / 60}:{(int)left % 60:00}";
+                driver.Brief = fare.Aboard
+                    ? $"TAXI\nTake your fare to the marker and stop there before the clock runs out. Each second to spare is a ${Tip} tip.\nGet out of the cab at any time to stop taking fares."
+                    : "TAXI\nDrive to the marker and stop beside your fare before they give up waiting.\nGet out of the cab at any time to stop taking fares.";
+                if (left <= 0)
+                {
+                    driver.Say(fare.Aboard ? "Too slow: your fare got out without paying" : "Too slow: your fare took another cab");
+                    Lose(driver, quietly: true);
+                    continue;
+                }
                 if (!fare.Aboard)
                 {
                     // A fare who was knocked down or wandered off the map is replaced by another.
@@ -54,20 +72,22 @@ namespace OpenTown
                         Lose(driver);
                         continue;
                     }
-                    driver.Status = "Taxi: pick up your fare at the marker";
+                    driver.Status = $"Taxi: pick up your fare   {clock}";
                     if (!stopped || Vector3.Distance(cab.transform.position, fare.Pickup) > StopWithin) continue;
                     game.Retire(fare.Rider);
                     fare.Aboard = true;
+                    fare.Due = Time.time + Allowed(fare.Pickup, fare.Dropoff);
                     driver.Guide(fare.Dropoff);
                     Sound.Play(Sfx.Door, cab.transform.position);
                 }
                 else
                 {
-                    driver.Status = $"Taxi: ${Pay(fare)} to the marker";
+                    driver.Status = $"Taxi: ${Pay(fare)} fare   {clock}";
                     if (!stopped || Vector3.Distance(cab.transform.position, fare.Dropoff) > StopWithin) continue;
-                    driver.Earn(Pay(fare));
-                    driver.Say($"Fare paid: ${Pay(fare)}");
-                    driver.Status = null;
+                    var tip = (int)left * Tip;
+                    driver.Earn(Pay(fare) + tip);
+                    driver.Say($"Fare paid: ${Pay(fare)} and a ${tip} tip");
+                    (driver.Status, driver.Brief) = (null, null);
                     // The passenger gets out and goes on their way.
                     game.Summon(game.Layout.Roads.NearestWalk(fare.Dropoff), ++hailed * 17, waiting: false);
                     fares.Remove(driver);
@@ -87,21 +107,38 @@ namespace OpenTown
             var dropoffs = kerbs.Where(kerb => Suits(kerb.At, kerbs[pickup].At)).ToList();
             if (dropoffs.Count == 0) return null;
             var fare = new Fare { Pickup = kerbs[pickup].At, Dropoff = dropoffs[Random.Range(0, dropoffs.Count)].At, Rider = game.Summon(pickup, ++hailed * 17, waiting: true) };
+            fare.Due = Time.time + Allowed(here, fare.Pickup);
             fares[driver] = fare;
             driver.Guide(fare.Pickup);
             return fare;
         }
 
-        void Lose(Player driver)
+        /// Sets the clock on a driver's fare again from where the cab is now. Tests use it after changing the pace.
+        public void Rush(Player driver)
+        {
+            if (fares.TryGetValue(driver, out var fare)) fare.Due = Time.time + Allowed(driver.transform.position, fare.Aboard ? fare.Dropoff : fare.Pickup);
+        }
+
+        /// The seconds a fare allows for a drive: the length of the way there by road at the pace they expect.
+        float Allowed(Vector3 from, Vector3 to)
+        {
+            var way = Routing.Route(game.Layout.Roads, from, to);
+            var length = 0f;
+            for (var leg = 1; leg < way.Count; leg++) length += Vector3.Distance(way[leg - 1], way[leg]);
+            return Grace + Mathf.Max(length, Vector3.Distance(from, to)) / Pace;
+        }
+
+        void Lose(Player driver, bool quietly = false)
         {
             var fare = fares[driver];
             fares.Remove(driver);
+            if (driver != null) driver.Brief = null;
             // Someone left waiting gives up and walks on; someone already in the cab gets out where it stands.
             if (fare.Rider != null) fare.Rider.Waiting = false;
             if (driver == null) return;
             driver.Status = null;
             if (!fare.Aboard) return;
-            driver.Say("Your fare got out");
+            if (!quietly) driver.Say("Your fare got out");
             game.Summon(game.Layout.Roads.NearestWalk(driver.transform.position), ++hailed * 17, waiting: false);
         }
     }

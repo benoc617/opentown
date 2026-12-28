@@ -34,6 +34,8 @@ namespace OpenTown
             if (Tip != null) Caption(Tip, area.height - unit * 5.8f, area.width, text);
 
             if (Status != null) Caption(Status, unit * 0.6f, area.width, text);
+            if (Brief != null && Panel == null && !MapOpen)
+                GUI.Box(new Rect(unit, unit * 3.2f, unit * 15, unit * 7.5f), Brief, new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.72f), alignment = TextAnchor.MiddleLeft, wordWrap = true, padding = new RectOffset((int)(unit * 0.5f), (int)(unit * 0.5f), 0, 0) });
             if (Message != null) Caption(Message, unit * 3, area.width, text);
             // The open map's key guide sits where the inventory panel goes.
             if (Uses == Device.Touch) DrawTouchPad(unit);

@@ -1574,8 +1574,9 @@ namespace OpenTown.Tests
             yield return Board(cab);
             yield return null;
             var fare = game.Taxis.FareOf(player).Value;
-            Assert.That((fare.aboard, game.Townspeople.Count(n => n.Waiting), player.Destination, player.Status),
-                Is.EqualTo((false, 1, (Vector3?)fare.pickup, "Taxi: pick up your fare at the marker")));
+            Assert.That((fare.aboard, game.Townspeople.Count(n => n.Waiting), player.Destination), Is.EqualTo((false, 1, (Vector3?)fare.pickup)));
+            Assert.That(player.Status, Does.Match("^Taxi: pick up your fare   \\d:\\d\\d$"));
+            Assert.That(player.Brief, Does.Contain("Get out of the cab at any time"));
 
             // Stopping beside the fare takes them aboard and marks where they want to go.
             cab.Place(fare.pickup + Vector3.right * 3, 90);
@@ -1585,9 +1586,22 @@ namespace OpenTown.Tests
 
             // Stopping at the destination pays the flag fall plus the distance, lets them out, and finds the next fare.
             var owed = TaxiService.Flag + Mathf.RoundToInt(Vector3.Distance(fare.pickup, fare.dropoff) * TaxiService.Rate);
+            // The clock allows the length of the road at a brisk pace: here, well over ten seconds, so arriving at once earns a tip.
             cab.Place(fare.dropoff + Vector3.right * 3, 90);
             yield return new WaitForSeconds(0.3f);
-            Assert.That((player.Cash, game.Taxis.FareOf(player)?.aboard, game.Townspeople.Count), Is.EqualTo((Player.StartingCash + owed, (bool?)false, 2)));
+            Assert.That(player.Cash - Player.StartingCash - owed, Is.GreaterThan(10));
+            Assert.That((game.Taxis.FareOf(player)?.aboard, game.Townspeople.Count), Is.EqualTo(((bool?)false, 2)));
+
+            // A fare who isn't reached in time takes another cab, and getting out ends the work.
+            var paid = player.Cash;
+            var missed = game.Taxis.FareOf(player).Value.pickup;
+            (game.Taxis.Pace, game.Taxis.Grace) = (10000, 1);
+            game.Taxis.Rush(player);
+            yield return new WaitForSeconds(1.5f);
+            Assert.That((player.Message, player.Cash), Is.EqualTo(("Too slow: your fare took another cab", paid)));
+            yield return Tap(keys.enterKey);
+            yield return null;
+            Assert.That((game.Taxis.FareOf(player), player.Brief, player.Status), Is.EqualTo((((Vector3, Vector3, bool)?)null, (string)null, (string)null)));
         }
 
         [UnityTest]

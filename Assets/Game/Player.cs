@@ -309,6 +309,9 @@ namespace OpenTown
         /// Marks somewhere on this player's map as where to go, as choosing it on the map would.
         public void Guide(Vector3 point) => (Destination, routeAge) = (point, RouteInterval);
 
+        /// A few lines explaining the job in hand, shown in a box at the side for as long as it is set.
+        public string Brief { get; set; }
+
         /// True while this player is on a delivery round.
         public bool OnRound { get; set; }
 
