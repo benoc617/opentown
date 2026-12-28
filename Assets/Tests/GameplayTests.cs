@@ -1217,5 +1217,23 @@ namespace OpenTown.Tests
             yield return null;
             Assert.That(Sound.Heard, Is.SupersetOf(new[] { Sfx.Explosion, Sfx.Thump }));
         }
+
+        [UnityTest]
+        public IEnumerator BridgesCarryTheRoadsOverTheRiver()
+        {
+            var player = game.Players[0];
+            var route = Routing.Route(game.Layout.Roads, new Vector3(-100, 0, 4), new Vector3(-330, 0, 4));
+            bool Passes(float x) => route.Any(point => Vector3.Distance(point, new Vector3(x, 0, 0)) < 1);
+            Assert.That((Passes(Town.RoadLines[0]), Passes(West.Columns[0])), Is.EqualTo((true, true)), "the way west is over the middle bridge");
+
+            // On the bridge's sidewalk it is a dry walk; off it, the river is over a person's head.
+            player.Teleport(new Vector3(West.RiverEast + 6, 0, 7), 270);
+            yield return Hold(keys.wKey, 9);
+            Assert.That((player.transform.position.x < West.RiverWest, player.Health), Is.EqualTo((true, Character.MaxHealth)));
+
+            player.Teleport(new Vector3(-220, 0, 60), 0);
+            yield return new WaitForSeconds(2.5f);
+            Assert.That((player.transform.position.y < -1.5f, player.Health < Character.MaxHealth), Is.EqualTo((true, true)));
+        }
     }
 }

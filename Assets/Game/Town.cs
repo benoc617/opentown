@@ -8,7 +8,9 @@ namespace OpenTown
         public const float HalfSize = 190, RoadWidth = 10, RoadReach = 155;
         /// The town runs from -HalfSize to North along Z, taking in Old Town beyond the grid.
         public const float North = 430, Length = North + HalfSize, MapSpan = 740;
-        public static readonly Vector3 Center = new(0, 0, (North - HalfSize) / 2);
+        /// The world's west edge, beyond the river; its east edge is still HalfSize.
+        public const float WestEdge = -420, Width = HalfSize - WestEdge;
+        public static readonly Vector3 Center = new((HalfSize + WestEdge) / 2, 0, (North - HalfSize) / 2);
         /// The sea lies east of the shore; its bed slopes down to SeaDepth at the edge of the world.
         public const float Shore = 160, WaterLevel = -0.5f, SeaDepth = 4.5f;
         /// The buildings fitted out as workplaces: the one nearest the sea and the one north of the homes.
@@ -47,7 +49,9 @@ namespace OpenTown
             var town = Build.Group(root, "Town");
             var layout = new TownLayout { Moving = Build.Group(root, "Moving") };
             var beach = HalfSize - Shore;
-            Build.Part(town, PrimitiveType.Plane, Center + Vector3.left * (beach / 2), new Vector3((HalfSize * 2 - beach) / 10, 1, Length / 10), grass, solid: true);
+            // Grass either side of the river: from its east bank to the shore, and from the world's edge to its west bank.
+            foreach (var (from, to) in new[] { (West.RiverEast, Shore), (WestEdge, West.RiverWest) })
+                Build.Part(town, PrimitiveType.Plane, new Vector3((from + to) / 2, 0, Center.z), new Vector3((to - from) / 10, 1, Length / 10), grass, solid: true);
             // A one-metre slab tilted so its top runs from the shore down to the sea bed.
             var slope = Mathf.Atan2(SeaDepth, beach) * Mathf.Rad2Deg;
             var bed = Build.Part(town, PrimitiveType.Cube, Vector3.zero, new Vector3(Mathf.Sqrt(beach * beach + SeaDepth * SeaDepth), 1, Length), sand, solid: true).transform;
@@ -107,16 +111,14 @@ namespace OpenTown
             }
             var gridEdges = roads.Edges.Count;
             OldTown.Roads(roads);
+            West.Roads(roads);
             roads.Finish();
             OldTown.Create(town, layout, gridEdges);
             layout.Signals = Signals.Create(town, layout);
 
             var index = 0;
-            for (var i = 0; i < RoadLines.Length - 1; i++)
-            for (var j = 0; j < RoadLines.Length - 1; j++)
+            void Block(Vector3 center)
             {
-                var center = new Vector3(RoadLines[i] + 30, 0, RoadLines[j] + 30);
-                if (center == ParkCenter || center == HomesCenter || center == StoreCenter) continue;
                 layout.CashSpots.Add(center);
                 foreach (var x in new[] { -12f, 12f })
                 foreach (var z in new[] { -12f, 12f })
@@ -145,6 +147,14 @@ namespace OpenTown
                     if (x < 0 && z < 0) Ladder(town, layout, at + Vector3.left * ShopHalf, Vector3.left, height);
                 }
             }
+
+            for (var i = 0; i < RoadLines.Length - 1; i++)
+            for (var j = 0; j < RoadLines.Length - 1; j++)
+            {
+                var center = new Vector3(RoadLines[i] + 30, 0, RoadLines[j] + 30);
+                if (center != ParkCenter && center != HomesCenter && center != StoreCenter) Block(center);
+            }
+            West.Create(town, layout, Block);
 
             // Four homes share one block, each facing the nearer street.
             for (var home = 0; home < Game.MaxPlayers; home++)
@@ -176,14 +186,16 @@ namespace OpenTown
                     Tree(town, new Vector3(along, 0, -170));
                     Tree(town, new Vector3(along, 0, North - 20));
                 }
-                Tree(town, new Vector3(-170, 0, along));
+                Tree(town, new Vector3(WestEdge + 20, 0, along));
+                // The old west tree line stays, except where a bridge road now runs through it.
+                if (System.Array.TrueForAll(West.Bridges, z => Mathf.Abs(along - z) > 12)) Tree(town, new Vector3(-170, 0, along));
             }
 
             // Invisible walls round the edge of the world.
             foreach (var (at, size3) in new[]
                      {
-                         (new Vector3(0, 50, -HalfSize), new Vector3(HalfSize * 2, 100, 1)), (new Vector3(0, 50, North), new Vector3(HalfSize * 2, 100, 1)),
-                         (new Vector3(-HalfSize, 50, Center.z), new Vector3(1, 100, Length)), (new Vector3(HalfSize, 50, Center.z), new Vector3(1, 100, Length)),
+                         (new Vector3(Center.x, 50, -HalfSize), new Vector3(Width, 100, 1)), (new Vector3(Center.x, 50, North), new Vector3(Width, 100, 1)),
+                         (new Vector3(WestEdge, 50, Center.z), new Vector3(1, 100, Length)), (new Vector3(HalfSize, 50, Center.z), new Vector3(1, 100, Length)),
                      })
             {
                 var wall = Build.Group(town, "Edge").gameObject.AddComponent<BoxCollider>();

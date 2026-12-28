@@ -43,6 +43,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Roads.cs` — `RoadGraph`: junctions, the stretches between them, and sidewalk points either side. Cars, pedestrians and routing all use it, so streets can run at any angle. The 5x5 grid's junctions come first (index `column * 5 + row`), then Old Town's.
   - `Signals.cs` — traffic lights on mast arms and walk signs for the grid, all on one 48-second clock (`Clock`, `Rate`). A walk sign shows white for 15 seconds, then flashes for the 9 the slowest walker needs before the cross traffic's green.
   - `OldTown.cs` — the district north of the grid: ring road, diagonal avenues, prism and round buildings.
+  - `West.cs` — the river down the grid's west side (sloped banks, deep enough to drown in), three bridges at Z = -120, 0 and 120, and the district on the far bank. Its junctions come after Old Town's in the road network.
   - `Tower.cs` — the one building per block you can enter: shop at street level, floors joined by a zig-zag stairwell and an elevator, glass all round, a hut with a door onto the roof. Another building per block is solid with a roof ladder.
   - `Figure.cs` — the jointed figure every person uses (lathed parts from `Build.Lathe`, poses, clothing covers), plus `Appearance`, `Garment` and the `Looks` ranges they index.
   - `Panels.cs`, `PlayerPanels.cs` — a `Panel` is a full-attention list of `Row`s (appearance editor, wardrobe, clothes store, character list). While one is open the player stands still facing the camera.
@@ -85,7 +86,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - Interior floors and partitions must stop at the inside face of outer walls, or they show through outside.
 - A ladder's zone must not reach through the wall below roof level (`Ladder.Reaches`), or stairs just inside become a ladder.
 - Things that appear later (bought furniture, customers) go under `Moving`, built inactive; anything under the town is merged at start-up.
-- The world is no longer square: Z runs from `-Town.HalfSize` to `Town.North`. Use `Town.Center`, `Town.Length` and `Town.MapSpan`, not `HalfSize`, for anything that spans it.
+- The world is no longer square: Z runs from `-Town.HalfSize` to `Town.North`, and X from `Town.WestEdge` to `Town.HalfSize`. Use `Town.Center`, `Town.Length` and `Town.MapSpan`, not `HalfSize`, for anything that spans it.
 - Ground slabs are layered by height: paving, then asphalt, then painted markings (`Town.PavingHeight`, `RoadHeight`, `MarkingHeight`). Asphalt over paving is what stops a sidewalk showing across a street it meets.
 - Every junction needs at least two roads, or traffic reaching a dead end has nowhere to go.
 - Trim on a building with a ladder (piers, cornice, base course) has no collider and stands out only a few centimetres, for the same reason as the next line.

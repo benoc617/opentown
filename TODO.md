@@ -3,7 +3,7 @@
 Ideas parked for later, roughly in the order they came up.
 
 1. More vehicle models (each is one entry in `VehicleSpecs` plus a model).
-2. More water: ponds or rivers inside the town, swimming, and boats.
+2. More water: ponds, swimming (the river only drowns you), boats, and fishing in the river.
 3. Interiors for the remaining town buildings (one per block can be entered; the rest are solid with
    painted-on windows), and something to do on the upper floors.
 4. Friends: let a home's owner allow other players through their locked doors.
@@ -26,6 +26,7 @@ Ideas parked for later, roughly in the order they came up.
 
 ## Done
 
+- A world 60% larger: a river with three bridges and a district on the far bank.
 - Sound effects: footsteps, engines and rotors, crashes, explosions, doors, elevators, cash, fishing, menus.
 - The inventory as its own dialog; "your" on owned vehicles' prompts.
 - Double yellow centre lines on every street.

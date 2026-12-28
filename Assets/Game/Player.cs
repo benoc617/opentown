@@ -279,7 +279,7 @@ namespace OpenTown
             var pointed = map.WorldAt(controls.Pointer);
             if (pointed is { } under && controls.Pointer != lastPointer) cursor = under;
             lastPointer = controls.Pointer;
-            MapCursor = new Vector3(Mathf.Clamp(cursor.x, -Town.HalfSize, Town.HalfSize), 0, Mathf.Clamp(cursor.z, -Town.HalfSize, Town.North));
+            MapCursor = new Vector3(Mathf.Clamp(cursor.x, Town.WestEdge, Town.HalfSize), 0, Mathf.Clamp(cursor.z, -Town.HalfSize, Town.North));
 
             if (controls.Descend || controls.AltClick) (Destination, Route) = (null, null);
             if (!controls.Interact && !(controls.Click && pointed != null)) return;
