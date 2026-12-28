@@ -538,6 +538,7 @@ namespace OpenTown
             Mine.Pad = pad;
             var input = Controls.Read(pad, true);
             // The menu is this device's own: while it is open nothing goes to the host.
+            if (!game.MouseHeld && input.Click && Mine.OverGear(input.Pointer)) input.Menu = true;
             if (input.Menu && !Mine.Local) Mine.Open(Panels.Network(game, Mine));
             if (Mine.Local)
             {
@@ -548,7 +549,7 @@ namespace OpenTown
             input.Swipe += input.MouseLook;
             // Where the pointer falls on the map, and which row of a panel was tapped, only this device can tell.
             if (Mine.MapOpen) input.Aim = Mine.MapPoint(input.Pointer);
-            if (Mine.Panel != null && !Mine.Local) input.RowTap = Mine.TapRow(TouchPad.Tap);
+            if (Mine.Panel != null && !Mine.Local) input.RowTap = Mine.TapRow(TouchPad.Tap ?? (input.Click ? input.Pointer : (Vector2?)null));
 
             link.Send(Input, writer =>
             {

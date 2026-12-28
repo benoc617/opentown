@@ -60,7 +60,7 @@ namespace OpenTown
                 controls.Look += new Vector2(Axis(keys.rightArrowKey, keys.leftArrowKey), Axis(keys.upArrowKey, keys.downArrowKey));
                 controls.Jump |= keys.spaceKey.isPressed;
                 controls.Descend |= keys.leftShiftKey.isPressed;
-                controls.Interact |= keys.eKey.wasPressedThisFrame;
+                controls.Interact |= keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame;
                 controls.Map |= keys.mKey.wasPressedThisFrame;
                 controls.Next |= keys.spaceKey.wasPressedThisFrame;
                 controls.Previous |= keys.leftShiftKey.wasPressedThisFrame;

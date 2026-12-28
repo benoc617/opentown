@@ -29,7 +29,7 @@ namespace OpenTown
 
             Bar(new Rect(unit, unit, unit * 8, unit * 0.8f), Health / MaxHealth);
             GUI.Box(new Rect(unit * 9.5f, unit * 0.6f, unit * 4.5f, unit * 1.6f), $"${Cash}", text);
-            var key = !PromptActs ? "" : Says("E   ", "Y   ", "Use:   ");
+            var key = !PromptActs ? "" : Says("Enter   ", "Y   ", "Use:   ");
             if (Prompt != null) Caption(key + Prompt, area.height - unit * 3.5f, area.width, text);
             if (Tip != null) Caption(Tip, area.height - unit * 5.8f, area.width, text);
 
@@ -37,6 +37,7 @@ namespace OpenTown
             if (Message != null) Caption(Message, unit * 3, area.width, text);
             // The open map's key guide sits where the inventory panel goes.
             if (Uses == Device.Touch) DrawTouchPad(unit);
+            else if (Panel == null) DrawGear(area, unit);
             if (Panel != null) DrawPanel(area, unit);
             else if (!MapOpen) DrawInventory(area, unit);
             if (Lift != null) DrawFloors(area, unit, text);
@@ -63,6 +64,38 @@ namespace OpenTown
                 var down = Uses == Device.Touch ? unit * (0.6f + i * 1.4f) : area.height - unit * (1 + (lines.Length - i) * 1.4f);
                 GUI.Box(new Rect(area.width - width - unit, down, width, unit * 1.3f), lines[i], small);
             }
+        }
+
+        /// Where the game-menu button sits, in the player's own view with Y down. Clicks are tested against the same box.
+        static Rect GearBox(float viewWidth)
+        {
+            var unit = HudUnit;
+            return new Rect(viewWidth - unit * 8.5f, unit * 0.6f, unit * 7.5f, unit * 1.6f);
+        }
+
+        /// True if a screen point is on the game-menu button.
+        public bool OverGear(Vector2 screen)
+        {
+            var view = View.pixelRect;
+            return Uses != Device.Touch && Panel == null && GearBox(view.width).Contains(new Vector2(screen.x - view.x, view.yMax - screen.y));
+        }
+
+        /// The game-menu button: a cog, and the key that does the same.
+        void DrawGear(Rect area, float unit)
+        {
+            var box = GearBox(area.width);
+            GUI.Box(box, $"        Menu    {Says("Tab", "Start", "")}", new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.8f), alignment = TextAnchor.MiddleLeft });
+            // Two squares, one turned an eighth, make the teeth; a dark middle makes it a cog.
+            var hub = new Vector2(box.x + unit * 1.1f, box.center.y);
+            var tooth = new Rect(hub.x - unit * 0.42f, hub.y - unit * 0.42f, unit * 0.84f, unit * 0.84f);
+            var before = GUI.matrix;
+            GUI.DrawTexture(tooth, Texture2D.whiteTexture);
+            GUIUtility.RotateAroundPivot(45, hub);
+            GUI.DrawTexture(tooth, Texture2D.whiteTexture);
+            GUI.matrix = before;
+            GUI.color = new Color(0.2f, 0.2f, 0.22f);
+            GUI.DrawTexture(new Rect(hub.x - unit * 0.2f, hub.y - unit * 0.2f, unit * 0.4f, unit * 0.4f), Texture2D.whiteTexture);
+            GUI.color = Color.white;
         }
 
         /// The touch buttons, each labelled with the key it stands in for, and the stick while a thumb is on it.
@@ -108,7 +141,7 @@ namespace OpenTown
             // Changing is only mentioned where some row can be changed.
             var dials = rows.Exists(entry => entry.Change != null);
             var keys = Typing ? "Type a name.   Enter: done"
-                : Says($"W / S: choose{(dials ? "   A / D: change" : "")}   E: select", $"Stick: choose{(dials ? " and change" : "")}   Y: select",
+                : Says($"W / S: choose{(dials ? "   A / D: change" : "")}   Enter: select", $"Stick: choose{(dials ? " and change" : "")}   Y: select",
                     dials ? "Tap a row to choose it, or either end of one to change it" : "Tap a row to choose it");
             var words = rows[Mathf.Min(Panel.Choice, rows.Count - 1)].Hint ?? Panel.Note;
             GUI.Box(new Rect(left, unit * (5.3f + rows.Count * 1.7f), width, unit * (words == null ? 1.4f : words.Length > 90 ? 5 : 3.4f)), words != null ? $"{words}\n{keys}" : keys, note);
@@ -172,7 +205,7 @@ namespace OpenTown
                 GUI.DrawTexture(new Rect(row.x + unit * 0.3f, row.y + unit * 0.25f, unit * 0.8f, unit * 0.8f), Texture2D.whiteTexture);
                 GUI.color = Color.white;
             }
-            var keys = Says("Mouse or WASD: move   Space: next place   Click or E: go there   Right-click or Shift: clear   M: close",
+            var keys = Says("Mouse or WASD: move   Space: next place   Click or Enter: go there   Right-click or Shift: clear   M: close",
                 "Stick: move   A: next place   Y: go there   B: clear   Select: close", "Tap: go there   Jump: next place   Down: clear   Map: close");
             Caption(keys, frame.yMax + unit * 0.3f, area.width, text);
         }

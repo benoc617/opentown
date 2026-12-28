@@ -41,6 +41,8 @@ namespace OpenTown
         public static (string address, string save)? Joining;
         /// Something to tell the first player once the next game has started.
         public static string Notice;
+        /// The saved character to carry straight on as when the next game starts, after visiting another town.
+        public static string Resume;
         static bool hostAtStart;
         public TownLayout Layout { get; private set; }
         /// True while the pointer is captured for looking around, not free to click.
@@ -137,6 +139,7 @@ namespace OpenTown
         public void Join(string address)
         {
             SaveAll();
+            Resume = Mine.SaveId;
             Restart((address.Trim(), Record(Mine)), null);
         }
 
@@ -240,8 +243,10 @@ namespace OpenTown
         {
             if (Mouse.current == null) return;
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) mouseFreed = true;
-            else if (Mouse.current.leftButton.wasPressedThisFrame) mouseFreed = false;
-            MouseHeld = !mouseFreed && Mine != null && !Mine.MapOpen;
+            // A click takes the pointer back for looking round, unless it was on the menu button or in a menu.
+            else if (Mouse.current.leftButton.wasPressedThisFrame && Mine != null && Mine.Panel == null && !Mine.OverGear(Mouse.current.position.ReadValue())) mouseFreed = false;
+            // The map and every panel are pointed at, so the pointer is let go while one is open.
+            MouseHeld = !mouseFreed && Mine != null && !Mine.MapOpen && Mine.Panel == null;
             Cursor.lockState = MouseHeld ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !MouseHeld;
         }
@@ -412,8 +417,12 @@ namespace OpenTown
             {
                 var player = AddPlayer(null);
                 here.Add(player);
-                // A joining player chooses who to be; with nobody saved yet they go straight to making someone.
-                if (Saves.On) player.Open(Available().Count > 0 ? Panels.Characters(this, player) : Panels.Fresh(this, player));
+                // Back from someone else's town, a player carries on as who they were. Otherwise they choose who
+                // to be, or with nobody saved yet go straight to making someone.
+                var back = Resume != null ? Available().Find(save => save.Id == Resume) : null;
+                Resume = null;
+                if (back != null) Load(player, back);
+                else if (Saves.On) player.Open(Available().Count > 0 ? Panels.Characters(this, player) : Panels.Fresh(this, player));
             }
             while (here.Count > wanted)
             {

@@ -85,7 +85,7 @@ namespace OpenTown
             }
 
             // On a touchscreen a row is worked by tapping it: either end of one that changes, anywhere on one that selects.
-            if ((controls.RowTap ?? (this == game.Mine ? TapRow(TouchPad.Tap) : null)) is { } tapped && tapped.row >= 0 && tapped.row < Panel.Rows().Count)
+            if ((controls.RowTap ?? (this == game.Mine ? TapRow(TouchPad.Tap ?? (controls.Click ? controls.Pointer : (Vector2?)null)) : null)) is { } tapped && tapped.row >= 0 && tapped.row < Panel.Rows().Count)
             {
                 var touched = Panel.Rows()[tapped.row];
                 Panel.Choice = tapped.row;

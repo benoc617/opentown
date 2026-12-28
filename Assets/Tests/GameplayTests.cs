@@ -107,7 +107,7 @@ namespace OpenTown.Tests
             yield return null;
             Assert.That(player.Prompt, Is.EqualTo("Drive Car"));
 
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             Assert.That((player.Vehicle, car.Driver), Is.EqualTo((car, (Character)player)));
 
             yield return Hold(keys.wKey, 2);
@@ -118,7 +118,7 @@ namespace OpenTown.Tests
             Assert.That(player.transform.position, Is.EqualTo(car.transform.position).Using(new Vector3EqualityComparer(0.5f)));
 
             yield return Hold(keys.spaceKey, 1.5f);
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             Assert.That((player.Vehicle, car.Driver, player.Tumbling), Is.EqualTo(((Vehicle)null, (Character)null, false)));
             Assert.That(Vector3.Distance(player.transform.position, car.transform.position), Is.InRange(1.5f, 3f));
         }
@@ -142,7 +142,7 @@ namespace OpenTown.Tests
         {
             game.Players[0].Teleport(vehicle.transform.position + vehicle.transform.right * (vehicle.HalfWidth + 1.5f), 0);
             yield return null;
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             Assert.That(game.Players[0].Vehicle, Is.EqualTo(vehicle));
         }
 
@@ -155,7 +155,7 @@ namespace OpenTown.Tests
             yield return Hold(keys.wKey, 1.2f);
             Assert.That(player.Prompt, Is.EqualTo("Bail out"));
 
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             var landing = player.transform.position;
             Assert.That((player.Vehicle, car.Driver, player.Tumbling), Is.EqualTo(((Vehicle)null, (Character)null, true)));
             Assert.That(player.Health, Is.InRange(70, 95));
@@ -176,7 +176,7 @@ namespace OpenTown.Tests
             Assert.That(player.AvatarVisible, Is.True);
             Assert.That(player.GetComponentInChildren<Renderer>().bounds.center.y, Is.InRange(0.8f, 1.6f));
 
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             yield return Board(VehicleKind.Truck);
             Assert.That(player.AvatarVisible, Is.False);
         }
@@ -199,7 +199,7 @@ namespace OpenTown.Tests
             yield return new WaitForSeconds(0.5f);
             Assert.That(helicopter.transform.position.y, Is.EqualTo(height).Within(0.2f));
 
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             Assert.That((player.Vehicle, player.Tumbling), Is.EqualTo(((Vehicle)null, true)));
             yield return new WaitForSeconds(5);
             Assert.That((player.Tumbling, player.transform.position.y < 0.3f, helicopter.Airborne, helicopter.transform.position.y < 0.5f),
@@ -438,7 +438,7 @@ namespace OpenTown.Tests
                 player.Teleport(place, 0);
                 yield return new WaitForSeconds(1.8f);
                 Assert.That((player.Health, player.Prompt), Is.EqualTo((60f, label)));
-                yield return Tap(keys.eKey);
+                yield return Tap(keys.enterKey);
                 Assert.That(player.Health, Is.EqualTo(Character.MaxHealth));
             }
         }
@@ -453,9 +453,9 @@ namespace OpenTown.Tests
             Assert.That(player.Menu, Is.EqualTo(new[] { "Refrigerator   $20", "Couch   $15", "TV   $25", "Second garage spot   $40" }));
             Assert.That(player.Prompt, Is.EqualTo("Buy Refrigerator $20"));
 
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             yield return Tap(keys.spaceKey);
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             yield return Tap(keys.spaceKey);
             yield return null;
             // $50 buys the refrigerator and the couch; the TV is then out of reach.
@@ -563,7 +563,7 @@ namespace OpenTown.Tests
                 player.Teleport(game.Layout.Displays.First(d => d.kind == kind).position + Vector3.forward * 3.5f, 180);
                 yield return null;
                 Assert.That(player.Prompt, Is.EqualTo(offer));
-                yield return Tap(keys.eKey);
+                yield return Tap(keys.enterKey);
             }
 
             player.Spend(player.Cash);
@@ -686,7 +686,7 @@ namespace OpenTown.Tests
             yield return Tap(keys.spaceKey);
             yield return Tap(keys.spaceKey);
             Assert.That((player.LiftChoice, player.Prompt), Is.EqualTo((2, "Go to floor 2")));
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             yield return Ride(2);
             Assert.That((lift.Floor, player.Health), Is.EqualTo((2, Character.MaxHealth)));
             Assert.That(player.transform.position.y, Is.EqualTo(2 * Tower.Storey).Within(0.3f));
@@ -694,7 +694,7 @@ namespace OpenTown.Tests
             yield return Tap(keys.leftShiftKey);
             yield return Tap(keys.leftShiftKey);
             Assert.That(player.Prompt, Is.EqualTo("Go to floor G"));
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             yield return Ride(2);
             Assert.That(lift.Floor, Is.EqualTo(0));
             Assert.That(player.transform.position.y, Is.EqualTo(0).Within(0.3f));
@@ -702,7 +702,7 @@ namespace OpenTown.Tests
             player.Teleport(shaft + new Vector3(0, Tower.Storey, 2.1f), 0);
             yield return null;
             Assert.That(player.Prompt, Is.EqualTo("Call elevator"));
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             yield return Ride(1);
             Assert.That(lift.Floor, Is.EqualTo(1));
         }
@@ -724,21 +724,21 @@ namespace OpenTown.Tests
             yield return Tap(keys.spaceKey);
             yield return Tap(keys.spaceKey);
             Assert.That(Offer(), Is.EqualTo("Take Fishing pole"));
-            yield return Tap(keys.eKey);
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
+            yield return Tap(keys.enterKey);
             Assert.That((pack.Left, pack.Right, pack.Packed), Is.EqualTo(((Item?)Item.Fish, (Item?)Item.FishingPole, 1)));
 
             // Put the pole back from the right hand.
             yield return Tap(keys.leftShiftKey);
             Assert.That(Offer(), Is.EqualTo("Put Fishing pole in backpack"));
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             Assert.That((pack.Left, pack.Right, pack.Packed), Is.EqualTo(((Item?)Item.Fish, (Item?)null, 2)));
 
             // The dialog holds the player still until its Close row, or the inventory button again, shuts it.
             var stood = player.transform.position;
             yield return Hold(keys.dKey, 0.4f);
             for (var i = 0; i < 4; i++) yield return Tap(keys.sKey);
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             Assert.That((player.Panel, Vector3.Distance(player.transform.position, stood) < 0.1f), Is.EqualTo(((Panel)null, true)));
             yield return Tap(keys.iKey);
             yield return Tap(keys.iKey);
@@ -790,7 +790,7 @@ namespace OpenTown.Tests
             player.Teleport(market.PoleSpot, 180);
             yield return null;
             Assert.That(player.Prompt, Is.EqualTo("Buy fishing pole $1"));
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             yield return null;
             Assert.That((player.Cash, player.Pack.Right, player.Prompt),
                 Is.EqualTo((Player.StartingCash - 1, (Item?)Item.FishingPole, "You have a fishing pole")), "it goes straight to a free hand");
@@ -800,7 +800,7 @@ namespace OpenTown.Tests
             player.Teleport(market.SellSpot, 180);
             yield return null;
             Assert.That((player.Prompt, player.Health), Is.EqualTo(("Sell 3 fish for $60", Character.MaxHealth)), "and it is damage-free inside");
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             Assert.That((player.Cash, player.Pack.Count(Item.Fish)), Is.EqualTo((Player.StartingCash - FishMarket.PolePrice + 3 * FishMarket.FishPrice, 0)));
         }
 
@@ -822,7 +822,7 @@ namespace OpenTown.Tests
             {
                 var paid = player.Cash;
                 player.Pack.Give(Item.FishingPole);
-                yield return At(job.StartSpot, "Start shift", keys.eKey);
+                yield return At(job.StartSpot, "Start shift", keys.enterKey);
                 yield return Tap(keys.iKey);
                 Assert.That((player.Pack.Right, player.Pack.Has(Item.FishingPole), player.InventoryOpen),
                     Is.EqualTo(((Item?)null, true, false)), "hands are emptied into a backpack that stays shut");
@@ -831,13 +831,13 @@ namespace OpenTown.Tests
 
                 // The first customer wants the first thing on the list. Once the order is taken there is no prompt,
                 // only the item over their head: fetch it and hand it over with the hand holding it.
-                yield return At(job.Counter[0], "Take order", keys.eKey);
-                yield return At(job.Stations[0], $"Pick up {first}", keys.eKey);
+                yield return At(job.Counter[0], "Take order", keys.enterKey);
+                yield return At(job.Stations[0], $"Pick up {first}", keys.enterKey);
                 yield return At(job.Counter[0], null, keys.rKey);
                 Assert.That((job.Served, player.Pack.Right), Is.EqualTo((1, (Item?)null)));
 
                 // Something picked up by mistake goes in the bin.
-                yield return At(job.Stations[1], $"Pick up {second}", keys.eKey);
+                yield return At(job.Stations[1], $"Pick up {second}", keys.enterKey);
                 yield return At(job.Bin, "Bin", keys.rKey);
                 Assert.That((player.Pack.Right, job.Failed), Is.EqualTo(((Item?)null, 0)));
 
@@ -856,11 +856,11 @@ namespace OpenTown.Tests
             var player = game.Players[0];
             var diner = game.Layout.Diner;
 
-            yield return At(diner.StartSpot, "Start shift", keys.eKey);
+            yield return At(diner.StartSpot, "Start shift", keys.enterKey);
             yield return new WaitForSeconds(1.8f);
-            yield return At(diner.Counter[0], "Take order", keys.eKey);
-            yield return At(diner.Stations[1], "Pick up Fries", keys.eKey);
-            yield return At(diner.Stations[0], "Pick up Burger", keys.eKey);
+            yield return At(diner.Counter[0], "Take order", keys.enterKey);
+            yield return At(diner.Stations[1], "Pick up Fries", keys.enterKey);
+            yield return At(diner.Stations[0], "Pick up Burger", keys.enterKey);
             Assert.That((player.Pack.Right, player.Pack.Left, player.Tip), Is.EqualTo(((Item?)Item.Fries, (Item?)Item.Burger, (string)null)));
 
             // The burger they want is in the left hand; the right hand gives them fries.
@@ -919,7 +919,7 @@ namespace OpenTown.Tests
             // Space steps through landmarks: home first, then the store.
             yield return Tap(keys.spaceKey);
             yield return Tap(keys.spaceKey);
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             Assert.That((player.MapOpen, player.Destination), Is.EqualTo((false, (Vector3?)store)));
             Assert.That((player.Route[^1], player.Route.Count > 3), Is.EqualTo((store, true)));
 
@@ -959,7 +959,7 @@ namespace OpenTown.Tests
             yield return Hold(keys.wKey, 1);
             Assert.That((car.Operable, Vector3.Distance(car.transform.position, parked) < 0.5f), Is.EqualTo((false, true)));
 
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             yield return null;
             Assert.That((player.Vehicle, player.Prompt), Is.EqualTo(((Vehicle)null, (string)null)));
         }
@@ -1002,12 +1002,12 @@ namespace OpenTown.Tests
             player.Teleport(player.Home.Mirror, 0);
             yield return null;
             Assert.That(player.Prompt, Is.EqualTo("Mirror"));
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             var stood = player.transform.position;
 
             // Name row: D picks the first ready-made name, E starts typing, Enter ends it.
             yield return Tap(keys.dKey);
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             InputSystem.QueueTextEvent(keys, 'x');
             yield return null;
             yield return Tap(keys.enterKey);
@@ -1022,7 +1022,7 @@ namespace OpenTown.Tests
             Assert.That(Vector3.ProjectOnPlane(player.transform.position - stood, Vector3.up).magnitude, Is.LessThan(0.05f), "the keys work the panel, not the legs");
 
             for (var i = 0; i < 4; i++) yield return Tap(keys.sKey);
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             Assert.That(player.Panel, Is.Null);
         }
 
@@ -1035,7 +1035,7 @@ namespace OpenTown.Tests
             yield return null;
             Assert.That(player.Prompt, Is.EqualTo("Browse clothes"));
             // Kind to beanie, colour to blue, buy, leave.
-            foreach (var key in new[] { keys.eKey, keys.dKey, keys.sKey, keys.dKey, keys.sKey, keys.eKey, keys.sKey, keys.eKey }) yield return Tap(key);
+            foreach (var key in new[] { keys.enterKey, keys.dKey, keys.sKey, keys.dKey, keys.sKey, keys.enterKey, keys.sKey, keys.enterKey }) yield return Tap(key);
             Assert.That((player.Cash, player.Closet.Contains(beanie), player.Worn.Contains(beanie), player.Panel),
                 Is.EqualTo((Player.StartingCash - beanie.Price, true, true, (Panel)null)));
 
@@ -1044,7 +1044,7 @@ namespace OpenTown.Tests
             yield return null;
             Assert.That(player.Prompt, Is.EqualTo("Wardrobe"));
             // Hat off; then the dress, which takes the place of top and bottom.
-            foreach (var key in new[] { keys.eKey, keys.dKey, keys.sKey, keys.dKey }) yield return Tap(key);
+            foreach (var key in new[] { keys.enterKey, keys.dKey, keys.sKey, keys.dKey }) yield return Tap(key);
             Assert.That(player.Worn.Select(g => g.Style), Is.EquivalentTo(new[] { Style.Dress, Style.Sneakers }));
             Assert.That(player.Closet, Does.Contain(beanie));
             // Choosing a bottom changes out of the dress and brings a top back with it.
@@ -1068,7 +1068,7 @@ namespace OpenTown.Tests
             var player = Restart();
             Assert.That(player.Panel.Title, Is.EqualTo("New character"));
             for (var i = 0; i < 6; i++) yield return Tap(keys.sKey);
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             Assert.That((player.Panel, Saves.All().Count), Is.EqualTo(((Panel)null, 1)));
 
             var hat = new Garment(Style.SunHat, 3);
@@ -1088,7 +1088,7 @@ namespace OpenTown.Tests
             player = Restart();
             yield return null;
             Assert.That((player.Panel.Title, player.Home.Owns(Upgrade.Couch)), Is.EqualTo(("Choose a character", false)));
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             Assert.That((player.Panel, player.Look.Name, player.Look.Hair, player.Cash, player.Worn.Contains(hat), player.Closet.Count),
                 Is.EqualTo(((Panel)null, "Robin", 3, Player.StartingCash + 1000, true, 4)));
             Assert.That((player.Pack.Count(Item.Fish), player.Pack.Holding(Item.FishingPole), player.Home.Owns(Upgrade.Couch)), Is.EqualTo((2, true, true)));
@@ -1103,11 +1103,11 @@ namespace OpenTown.Tests
             Saves.Write(new CharacterSave { Id = "robin", Look = new Appearance { Name = "Robin" }, Closet = Looks.Starter(0), Worn = Looks.Starter(0) });
             var player = Restart();
             // Down to "Delete a character...", then choose Robin.
-            foreach (var key in new[] { keys.sKey, keys.sKey, keys.eKey, keys.eKey }) yield return Tap(key);
+            foreach (var key in new[] { keys.sKey, keys.sKey, keys.enterKey, keys.enterKey }) yield return Tap(key);
             Assert.That((player.Panel.Title, player.Panel.Rows()[player.Panel.Choice].Label, Saves.All().Count), Is.EqualTo(("Delete Robin?", "Keep Robin", 1)));
 
             yield return Tap(keys.sKey);
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             Assert.That(Saves.All(), Is.Empty);
             Assert.That(player.Panel.Rows().Select(row => row.Label), Is.EqualTo(new[] { "New character" }));
         }
@@ -1120,20 +1120,20 @@ namespace OpenTown.Tests
             player.Teleport(bench.StandAt, 0);
             yield return null;
             Assert.That(player.Prompt, Is.EqualTo("Sit"));
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             yield return Hold(keys.wKey, 0.5f);
             Assert.That((player.Sitting, bench.Sitter, player.Prompt, Vector3.Distance(player.transform.position, bench.Position) < 0.01f),
                 Is.EqualTo((bench, (Character)player, "Stand up", true)));
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             Assert.That((player.Sitting, bench.Sitter, Vector3.Distance(player.transform.position, bench.StandAt) < 0.3f), Is.EqualTo(((Seat)null, (Character)null, true)));
 
             // From the desk chair the computer's list is in reach, with a way to get up at the end of it.
             player.Sit(player.Home.Chair);
             yield return null;
             Assert.That(player.Menu, Is.EqualTo(new[] { "Refrigerator   $20", "Couch   $15", "TV   $25", "Second garage spot   $40", "Stand up" }));
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             for (var i = 0; i < 4; i++) yield return Tap(keys.spaceKey);
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             Assert.That((player.Home.Owns(Upgrade.Refrigerator), player.Sitting), Is.EqualTo((true, (Seat)null)));
         }
 
@@ -1170,7 +1170,7 @@ namespace OpenTown.Tests
                 reached[kind] = vehicle.Speed;
                 // Stop before getting out, or it counts as bailing out at speed.
                 yield return Hold(keys.spaceKey, 2);
-                yield return Tap(keys.eKey);
+                yield return Tap(keys.enterKey);
                 vehicle.Place(new Vector3(0, 0, -150), 0);
                 yield return new WaitForSeconds(1);
             }
@@ -1197,11 +1197,11 @@ namespace OpenTown.Tests
             Assert.That((car.Health, player.Tip, player.Prompt), Is.EqualTo((car.MaxHealth, "I: Auto shop", "Exit your Car")));
 
             // Paint one step on, then two engine levels: $300, then $600.
-            foreach (var key in new[] { keys.iKey, keys.dKey, keys.sKey, keys.eKey, keys.eKey }) yield return Tap(key);
+            foreach (var key in new[] { keys.iKey, keys.dKey, keys.sKey, keys.enterKey, keys.enterKey }) yield return Tap(key);
             Assert.That((player.Panel.Title, car.PaintIndex, car.Tuning[(int)Tune.Engine], player.Cash, car.TopSpeed),
                 Is.EqualTo(("Auto shop: Car", 0, 2, Player.StartingCash + 100, car.Spec.TopSpeed * 1.16f)));
             for (var i = 0; i < 4; i++) yield return Tap(keys.sKey);
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
             Assert.That((player.Panel, player.Vehicle), Is.EqualTo(((Panel)null, car)));
         }
 
@@ -1245,7 +1245,7 @@ namespace OpenTown.Tests
             yield return Board(bicycle);
             yield return Hold(keys.wKey, 6);
             Assert.That((player.Vehicle, bicycle.transform.position.x < West.RiverWest, player.Health), Is.EqualTo((bicycle, true, Character.MaxHealth)));
-            yield return Tap(keys.eKey);
+            yield return Tap(keys.enterKey);
 
             player.Teleport(new Vector3(-220, 0, 60), 0);
             yield return new WaitForSeconds(2.5f);
@@ -1369,9 +1369,49 @@ namespace OpenTown.Tests
                 var across = westward ? car.transform.position.x < West.RiverWest - 10 : car.transform.position.x > West.RiverEast + 10;
                 if (!across || car.Health < car.MaxHealth || car.Speed < 25) trips.Add($"z={z} {(westward ? "west" : "east")}: x={car.transform.position.x:0} hp={car.Health:0} v={car.Speed:0} {car.LastCrash}");
                 yield return Hold(keys.spaceKey, 2.5f);
-                yield return Tap(keys.eKey);
+                yield return Tap(keys.enterKey);
             }
             Assert.That(trips, Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator ComingHomeFromAnotherTownCarriesOnAsTheSameCharacter()
+        {
+            Restart();
+            Saves.Write(new CharacterSave { Id = "robin", Look = new Appearance { Name = "Robin" }, Closet = Looks.Starter(0), Worn = Looks.Starter(0), Cash = 77 });
+            (Game.Resume, Game.Notice) = ("robin", "The game you were in has ended");
+            var player = Restart();
+            yield return null;
+            Assert.That((player.Panel, player.Look.Name, player.Cash, player.Message), Is.EqualTo(((Panel)null, "Robin", 77, "The game you were in has ended")));
+        }
+
+        [UnityTest]
+        public IEnumerator TheGameMenuOpensFromItsButtonAndItsKey()
+        {
+            var player = game.Players[0];
+            var mouse = InputSystem.AddDevice<Mouse>();
+            yield return Tap(keys.tabKey);
+            Assert.That((player.Panel?.Title, game.MouseHeld), Is.EqualTo(("Play together", false)), "a panel frees the pointer");
+            foreach (var key in new[] { keys.sKey, keys.sKey, keys.enterKey }) yield return Tap(key);
+            Assert.That(player.Panel, Is.Null);
+
+            // Escape frees the pointer; a click on the cog at the top right then opens the menu, and one on its last row closes it.
+            yield return Tap(keys.escapeKey);
+            var unit = Mathf.Max(14f, Screen.height / 36f);
+            Set(mouse.position, new Vector2(Screen.width - unit * 4, Screen.height - unit * 1.4f), queueEventOnly: true);
+            yield return null;
+            Press(mouse.leftButton, queueEventOnly: true);
+            yield return null;
+            Release(mouse.leftButton, queueEventOnly: true);
+            yield return null;
+            Assert.That(player.Panel?.Title, Is.EqualTo("Play together"));
+            Set(mouse.position, new Vector2(Screen.width - unit * 6, Screen.height - unit * (5 + 2 * 1.7f + 0.75f)), queueEventOnly: true);
+            yield return null;
+            Press(mouse.leftButton, queueEventOnly: true);
+            yield return null;
+            Release(mouse.leftButton, queueEventOnly: true);
+            yield return null;
+            Assert.That(player.Panel, Is.Null);
         }
     }
 }

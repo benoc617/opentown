@@ -117,15 +117,15 @@ The first capture after entering play mode can be flat cyan while shaders compil
 | Look | Mouse or arrow keys | Right stick |
 | Jump / brake / climb | Space | A |
 | Descend (helicopter) | Left Shift | B |
-| Enter, exit, bail out, interact | E | Y |
+| Enter, exit, bail out, interact | Enter / Return | Y |
 | Use the left / right hand (cast, reel in, hand over) | Q / R | LT / RT (on foot) |
 | Inventory dialog: move things between hands and backpack; Close row or the same button to leave | I | D-pad up |
 | Step through a list (elevator floors, computer) | Space / Shift | A / B |
-| Map (then move, Space/A next place, E/Y go, Shift/B clear) | M; mouse to point, click to go, right-click to clear | Select |
+| Map (then move, Space/A next place, Enter/Y go, Shift/B clear) | M; mouse to point, click to go, right-click to clear | Select |
 | Auto shop menu (stopped inside, in your own vehicle) | I | D-pad up |
-| Sit (bench, chair, couch); again to stand | E | Y |
-| Panels (mirror, wardrobe, clothes store, characters) | W / S choose, A / D change, E select | Stick, Y |
-| Game menu: let others join, or join a town on the network | Tab | Start |
+| Sit (bench, chair, couch); again to stand | Enter | Y |
+| Panels (mirror, wardrobe, clothes store, characters) | W / S choose, A / D change, Enter select; or click a row | Stick, Y |
+| Game menu: let others join, or join a town on the network | Tab, or click the cog (top right) when the pointer is free | Start |
 | Free or recapture the mouse pointer | Esc, then click | |
 
 ## Status

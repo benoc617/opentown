@@ -238,6 +238,8 @@ namespace OpenTown
                 return;
             }
             var controls = Remote != null ? Remote.Take() : Controls.Read(Pad, this == game.Mine);
+            // With the pointer free, clicking the cog does what its key does.
+            if (this == game.Mine && !game.MouseHeld && controls.Click && OverGear(controls.Pointer)) controls.Menu = true;
             if (controls.Menu && Panel == null && Remote == null) Open(Panels.Network(game, this));
             Soak();
             if (Panel != null)
