@@ -1,12 +1,12 @@
 {
- "about": "Hand choices for Central Square and the near side of The Port. Positions are (u, l): metres along Massachusetts Avenue heading south-east from the import origin, and metres to its north-east side. Building entries are keyed by name.",
+ "about": "Hand choices for Central Square and The Port as far as Broadway and Lafayette Square. Positions are (u, l): metres along Massachusetts Avenue heading south-east from the import origin, and metres to its north-east side. Building entries are keyed by name.",
  "scale": 0.67,
  "origin": {
   "x": -120,
   "z": -400
  },
  "gutters": {
-  "about": "Streets that keep their game width when everything else is scaled: where each is, and the real distance from its centre to the building line. Beyond the last street across, distances shrink by across_tail so the district stays clear of the shore.",
+  "about": "Streets that keep their game width when everything else is scaled: where each is, and the real distance from its centre to the building line.",
   "along": [
    {
     "at": -218,
@@ -35,8 +35,7 @@
     "at": 110,
     "real": 8
    }
-  ],
-  "across_tail": 0.5
+  ]
  },
  "nodes": {
   "grid": {
@@ -119,28 +118,53 @@
     -372
    ]
   },
-  "lafayette": {
+  "sidney": {
    "ul": [
-    410,
+    425,
     0
+   ],
+   "signal": true
+  },
+  "main_columbia": {
+   "ul": [
+    409,
+    50
    ]
   },
   "ba_columbia": {
    "ul": [
     352,
-    111
+    110
    ]
   },
-  "columbia_washington": {
+  "main_ba": {
    "ul": [
-    325,
-    215
+    481,
+    95
+   ]
+  },
+  "cherry_main": {
+   "ul": [
+    541,
+    134
    ]
   },
   "norfolk_washington": {
    "ul": [
     144,
     205
+   ]
+  },
+  "columbia_washington": {
+   "ul": [
+    313,
+    254
+   ]
+  },
+  "cherry_washington": {
+   "ul": [
+    447,
+    309
    ]
   },
   "harvard_inman": {
@@ -151,8 +175,8 @@
   },
   "harvard_prospect": {
    "ul": [
-    -78,
-    345
+    -79,
+    351
    ],
    "signal": true,
    "axis": [
@@ -162,8 +186,88 @@
   },
   "harvard_norfolk": {
    "ul": [
-    108,
-    394
+    107,
+    396
+   ]
+  },
+  "harvard_elm": {
+   "ul": [
+    187,
+    418
+   ]
+  },
+  "columbia_harvard": {
+   "ul": [
+    264,
+    439
+   ]
+  },
+  "cherry_harvard": {
+   "ul": [
+    381,
+    467
+   ]
+  },
+  "harvard_windsor": {
+   "ul": [
+    452,
+    478
+   ]
+  },
+  "broadway_inman": {
+   "ul": [
+    -277,
+    441
+   ]
+  },
+  "broadway_prospect": {
+   "ul": [
+    -102,
+    477
+   ],
+   "signal": true
+  },
+  "broadway_norfolk": {
+   "ul": [
+    84,
+    513
+   ]
+  },
+  "broadway_elm": {
+   "ul": [
+    159,
+    527
+   ]
+  },
+  "columbia_broadway": {
+   "ul": [
+    234,
+    542
+   ],
+   "signal": true
+  },
+  "broadway_windsor": {
+   "ul": [
+    412,
+    576
+   ]
+  },
+  "elm_market": {
+   "ul": [
+    124,
+    658
+   ]
+  },
+  "columbia_market": {
+   "ul": [
+    204,
+    651
+   ]
+  },
+  "market_windsor": {
+   "ul": [
+    387,
+    638
    ]
   }
  },
@@ -242,16 +346,6 @@
    "oneway"
   ],
   [
-   "norfolk",
-   "lafayette",
-   "Massachusetts Avenue"
-  ],
-  [
-   "lafayette",
-   "ba_columbia",
-   "Columbia Street"
-  ],
-  [
    "ba_norfolk",
    "ba_columbia",
    "Bishop Allen Drive"
@@ -295,6 +389,201 @@
    "harvard_prospect",
    "harvard_norfolk",
    "Harvard Street"
+  ],
+  [
+   "norfolk",
+   "sidney",
+   "Massachusetts Avenue"
+  ],
+  [
+   "sidney",
+   "main_columbia",
+   "Main Street"
+  ],
+  [
+   "main_columbia",
+   "main_ba",
+   "Main Street"
+  ],
+  [
+   "main_ba",
+   "cherry_main",
+   "Main Street"
+  ],
+  [
+   "main_columbia",
+   "ba_columbia",
+   "Columbia Street"
+  ],
+  [
+   "ba_columbia",
+   "columbia_washington",
+   "Columbia Street"
+  ],
+  [
+   "columbia_washington",
+   "columbia_harvard",
+   "Columbia Street"
+  ],
+  [
+   "columbia_harvard",
+   "columbia_broadway",
+   "Columbia Street"
+  ],
+  [
+   "columbia_broadway",
+   "columbia_market",
+   "Columbia Street"
+  ],
+  [
+   "ba_norfolk",
+   "ba_columbia",
+   "Bishop Allen Drive"
+  ],
+  [
+   "ba_columbia",
+   "main_ba",
+   "Bishop Allen Drive"
+  ],
+  [
+   "norfolk_washington",
+   "columbia_washington",
+   "Washington Street"
+  ],
+  [
+   "columbia_washington",
+   "cherry_washington",
+   "Washington Street"
+  ],
+  [
+   "cherry_main",
+   "cherry_washington",
+   "Cherry Street"
+  ],
+  [
+   "cherry_washington",
+   "cherry_harvard",
+   "Cherry Street"
+  ],
+  [
+   "harvard_inman",
+   "harvard_prospect",
+   "Harvard Street"
+  ],
+  [
+   "harvard_prospect",
+   "harvard_norfolk",
+   "Harvard Street"
+  ],
+  [
+   "harvard_norfolk",
+   "harvard_elm",
+   "Harvard Street"
+  ],
+  [
+   "harvard_elm",
+   "columbia_harvard",
+   "Harvard Street"
+  ],
+  [
+   "columbia_harvard",
+   "cherry_harvard",
+   "Harvard Street"
+  ],
+  [
+   "cherry_harvard",
+   "harvard_windsor",
+   "Harvard Street"
+  ],
+  [
+   "broadway_inman",
+   "broadway_prospect",
+   "Broadway"
+  ],
+  [
+   "broadway_prospect",
+   "broadway_norfolk",
+   "Broadway"
+  ],
+  [
+   "broadway_norfolk",
+   "broadway_elm",
+   "Broadway"
+  ],
+  [
+   "broadway_elm",
+   "columbia_broadway",
+   "Broadway"
+  ],
+  [
+   "columbia_broadway",
+   "broadway_windsor",
+   "Broadway"
+  ],
+  [
+   "harvard_elm",
+   "broadway_elm",
+   "Elm Street"
+  ],
+  [
+   "broadway_elm",
+   "elm_market",
+   "Elm Street"
+  ],
+  [
+   "elm_market",
+   "columbia_market",
+   "Market Street"
+  ],
+  [
+   "columbia_market",
+   "market_windsor",
+   "Market Street"
+  ],
+  [
+   "market_windsor",
+   "broadway_windsor",
+   "Windsor Street"
+  ],
+  [
+   "broadway_windsor",
+   "harvard_windsor",
+   "Windsor Street"
+  ],
+  [
+   "ba_inman",
+   "harvard_inman",
+   "Inman Street"
+  ],
+  [
+   "harvard_inman",
+   "broadway_inman",
+   "Inman Street"
+  ],
+  [
+   "ba_prospect",
+   "harvard_prospect",
+   "Prospect Street"
+  ],
+  [
+   "harvard_prospect",
+   "broadway_prospect",
+   "Prospect Street"
+  ],
+  [
+   "ba_norfolk",
+   "norfolk_washington",
+   "Norfolk Street"
+  ],
+  [
+   "norfolk_washington",
+   "harvard_norfolk",
+   "Norfolk Street"
+  ],
+  [
+   "harvard_norfolk",
+   "broadway_norfolk",
+   "Norfolk Street"
   ]
  ],
  "alley": {
@@ -347,6 +636,14 @@
      0.6,
      0.62
     ]
+   },
+   "Station 2": {
+    "color": [
+     0.62,
+     0.2,
+     0.16
+    ],
+    "label": "Lafayette Square Fire Station"
    }
   }
  },
@@ -389,11 +686,11 @@
      -78
     ],
     [
-     420,
+     470,
      -78
     ],
     [
-     420,
+     470,
      104
     ],
     [
@@ -403,42 +700,52 @@
    ],
    [
     [
-     -245,
+     -300,
      104
     ],
     [
-     160,
+     560,
      104
     ],
     [
-     112,
-     380
+     600,
+     170
     ],
     [
-     -75,
-     333
+     500,
+     330
     ],
     [
-     -250,
-     296
-    ]
-   ],
-   [
-    [
-     160,
-     104
+     500,
+     500
     ],
     [
-     350,
-     104
+     460,
+     600
     ],
     [
-     322,
-     208
+     430,
+     690
     ],
     [
-     146,
-     198
+     120,
+     700
+    ],
+    [
+     80,
+     560
+    ],
+    [
+     -130,
+     520
+    ],
+    [
+     -320,
+     475
+    ],
+    [
+     -290,
+     300
     ]
    ]
   ]
@@ -454,12 +761,24 @@
   {
    "name": "Clement G. Morgan Park",
    "ul": [
-    376,
-    196
+    365,
+    222
    ],
    "size": [
-    36,
-    30
+    30,
+    26
+   ],
+   "court": true
+  },
+  {
+   "name": "Sennott Park",
+   "ul": [
+    9,
+    439
+   ],
+   "size": [
+    58,
+    40
    ],
    "court": true
   }

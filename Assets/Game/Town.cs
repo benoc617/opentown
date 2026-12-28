@@ -8,13 +8,24 @@ namespace OpenTown
     {
         public const float HalfSize = 190, RoadWidth = 10, RoadReach = 155;
         /// The town runs from South to North along Z: Central Square, the grid, then Old Town.
-        public const float North = 430, South = -760, Length = North - South, MapSpan = 1380;
+        public const float North = 430, South = -860, Length = North - South, MapSpan = 1500;
         /// Which way real north lies, in degrees clockwise from +Z. The world is laid out so that the avenue
         /// from Central Square runs straight down the grid's west side, which turns the compass by this much.
         public const float NorthBearing = 52;
-        /// The world's west edge, beyond the river; its east edge is still HalfSize.
-        public const float WestEdge = -420, Width = HalfSize - WestEdge;
-        public static readonly Vector3 Center = new((HalfSize + WestEdge) / 2, 0, (North + South) / 2);
+        /// The world's west edge, beyond the river, and its east edge, out at sea.
+        public const float WestEdge = -420, East = 480, Width = East - WestEdge;
+        public static readonly Vector3 Center = new((East + WestEdge) / 2, 0, (North + South) / 2);
+        /// South of the marina the land runs on east as a headland, which The Port stands on. The sea lies north
+        /// and east of it, shelving over the same distance as off the main shore.
+        public const float HeadEast = 430, HeadNorth = -140, Beach = HalfSize - Shore;
+
+        /// How far a point at sea is from the nearest land; zero or less on land.
+        public static float Offshore(Vector3 point)
+        {
+            if (point.z <= HeadNorth) return point.x - HeadEast;
+            var north = point.x <= HeadEast ? point.z - HeadNorth : new Vector2(point.x - HeadEast, point.z - HeadNorth).magnitude;
+            return Mathf.Min(point.x - Shore, north);
+        }
         /// The sea lies east of the shore; its bed slopes down to SeaDepth at the edge of the world.
         public const float Shore = 160, WaterLevel = -0.5f, SeaDepth = 4.5f;
         /// The buildings fitted out as workplaces: the one nearest the sea and the one north of the homes.
@@ -55,16 +66,24 @@ namespace OpenTown
             var lake = Water.Lake;
             foreach (var (west, east, south, north) in new[]
                      {
-                         (West.RiverEast, Shore, South, North), (WestEdge, West.RiverWest, South, lake.yMin), (WestEdge, West.RiverWest, lake.yMax, North),
+                         (West.RiverEast, Shore, South, North), (Shore, HeadEast, South, HeadNorth), (WestEdge, West.RiverWest, South, lake.yMin), (WestEdge, West.RiverWest, lake.yMax, North),
                          (WestEdge, lake.xMin, lake.yMin, lake.yMax), (lake.xMax, West.RiverWest, lake.yMin, lake.yMax),
                      })
                 Build.Part(town, PrimitiveType.Plane, new Vector3((west + east) / 2, 0, (south + north) / 2), new Vector3((east - west) / 10, 1, (north - south) / 10), grass, solid: true);
-            // A one-metre slab tilted so its top runs from the shore down to the sea bed.
+            // Each shore is a one-metre slab tilted so its top runs from the water's edge down to the sea bed,
+            // which is a flat floor under all of it.
             var slope = Mathf.Atan2(SeaDepth, beach) * Mathf.Rad2Deg;
-            var bed = Build.Part(town, PrimitiveType.Cube, Vector3.zero, new Vector3(Mathf.Sqrt(beach * beach + SeaDepth * SeaDepth), 1, Length), sand, solid: true).transform;
-            bed.localRotation = Quaternion.Euler(0, 0, -slope);
-            bed.localPosition = new Vector3(Shore + beach / 2, -SeaDepth / 2, Center.z) - bed.up * 0.5f;
-            Build.Part(town, PrimitiveType.Plane, new Vector3(Shore + beach / 2, WaterLevel, Center.z), new Vector3(beach / 10, 1, Length / 10), sea);
+            void Shelf(Vector3 edge, Vector3 outward, float length)
+            {
+                var bed = Build.Part(town, PrimitiveType.Cube, Vector3.zero, new Vector3(Mathf.Sqrt(beach * beach + SeaDepth * SeaDepth), 1, length), sand, solid: true).transform;
+                bed.localRotation = Quaternion.LookRotation(Vector3.Cross(outward, Vector3.up)) * Quaternion.Euler(0, 0, -slope);
+                bed.localPosition = edge + outward * (beach / 2) + Vector3.down * (SeaDepth / 2) - bed.up * 0.5f;
+            }
+            Shelf(new Vector3(Shore, 0, (HeadNorth + North) / 2), Vector3.right, North - HeadNorth);
+            Shelf(new Vector3((Shore + HeadEast) / 2, 0, HeadNorth), Vector3.forward, HeadEast - Shore);
+            Shelf(new Vector3(HeadEast, 0, (South + HeadNorth) / 2), Vector3.right, HeadNorth - South);
+            Build.Part(town, PrimitiveType.Cube, new Vector3((Shore + East) / 2, -SeaDepth - 0.5f, Center.z), new Vector3(East - Shore, 1, Length), sand, solid: true);
+            Build.Part(town, PrimitiveType.Plane, new Vector3((Shore + East) / 2, WaterLevel, Center.z), new Vector3((East - Shore) / 10, 1, Length / 10), sea);
             Build.Part(town, PrimitiveType.Cube, ParkCenter + Vector3.up * 0.01f, new Vector3(50, 0.02f, 50), park);
 
             foreach (var line in RoadLines)
@@ -228,7 +247,7 @@ namespace OpenTown
             foreach (var (at, size3) in new[]
                      {
                          (new Vector3(Center.x, 50, South), new Vector3(Width, 100, 1)), (new Vector3(Center.x, 50, North), new Vector3(Width, 100, 1)),
-                         (new Vector3(WestEdge, 50, Center.z), new Vector3(1, 100, Length)), (new Vector3(HalfSize, 50, Center.z), new Vector3(1, 100, Length)),
+                         (new Vector3(WestEdge, 50, Center.z), new Vector3(1, 100, Length)), (new Vector3(East, 50, Center.z), new Vector3(1, 100, Length)),
                      })
             {
                 var wall = Build.Group(town, "Edge").gameObject.AddComponent<BoxCollider>();

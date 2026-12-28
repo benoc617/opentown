@@ -186,7 +186,7 @@ for way in ways:
         continue
     x, z = place(uc, lc)
     ring = simplify([(px - x, pz - z) for px, pz in (place(u, v - vc + lc) for u, v in points)])
-    if len(ring) < 3 or area(ring) < 25:
+    if len(ring) < 3 or area(ring) < 30:
         continue
     levels = tags.get("building:levels")
     seed = zlib.crc32(str(way["id"]).encode())
@@ -196,7 +196,7 @@ for way in ways:
     use = "home" if home else "shop" if abs(lc) < 45 else "work"
     style = "stone" if choice else "siding" if home and seed % 4 else "brick" if seed // 3 % len(PALETTE) in (0, 1, 2, 5, 6) or home else "stone"
     tint = SIDING[seed // 5 % len(SIDING)] if style == "siding" else PALETTE[seed // 3 % len(PALETTE)]
-    found.append({"id": way["id"], "name": tags.get("name", ""), "kind": choice.get("kind", ""), "x": x, "z": z, "ring": ring, "height": height,
+    found.append({"id": way["id"], "name": choice.get("label", tags.get("name", "")), "kind": choice.get("kind", ""), "x": x, "z": z, "ring": ring, "height": height,
                   "color": choice.get("color", tint), "area": area(ring), "use": use, "style": style})
 
 kept, dropped = [], 0
@@ -232,7 +232,7 @@ for element in osm:
         continue
     u, v = along_across(element["lat"], element["lon"])
     l = v - drift(u)
-    if not (-345 <= u <= 420) or abs(l) > 34:
+    if not (-345 <= u <= 470) or abs(l) > 34:
         continue
     side = 1 if l > 0 else -1
     x, z = X0 + side * (CLEAR + 0.3), place(u, l)[1]

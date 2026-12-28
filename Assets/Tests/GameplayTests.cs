@@ -1728,7 +1728,7 @@ namespace OpenTown.Tests
             yield return null;
             // Every junction can be reached and left, so traffic never meets a dead end.
             var stuck = district.Node.Where(node => roads.Links[node].Count == 0 || !roads.Links.Any(links => links.Contains(node)));
-            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 192, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
+            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 563, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
 
             // Western Avenue runs out to the river and River Street runs back: the way between them goes round, not against the flow.
             Vector3 fork = roads.Nodes[district.Node[9]], bank = roads.Nodes[district.Node[10]], back = roads.Nodes[district.Node[11]];
@@ -1968,9 +1968,13 @@ namespace OpenTown.Tests
         public IEnumerator ThePortHasItsParkAndTexturedBuildings()
         {
             var player = game.Players[0];
-            var park = game.Layout.District.Map.parks.Single();
+            var parks = game.Layout.District.Map.parks;
+            var park = parks[0];
             yield return null;
-            Assert.That((park.name, game.Layout.Names.Any(name => name.text == park.name)), Is.EqualTo(("Clement G. Morgan Park", true)));
+            Assert.That(parks.Select(green => green.name), Is.EqualTo(new[] { "Clement G. Morgan Park", "Sennott Park" }));
+            Assert.That(game.Layout.Names.Any(name => name.text == "Lafayette Square Fire Station"));
+            // The Port stands on a headland east of the old shore: dry there, and sea to the north of it.
+            Assert.That((OpenTown.Water.Depth(new Vector3(300, 0, -400)), OpenTown.Water.Depth(new Vector3(300, 0, -60)) > 3), Is.EqualTo((0f, true)));
             player.Teleport(new Vector3(park.x, 0, park.z - park.depth / 6), 0);
             yield return null;
             Assert.That(player.Prompt, Is.EqualTo("Shoot a basket"));

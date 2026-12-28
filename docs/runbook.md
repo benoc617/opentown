@@ -9,7 +9,7 @@ cask `unity-cli`) needs the editor closed on this project for `test` and `build`
 unity test . --mode PlayMode --non-interactive --no-color -o /tmp/opentown-tests.xml
 ```
 
-About six minutes for the 74 tests. Sound is muted in batch mode. The exit code is 0 when all pass; failures are the
+About six minutes for the 76 tests. Sound is muted in batch mode. The exit code is 0 when all pass; failures are the
 `result="Failed"` test cases in the XML. A compile error shows up as no results at all: look for
 `error CS` in `Logs/Editor.log`. A test run that is interrupted can leave `Assets/InitTestScene*.unity`
 behind; delete it.
@@ -110,15 +110,16 @@ It prints what it kept and dropped and writes a preview to `MapData/cambridge/ce
 Then run the tests: `CentralSquareIsBuiltFromTheMapSouthOfTheGrid` pins the building count and the
 junction order.
 
-The extract itself (`central-slice.json`, fetched 28 December 2026) came from the Overpass API at
+The extract itself (`central-slice.json`, fetched 28 December 2026, widened to take in The Port) came from the Overpass API at
 `https://overpass-api.de/api/interpreter` with this query; refreshing it means sending the same query
 again and saving the answer under the same name:
 
 ```
-[out:json][timeout:90][bbox:42.3615,-71.1080,42.3685,-71.0985];
-(way[highway~"^(primary|secondary|tertiary|residential|unclassified|pedestrian|footway|living_street|service)$"];
- way[building]; relation[building]; way[leisure=park]; node[amenity]; node[shop];);
+[out:json][timeout:120][bbox:42.3575,-71.1100,42.3725,-71.0905];
+(way[highway~"^(primary|secondary|tertiary|residential|unclassified|pedestrian|living_street)$"];
+ way[building]; way[leisure~"^(park|pitch|playground)$"]; node[amenity][name]; node[shop][name];
+ node[railway=station]; node[railway=subway_entrance];);
 out body geom;
 ```
 
-Buildings mapped as relations (one in this box) are not read yet.
+Buildings mapped as relations are not fetched or read yet.

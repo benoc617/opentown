@@ -330,6 +330,15 @@ What went in, and where it departs from sections 6 and 7:
 - **The extract came from the Overpass API**, not a Geofabrik cut, and is committed as `MapData/cambridge/central-slice.json`.
 - **Not done:** bridges at the ends of Western Avenue and River Street; the other one-way streets (Inman, Norfolk and Bishop Allen are two-way here); narrow or turned interiors (the two enterable shops are today's square tower, standing where the Cantab Lounge and Chipotle are); a venue job; basketball; the subway; a map hash on joining (the map ships in the build, so `Session.Version` covers it for now); the `TownMap` data model for the rest of the town.
 
+### Second slice built (29 December 2026)
+
+- **Built:** Mass Ave on to Sidney Street and Lafayette Square with the fire station; Main, Columbia, Cherry and Washington Streets; Harvard Street, Broadway and Market Street; Inman, Prospect and Norfolk carried through to Broadway; Elm and Windsor Streets, so every corner of Broadway and Columbia has buildings. 563 of 657 real outlines, 36 junctions, signals at seven of them. Sennott Park and Clement Morgan Park with basketball. A subway with stations at Central, Old Town and the west bank.
+- **The coast moved.** The Port now stands on a headland east of the old shore, south of the marina. Hampshire Street is not built, so it is not yet a sea front.
+- **Beyond Bishop Allen Drive the streets are placed where they really are and buildings are pushed or dropped to fit**, since The Port's grid runs at an angle to Mass Ave and the block-squeezing used along the avenue only works square to it.
+- **The subway is a paid hop between stations**: no tunnel, platform or train.
+- **Buildings have drawn facades** (brick, clapboard or blockwork with windows; shopfronts along the avenue). Which building gets which is a rule in the importer, not a record of the real building.
+- **Still not done:** Hampshire Street and the blocks beyond Market Street; bridges for Western Avenue and River Street; the remaining one-way streets; narrow shop interiors; a venue job; playable basketball beyond a single shot; a map hash on joining.
+
 ---
 
 ## Sources

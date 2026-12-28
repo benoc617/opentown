@@ -41,7 +41,7 @@ namespace OpenTown
         static float Bed(Vector3 point)
         {
             if (point.z < Town.South || point.z > Town.North) return 0;
-            if (point.x > Town.Shore && point.x < Town.HalfSize) return (point.x - Town.Shore) * Town.SeaDepth / (Town.HalfSize - Town.Shore);
+            if (point.x > Town.Shore && point.x < Town.East) return Town.SeaDepth * Mathf.Clamp01(Town.Offshore(point) / Town.Beach);
             if (point.x > West.RiverWest && point.x < West.RiverEast)
                 return West.RiverDepth * Mathf.Clamp01(Mathf.Min(point.x - West.RiverWest, West.RiverEast - point.x) / West.BankWidth);
             if (!Lake.Contains(new Vector2(point.x, point.z))) return 0;
