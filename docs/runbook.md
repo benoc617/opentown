@@ -9,7 +9,7 @@ cask `unity-cli`) needs the editor closed on this project for `test` and `build`
 unity test . --mode PlayMode --non-interactive --no-color -o /tmp/opentown-tests.xml
 ```
 
-About six minutes for the 68 tests. The exit code is 0 when all pass; failures are the
+About six minutes for the 71 tests. Sound is muted in batch mode. The exit code is 0 when all pass; failures are the
 `result="Failed"` test cases in the XML. A compile error shows up as no results at all: look for
 `error CS` in `Logs/Editor.log`. A test run that is interrupted can leave `Assets/InitTestScene*.unity`
 behind; delete it.
@@ -50,8 +50,8 @@ xcrun simctl install booted /tmp/opentown-ios/Build/Products/Release-iphonesimul
 xcrun simctl launch booted com.Unity-Technologies.URP-Blank
 ```
 
-`Builder.IosDevice` makes the project for a real iPad; that needs a bundle ID and signing, which are
-not set up.
+`Builder.IosDevice` makes the project for a real iPad; that needs a bundle ID, and your Apple team ID
+in the `OPENTOWN_APPLE_TEAM` environment variable (it is deliberately not checked in).
 
 ## Looking at the running game from the editor
 

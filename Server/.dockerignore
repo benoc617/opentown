@@ -1,0 +1,7 @@
+**/__pycache__
+**/*.pyc
+**/.DS_Store
+deploy
+compose.yaml
+gameserver/**/*_BurstDebugInformation_DoNotShip
+gameserver/**/*_BackUpThisFolder_ButDontShipItWithYourGame

@@ -10,7 +10,9 @@ namespace OpenTown
         public const int Flag = 20;
         /// Pay per metre of the straight line from pick-up to drop-off, on top of the flag fall.
         public const float Rate = 0.15f;
-        const float Near = 80, Far = 320, StopWithin = 9;
+        const float StopWithin = 9;
+        /// How near and how far, in a straight line, a pickup is from the cab and a drop-off from the pickup.
+        public const float Near = 180, Far = 480;
         /// How fast a fare expects to be driven along the route, in metres a second, and the seconds allowed on top
         /// for getting going and pulling up. A car flat out does 28, so lights and corners leave little to spare.
         public float Pace = 12, Grace = 6;
@@ -145,7 +147,7 @@ namespace OpenTown
     public class DeliveryJob : MonoBehaviour
     {
         public const int Stops = 4, Pay = 30;
-        public const float Allowed = 240;
+        public const float Allowed = 300, Apart = 130;
 
         class Round
         {
@@ -157,6 +159,8 @@ namespace OpenTown
         public Vector3 Start { get; private set; }
 
         Game game;
+        /// The seconds a round is given.
+        public float Limit = Allowed;
         Item load;
         string title;
         readonly Dictionary<Player, Round> rounds = new();
@@ -184,14 +188,17 @@ namespace OpenTown
 
         void Begin(Player player)
         {
-            var doors = game.Layout.Addresses.Where(door => Vector3.Distance(door, Start) > 60).OrderBy(_ => Random.value).Take(Stops).ToList();
+            // Each door is a fair way from the start and from every other door on the round.
+            var doors = new List<Vector3>();
+            foreach (var door in game.Layout.Addresses.OrderBy(_ => Random.value))
+                if (doors.Count < Stops && doors.Append(Start).All(other => Vector3.Distance(door, other) > Apart)) doors.Add(door);
             if (doors.Count < Stops) return;
             if (!player.Pack.Add(load, Stops))
             {
                 player.Say("Make room in your backpack first");
                 return;
             }
-            rounds[player] = new Round { Stops = doors, EndsAt = Time.time + Allowed };
+            rounds[player] = new Round { Stops = doors, EndsAt = Time.time + Limit };
             player.OnRound = true;
             player.Guide(doors[0]);
             Sound.Play(Sfx.Coins, Start);

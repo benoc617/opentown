@@ -194,9 +194,7 @@ namespace OpenTown
             Build.Prism(town, at + Vector3.up * height, Build.Polygon(sides, radius + 0.4f, degrees), 0.4f, slate, solid: false);
             for (var y = Storey + 2.5f; y < height - 1; y += 3.5f)
                 Build.Prism(town, at + Vector3.up * y, Build.Polygon(sides, radius + 0.06f, degrees), 1.3f, glass, solid: false);
-            var lamp = Build.Group(town, "Lamp").gameObject.AddComponent<Light>();
-            lamp.transform.localPosition = at + Vector3.up * 3;
-            (lamp.type, lamp.range, lamp.intensity) = (LightType.Point, 16, 5);
+            Build.Lamp(town, at + Vector3.up * 3, 16, 5);
 
             // Exhibits: one big thing in the middle and smaller ones round it, each on a plinth, with benches to sit and look.
             var things = new[] { Item.Fish, Item.Burger, Item.Coffee, Item.Apple, Item.FishingPole, Item.Cake, Item.Bread, Item.Milk };

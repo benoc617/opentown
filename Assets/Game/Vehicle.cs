@@ -21,6 +21,8 @@ namespace OpenTown
         public bool ShowsRider, Flies, Destructible = true;
         /// A boat: it goes only where there is water under it. Oversize won't fit a garage. Silent has no engine.
         public bool Floats, Oversize, Silent;
+        /// Built for rough ground: grass and sand don't slow it.
+        public bool OffRoad;
     }
 
     /// One vehicle's kind, paint and upgrades, as kept in a save and for a wreck's replacement.
@@ -115,7 +117,7 @@ namespace OpenTown
             [VehicleKind.Quad] = new()
             {
                 Name = "Quad bike", Price = 1500, Size = new(1.2f, 1.1f, 1.9f), Paint = Paints[0].color,
-                Health = 80, TopSpeed = 22, Acceleration = 14, Braking = 28, Turning = 140, ShowsRider = true,
+                Health = 80, TopSpeed = 22, Acceleration = 14, Braking = 28, Turning = 140, ShowsRider = true, OffRoad = true,
             },
             [VehicleKind.Kart] = new()
             {
@@ -358,10 +360,45 @@ namespace OpenTown
             return transform.position + Vector3.up * (size.y + 0.2f);
         }
 
+        /// The share of the wheels on a paved surface, from 0 to 1. Only a player's driving is judged: traffic
+        /// keeps to the road.
+        public float Grip { get; private set; } = 1;
+
+        /// How much of its top speed, pull, braking and steering a vehicle keeps with every wheel on grass.
+        public const float RoughSpeed = 0.5f, RoughPull = 0.5f, RoughBraking = 0.6f, RoughSteering = 0.6f;
+        float gripChecked;
+
+        void Feel()
+        {
+            if (Time.time < gripChecked) return;
+            gripChecked = Time.time + 0.1f;
+            Grip = 1;
+            if (!game.RoughGround || Flies || Floats || Spec.OffRoad || Driver is not Player) return;
+            // Four wheels near the corners; a two-wheeler's are in line.
+            float across = HalfWidth < 0.5f ? 0 : HalfWidth - 0.15f, along = HalfLength * 0.65f;
+            int wheels = 0, paved = 0;
+            foreach (var side in across > 0 ? new[] { -1, 1 } : new[] { 0 })
+            foreach (var end in new[] { -1, 1 })
+            {
+                wheels++;
+                if (game.Layout.IsPaved(transform.TransformPoint(side * across, 0, end * along))) paved++;
+            }
+            Grip = (float)paved / wheels;
+        }
+
         void FixedUpdate()
         {
             if (Puppet) return;
             var manned = Driver != null && Operable;
+            // Left alone and at rest, a vehicle is physics' to settle and put to sleep.
+            if (!manned && !Flies && !Floats && body.linearVelocity.sqrMagnitude < 0.0004f)
+            {
+                Speed = 0;
+                if (body.position.y + wheelTop < Town.WaterLevel) Damage(FloodRate * Time.fixedDeltaTime);
+                return;
+            }
+            Feel();
+            float top = TopSpeed * Mathf.Lerp(RoughSpeed, 1, Grip), pull = Acceleration * Mathf.Lerp(RoughPull, 1, Grip);
             var input = manned ? Input : default;
             var drive = Mathf.Clamp(input.Move.y + input.Throttle, -1, 1);
             var step = Time.fixedDeltaTime;
@@ -385,13 +422,15 @@ namespace OpenTown
                 var bow = body.position + transform.forward * (Mathf.Sign(Speed + drive * 0.01f) * (HalfLength + 0.6f));
                 if (Floats && Water.Depth(bow) < Water.Navigable) (Speed, drive) = (0, 0);
                 if (Floats) rise = (Town.WaterLevel - Water.Draught - body.position.y) * 4;
-                if (input.Jump) Speed = Mathf.MoveTowards(Speed, 0, Braking * step);
-                else if (Mathf.Abs(drive) > 0.05f) Speed += drive * Acceleration * step;
+                // Coming off the road at speed, the grass drags it down to what it allows instead of stopping it short.
+                var limit = Mathf.Max(top, Speed - 15 * step);
+                if (input.Jump) Speed = Mathf.MoveTowards(Speed, 0, Braking * Mathf.Lerp(RoughBraking, 1, Grip) * step);
+                else if (Mathf.Abs(drive) > 0.05f) Speed += drive * pull * step;
                 else Speed = Mathf.MoveTowards(Speed, 0, 6 * step);
-                Speed = Mathf.Clamp(Speed, -TopSpeed * 0.35f, TopSpeed);
+                Speed = Mathf.Clamp(Speed, -top * 0.35f, limit);
             }
 
-            heading += input.Move.x * Turning * steering * step;
+            heading += input.Move.x * Turning * Mathf.Lerp(RoughSteering, 1, Grip) * steering * step;
             var rotation = Quaternion.Euler(0, heading, 0);
             body.MoveRotation(rotation);
             body.angularVelocity = Vector3.zero;

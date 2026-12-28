@@ -259,8 +259,11 @@ namespace OpenTown
         bool Obstructed()
         {
             var reach = Vehicle.HalfLength + 5 + Vehicle.Speed * 0.8f;
+            var here = Vehicle.transform.position;
             bool Ahead(Vector3 point)
             {
+                // Most of the town is nowhere near; only what is close is worth turning into the car's own frame.
+                if ((point - here).sqrMagnitude > (reach + 3) * (reach + 3)) return false;
                 var local = Vehicle.transform.InverseTransformPoint(point);
                 return local.z > 1 && local.z < reach && Mathf.Abs(local.x) < Vehicle.HalfWidth + 1;
             }

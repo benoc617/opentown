@@ -54,9 +54,8 @@ namespace OpenTown
                         : player.Cash < price ? "Not enough cash" : $"Buy {Items.Name(toy).ToLowerInvariant()} ${price}",
                     Use = player =>
                     {
-                        var room = player.Pack.HandFree || player.Pack.Packed < Inventory.Capacity;
-                        if ((!many && player.Pack.Has(toy)) || !room || !player.Spend(price)) return;
-                        if (!player.Pack.Give(toy)) player.Pack.Add(toy);
+                        if ((!many && player.Pack.Has(toy)) || !player.Pack.HasRoom || !player.Spend(price)) return;
+                        player.Pack.Receive(toy);
                     },
                 });
             }
@@ -223,11 +222,7 @@ namespace OpenTown
             Build.Wall(root, new Vector3(ShaftLeft, 0, ShaftFront), new Vector3(ShaftRight, 0, ShaftFront), bottom, top, 0.15f, inner,
                 Build.Gap.Door(0.4f, 2, bottom, bottom + 2.4f));
 
-            var lamp = Build.Group(root, "Lamp").gameObject.AddComponent<Light>();
-            lamp.transform.localPosition = new Vector3(2, top - 0.6f, 2);
-            lamp.type = LightType.Point;
-            lamp.range = 14;
-            lamp.intensity = 5;
+            Build.Lamp(root, new Vector3(2, top - 0.6f, 2), 14, 5);
         }
 
         /// The roof deck and a hut over the stairwell with a door onto the roof.

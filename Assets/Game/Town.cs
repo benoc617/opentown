@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace OpenTown
@@ -19,7 +20,7 @@ namespace OpenTown
         /// The buildings fitted out as workplaces: the one nearest the sea and the one north of the homes.
         public static readonly Vector3 FishMarketSite = new(102, 0, 42), DinerSite = new(-78, 0, 42), GrocerySite = new(42, 0, -18), ClothesSite = new(42, 0, 42), AutoSite = new(42, 0, -42), PostSite = new(102, 0, -78), ToySite = new(-78, 0, -78);
 
-        public const float ShopHalf = 9, DoorWidth = 3;
+        public const float ShopHalf = Tower.Half, DoorWidth = 3;
         /// Heights of the thin slabs on the ground: paving lowest, asphalt over it, painted markings on top.
         public const float PavingHeight = 0.02f, RoadHeight = 0.03f, MarkingHeight = 0.04f;
         /// How far short of a junction's middle the centre line stops, leaving the crossing clear.
@@ -238,6 +239,18 @@ namespace OpenTown
                 sun.type = LightType.Directional;
                 sun.shadows = LightShadows.Soft;
                 sun.transform.rotation = Quaternion.Euler(50, -30, 0);
+            }
+            layout.Lamps.AddRange(root.GetComponentsInChildren<Light>().Where(light => light.type == LightType.Point));
+            // Whatever lies flat on the ground and isn't grass or sand is paving, for wheels to tell the difference.
+            foreach (var slab in town.GetComponentsInChildren<MeshFilter>())
+            {
+                Transform part = slab.transform;
+                Vector3 extent = part.lossyScale;
+                var round = slab.sharedMesh.name == "Cylinder";
+                if ((!round && slab.sharedMesh.name != "Cube") || part.position.y > 0.1f || extent.y > 0.06f || Mathf.Min(extent.x, extent.z) < 2 || part.up.y < 0.99f) continue;
+                var color = slab.GetComponent<Renderer>().sharedMaterial.color;
+                if (color.a < 1 || color == sand || (color.g > color.r && color.g > color.b)) continue;
+                layout.Paved.Add(new Slab { At = part.position, Turn = Quaternion.Inverse(part.rotation), Half = new Vector2(extent.x, extent.z) / 2, Round = round });
             }
             // Thousands of small parts share a few materials; merging them keeps the draw count down.
             StaticBatchingUtility.Combine(town.gameObject);

@@ -39,6 +39,7 @@ namespace OpenTown
         public bool IsClient => Net.Role == NetRole.Client;
         /// Whoever is playing at this device with the keyboard or the touchscreen.
         public Player Mine => IsClient ? Net.Mine : Players.Find(player => player.Remote == null);
+        public const string Home = "https://github.com/benoc617/opentown";
         /// The address typed into the game menu for joining a town directly.
         public string JoinAddress = "";
         /// A relay server for playing with people on other networks; kept between runs.
@@ -49,6 +50,15 @@ namespace OpenTown
         }
 
         string relayAddress;
+
+        /// How solid the on-screen display is drawn, from 0.2 to 1; kept between runs.
+        public float HudOpacity
+        {
+            get => hudOpacity ??= PlayerPrefs.GetFloat("hud", 1);
+            set => PlayerPrefs.SetFloat("hud", (hudOpacity = Mathf.Clamp(Mathf.Round(value * 10) / 10, 0.2f, 1)).Value);
+        }
+
+        float? hudOpacity;
         /// Set before a game starts to make it play in the town at that address, as the saved character given.
         public static (string address, string save)? Joining;
         /// Something to tell the first player once the next game has started.
@@ -68,6 +78,10 @@ namespace OpenTown
         static void Launch()
         {
             Saves.Folder = System.IO.Path.Combine(Application.persistentDataPath, "Characters");
+            // Uncapped, a desktop draws frames nobody sees and a joined device sends its controls with each one.
+            Application.targetFrameRate = 60;
+            // A test run or a server has no one listening, and its town would otherwise be heard over a real game.
+            if (Application.isBatchMode) AudioListener.volume = 0;
             // "-host" opens the town to other devices from the start; "-join <address>" starts in someone else's.
             var options = System.Environment.GetCommandLineArgs();
             hostAtStart = System.Array.IndexOf(options, "-host") >= 0;
@@ -253,8 +267,26 @@ namespace OpenTown
             }
         }
 
+        /// Whether grass and sand slow a player's vehicle. Tests that drive across country turn it off.
+        public bool RoughGround = true;
+
+        const float LampRange = 70, LampCheck = 0.5f;
+        float lampsChecked;
+
+        /// Indoor lamps are lit only near someone playing at this device: a hundred always on is more than a
+        /// phone or an Apple TV will draw.
+        void SwitchLamps()
+        {
+            if (Time.unscaledTime < lampsChecked) return;
+            lampsChecked = Time.unscaledTime + LampCheck;
+            var watching = IsClient ? new List<Player> { Mine } : Players.Where(player => player.Remote == null).ToList();
+            foreach (var lamp in Layout.Lamps)
+                lamp.enabled = watching.Any(player => player != null && (player.transform.position - lamp.transform.position).sqrMagnitude < LampRange * LampRange);
+        }
+
         void Update()
         {
+            SwitchLamps();
             Net.Tick();
             if (IsClient)
             {
@@ -494,7 +526,15 @@ namespace OpenTown
         }
 
         /// Saved characters nobody is playing right now.
-        public List<CharacterSave> Available() => Saves.All().Where(save => Players.All(player => player.SaveId != save.Id)).ToList();
+        public List<CharacterSave> Available()
+        {
+            // An open character list asks every frame; the files are only read again once one has changed.
+            if (savesRead != (Saves.Folder, Saves.Changes) || saved == null) (saved, savesRead) = (Saves.All(), (Saves.Folder, Saves.Changes));
+            return saved.Where(save => Players.All(player => player.SaveId != save.Id)).ToList();
+        }
+
+        List<CharacterSave> saved;
+        (string, int) savesRead;
 
         /// Puts a player's character away and leaves them a newcomer, ready to pick another or start afresh.
         public void Switch(Player player)

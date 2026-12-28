@@ -1,0 +1,225 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: One OpenTown world on Fargate, its data on EFS, behind a Network Load Balancer.
+
+Parameters:
+  VpcId: { Type: "AWS::EC2::VPC::Id" }
+  PublicSubnetA: { Type: "AWS::EC2::Subnet::Id" }
+  PublicSubnetB: { Type: "AWS::EC2::Subnet::Id", Description: In another availability zone }
+  Image: { Type: String, Description: "ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION" }
+  WorldName: { Type: String, Default: My OpenTown world }
+  PlayerCidr: { Type: String, Default: 0.0.0.0/0, Description: Who may reach the play port }
+  DesiredCount: { Type: Number, Default: 1, AllowedValues: [0, 1], Description: One world is one task; 0 stops it }
+  Cpu: { Type: String, Default: "2048" }
+  Memory: { Type: String, Default: "4096" }
+
+Resources:
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/opentown/${AWS::StackName}", RetentionInDays: 30 }
+
+  AdminToken:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: OpenTown world admin API token
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+
+  # ---- Network: internet -> NLB -> task -> EFS ----
+
+  BalancerSecurity:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: OpenTown players to the load balancer
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 47600, ToPort: 47600, CidrIp: !Ref PlayerCidr }
+
+  TaskSecurity:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: OpenTown task, reachable only through the load balancer
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 47600, ToPort: 47600, SourceSecurityGroupId: !Ref BalancerSecurity }
+        - { IpProtocol: tcp, FromPort: 8080, ToPort: 8080, SourceSecurityGroupId: !Ref BalancerSecurity }
+
+  StorageSecurity:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: OpenTown world storage
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 2049, ToPort: 2049, SourceSecurityGroupId: !Ref TaskSecurity }
+
+  Balancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Type: network
+      Scheme: internet-facing
+      Subnets: [!Ref PublicSubnetA, !Ref PublicSubnetB]
+      SecurityGroups: [!Ref BalancerSecurity]
+      LoadBalancerAttributes:
+        - { Key: load_balancing.cross_zone.enabled, Value: "true" }
+
+  Target:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref VpcId
+      TargetType: ip
+      Protocol: TCP
+      Port: 47600
+      HealthCheckProtocol: HTTP
+      HealthCheckPort: "8080"
+      HealthCheckPath: /readyz
+      HealthCheckIntervalSeconds: 10
+      TargetGroupAttributes:
+        - { Key: preserve_client_ip.enabled, Value: "true" }
+        - { Key: deregistration_delay.timeout_seconds, Value: "10" }
+
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref Balancer
+      Protocol: TCP
+      Port: 47600
+      DefaultActions: [{ Type: forward, TargetGroupArn: !Ref Target }]
+
+  # ---- Storage. Kept when the stack is deleted: it is the world. ----
+
+  Storage:
+    Type: AWS::EFS::FileSystem
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Encrypted: true
+      BackupPolicy: { Status: ENABLED }
+
+  MountA:
+    Type: AWS::EFS::MountTarget
+    Properties: { FileSystemId: !Ref Storage, SubnetId: !Ref PublicSubnetA, SecurityGroups: [!Ref StorageSecurity] }
+
+  MountB:
+    Type: AWS::EFS::MountTarget
+    Properties: { FileSystemId: !Ref Storage, SubnetId: !Ref PublicSubnetB, SecurityGroups: [!Ref StorageSecurity] }
+
+  AccessPoint:
+    Type: AWS::EFS::AccessPoint
+    Properties:
+      FileSystemId: !Ref Storage
+      PosixUser: { Uid: "10001", Gid: "10001" }
+      RootDirectory:
+        Path: /world
+        CreationInfo: { OwnerUid: "10001", OwnerGid: "10001", Permissions: "0700" }
+
+  # ---- Roles ----
+
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ecs-tasks.amazonaws.com }, Action: "sts:AssumeRole" }]
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+      Policies:
+        - PolicyName: read-admin-token
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement: [{ Effect: Allow, Action: "secretsmanager:GetSecretValue", Resource: !Ref AdminToken }]
+
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ecs-tasks.amazonaws.com }, Action: "sts:AssumeRole" }]
+      Policies:
+        - PolicyName: world
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ["elasticfilesystem:ClientMount", "elasticfilesystem:ClientWrite"]
+                Resource: !GetAtt Storage.Arn
+              # For `aws ecs execute-command`, which is how the admin CLI is run.
+              - Effect: Allow
+                Action: ["ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel"]
+                Resource: "*"
+
+  # ---- The world ----
+
+  Cluster:
+    Type: AWS::ECS::Cluster
+
+  Task:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "${AWS::StackName}-world"
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: !Ref Cpu
+      Memory: !Ref Memory
+      RuntimePlatform: { CpuArchitecture: X86_64, OperatingSystemFamily: LINUX }
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      Volumes:
+        - Name: data
+          EFSVolumeConfiguration:
+            FilesystemId: !Ref Storage
+            TransitEncryption: ENABLED
+            AuthorizationConfig: { AccessPointId: !Ref AccessPoint, IAM: ENABLED }
+      ContainerDefinitions:
+        - Name: world
+          Image: !Ref Image
+          Essential: true
+          StopTimeout: 60
+          PortMappings:
+            - { ContainerPort: 47600, Protocol: tcp }
+            - { ContainerPort: 8080, Protocol: tcp }
+          Environment:
+            - { Name: VWORLD_WORLD_NAME, Value: !Ref WorldName }
+            - { Name: VWORLD_PUBLIC_ADDRESS, Value: !Sub "${Balancer.DNSName}:47600" }
+          Secrets:
+            - { Name: VWORLD_ADMIN_TOKEN, ValueFrom: !Ref AdminToken }
+          MountPoints:
+            - { SourceVolume: data, ContainerPath: /data }
+          HealthCheck:
+            Command: [CMD, vworld, health]
+            Interval: 15
+            StartPeriod: 60
+          LinuxParameters: { InitProcessEnabled: true }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref Logs
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: world
+
+  Service:
+    Type: AWS::ECS::Service
+    DependsOn: [Listener, MountA, MountB]
+    Properties:
+      Cluster: !Ref Cluster
+      LaunchType: FARGATE
+      TaskDefinition: !Ref Task
+      DesiredCount: !Ref DesiredCount
+      EnableExecuteCommand: true
+      HealthCheckGracePeriodSeconds: 180
+      # The old task must be gone before the new one starts: two can't share a world.
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 0
+        MaximumPercent: 100
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          # A public address so the image can be pulled without a NAT gateway; inbound is still closed.
+          AssignPublicIp: ENABLED
+          Subnets: [!Ref PublicSubnetA, !Ref PublicSubnetB]
+          SecurityGroups: [!Ref TaskSecurity]
+      LoadBalancers:
+        - { ContainerName: world, ContainerPort: 47600, TargetGroupArn: !Ref Target }
+
+Outputs:
+  Address: { Value: !Sub "${Balancer.DNSName}:47600" }
+  Cluster: { Value: !Ref Cluster }
+  Service: { Value: !GetAtt Service.Name }
+  Logs: { Value: !Ref Logs }

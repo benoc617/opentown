@@ -9,7 +9,7 @@
     "across": [{"at": 0, "real": 14}, {"at": 110, "real": 8}]
   },
   "nodes": {
-    "grid": {"existing": 0},
+    "grid": {"existing": 0, "xz": [-120, -120]},
     "inman": {"ul": [-218, 0], "signal": true},
     "prospect": {"ul": [-39, 0], "signal": true},
     "modica": {"ul": [119, 0]},

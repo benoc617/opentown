@@ -129,6 +129,11 @@ namespace OpenTown
         public Item? Right { get; private set; }
         public int Packed => pack.Values.Sum();
         public bool HandFree => Left == null || Right == null;
+        /// True if one more thing can be taken, in a hand or the backpack.
+        public bool HasRoom => HandFree || Packed < Capacity;
+
+        /// Takes something the way anything picked up is taken: to a free hand, or with both full, the backpack.
+        public bool Receive(Item item) => Give(item) || Add(item);
 
         readonly SortedDictionary<Item, int> pack = new();
 

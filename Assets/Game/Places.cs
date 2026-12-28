@@ -17,6 +17,16 @@ namespace OpenTown
         public System.Func<Player, Item, bool> Receive;
     }
 
+    /// A flat piece of paving: where it is, the turn that brings a point into its own frame, and half its size
+    /// (or its radius in X when round).
+    public struct Slab
+    {
+        public Vector3 At;
+        public Quaternion Turn;
+        public Vector2 Half;
+        public bool Round;
+    }
+
     /// Things a player can buy for their home from its computer. Saved as numbers and sent as bits of one
     /// byte: add at the end, eight at most.
     public enum Upgrade { Refrigerator, Couch, TV, GarageSpot }
@@ -81,6 +91,22 @@ namespace OpenTown
         public readonly List<(Vector3 at, string text)> Names = new();
         /// Where notice boards stand besides the one in the park.
         public readonly List<Vector3> Boards = new();
+        /// Every indoor lamp, so they can be lit only where someone is near enough to see them.
+        public readonly List<Light> Lamps = new();
+        /// The flat paved surfaces at ground level: roads, sidewalks, lots, floors.
+        public readonly List<Slab> Paved = new();
+
+        /// True on a paved surface or anything raised off the ground, false on grass and sand.
+        public bool IsPaved(Vector3 point)
+        {
+            if (point.y > 0.4f || West.OnApproach(point)) return true;
+            foreach (var slab in Paved)
+            {
+                var local = slab.Turn * (point - slab.At);
+                if (slab.Round ? local.x * local.x + local.z * local.z <= slab.Half.x * slab.Half.x : Mathf.Abs(local.x) <= slab.Half.x && Mathf.Abs(local.z) <= slab.Half.y) return true;
+            }
+            return false;
+        }
         public District District;
         public readonly List<Bounds> SafeZones = new();
         public FishMarket FishMarket;
@@ -236,14 +262,7 @@ namespace OpenTown
         void Box(float x, float y, float z, float sx, float sy, float sz, Color color, bool solid = true) =>
             Build.Part(root, PrimitiveType.Cube, new Vector3(x, y, z), new Vector3(sx, sy, sz), color, solid);
 
-        void Lamp(float x, float y, float z)
-        {
-            var lamp = Build.Group(root, "Lamp").gameObject.AddComponent<Light>();
-            lamp.transform.localPosition = new Vector3(x, y, z);
-            lamp.type = LightType.Point;
-            lamp.range = 9;
-            lamp.intensity = 4;
-        }
+        void Lamp(float x, float y, float z) => Build.Lamp(root, new Vector3(x, y, z), 9, 4);
 
         void Wall(float x0, float z0, float x1, float z1, float bottom, float top, Color color, params Build.Gap[] gaps) =>
             Build.Wall(root, new Vector3(x0, 0, z0), new Vector3(x1, 0, z1), bottom, top, Thick, color, gaps);

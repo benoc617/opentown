@@ -65,6 +65,10 @@ namespace OpenTown
         }
 
         /// Sends one message: its length, its kind, then whatever write puts after.
+        /// True when the other end is taking what is sent. A state update is skipped when it isn't, since
+        /// writing to a full socket would hold up the whole game.
+        public bool Ready => Alive && socket.Client.Poll(0, SelectMode.SelectWrite);
+
         public void Send(byte kind, Action<BinaryWriter> write = null)
         {
             if (!Alive) return;
@@ -82,6 +86,7 @@ namespace OpenTown
             }
             catch (Exception problem) when (problem is IOException or SocketException or ObjectDisposedException)
             {
+                Debug.Log($"Link lost while sending: {problem.Message}");
                 Alive = false;
             }
         }
@@ -189,7 +194,7 @@ namespace OpenTown
         public static int Port = DefaultPort;
         static int BeaconPort => Port + 1;
         /// Goes up whenever what is sent changes, so two builds that would misread each other don't try.
-        public const int Version = 5;
+        public const int Version = 6;
         /// The port a relay listens on. Tests run one of their own on another.
         public static int RelayPort = 47700;
         public const byte Hello = 1, Welcome = 2, Refuse = 3, Input = 4, State = 5, Save = 6, SoundMessage = 7;
@@ -363,8 +368,9 @@ namespace OpenTown
                     listener.Start();
                     beacon = new UdpClient { EnableBroadcast = true };
                 }
-                catch (SocketException)
+                catch (SocketException problem)
                 {
+                    Debug.LogWarning($"Can't host on port {Port}: {problem.Message}");
                     listener = null;
                     return;
                 }
@@ -521,7 +527,7 @@ namespace OpenTown
             foreach (var peer in peers)
             {
                 if (peer.Player == null) continue;
-                peer.Link.Send(State, writer => Describe(writer, peer.Player));
+                if (peer.Link.Ready) peer.Link.Send(State, writer => Describe(writer, peer.Player));
                 if (!saving) continue;
                 // The character belongs to the device playing it, which keeps the save file.
                 var record = game.Record(peer.Player);

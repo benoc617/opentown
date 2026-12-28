@@ -24,6 +24,8 @@ namespace OpenTown
         /// Seconds allowed from start to finish, or zero for no limit.
         public float Limit;
         public Func<Game, Player, List<Step>> Steps;
+        /// Why this player can't take it on just now, or null if they can.
+        public Func<Player, string> Refuse;
     }
 
     /// The town's missions, taken from the notice board in the park. One at a time for each player, each
@@ -77,15 +79,20 @@ namespace OpenTown
 
 
         /// The first mission is always open; each of the others opens when the one before it is done.
-        public bool Open(Player player, Mission mission)
+        public bool Unlocked(Player player, Mission mission)
         {
             var place = All.IndexOf(mission);
             return place == 0 || player.Finished.Contains(All[place - 1].Id);
         }
 
-        public void Start(Player player, Mission mission)
+        public void Take(Player player, Mission mission)
         {
-            if (runs.ContainsKey(player) || !Open(player, mission)) return;
+            if (runs.ContainsKey(player) || !Unlocked(player, mission)) return;
+            if (mission.Refuse?.Invoke(player) is { } reason)
+            {
+                player.Say(reason);
+                return;
+            }
             var run = runs[player] = new Run { Mission = mission, EndsAt = mission.Limit > 0 ? Time.time + mission.Limit : 0 };
             run.Steps = mission.Steps(game, player);
             player.Say($"Mission: {mission.Title}");
@@ -170,12 +177,12 @@ namespace OpenTown
                 var rows = All.Select(mission => new Row
                 {
                     Label = mission.Title,
-                    Value = Current(player) == mission ? "in hand" : player.Finished.Contains(mission.Id) ? $"done    ${mission.Reward}" : Open(player, mission) ? $"${mission.Reward}" : "locked",
-                    Hint = Open(player, mission) ? mission.Pitch : "Finish the one before this first",
+                    Value = Current(player) == mission ? "in hand" : player.Finished.Contains(mission.Id) ? $"done    ${mission.Reward}" : Unlocked(player, mission) ? $"${mission.Reward}" : "locked",
+                    Hint = Unlocked(player, mission) ? mission.Pitch : "Finish the one before this first",
                     Pick = () =>
                     {
-                        if (Current(player) != null || !Open(player, mission)) return;
-                        Start(player, mission);
+                        if (Current(player) != null || !Unlocked(player, mission)) return;
+                        Take(player, mission);
                         player.Open(null);
                     },
                 }).ToList();
@@ -220,7 +227,7 @@ namespace OpenTown
                                 Text = "Catch three fish. Cast into a bright patch of water with the pole in hand, and pull on the bite.", Marker = layout.Sea.Areas[2].Center,
                                 Begin = player =>
                                 {
-                                    if (!player.Pack.Has(Item.FishingPole) && !player.Pack.Give(Item.FishingPole)) player.Pack.Add(Item.FishingPole);
+                                    if (!player.Pack.Has(Item.FishingPole)) player.Pack.Receive(Item.FishingPole);
                                 },
                                 Done = player => FishMarket.Haul(player).count >= before + 3,
                             },
@@ -249,6 +256,7 @@ namespace OpenTown
                 new()
                 {
                     Id = "waterfight", Title = "Water fight", Reward = 300, Pitch = "Three challengers are waiting in the park. Soak every one of them. Balloons are provided.",
+                    Refuse = player => player.Pack.Packed + 6 > Inventory.Capacity ? "Make room in your backpack for six balloons first" : null,
                     Steps = (town, starter) =>
                     {
                         var rivals = new List<Npc>();

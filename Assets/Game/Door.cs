@@ -35,7 +35,9 @@ namespace OpenTown
             // A device in someone else's game hears the host's doors, so its own stay quiet.
             if (wanted != opening && !game.IsClient) Sound.Play(Sfx.Door, closed, 0.6f, 14);
             opening = wanted;
-            openness = Mathf.MoveTowards(openness, wanted ? 1 : 0, 3 * Time.deltaTime);
+            var target = wanted ? 1 : 0;
+            if (openness == target) return;
+            openness = Mathf.MoveTowards(openness, target, 3 * Time.deltaTime);
 
             // Shrinking toward one edge reads as sliding into the wall, or rolling up for a garage.
             var axis = new Vector3(Mathf.Abs(slide.x), Mathf.Abs(slide.y), Mathf.Abs(slide.z));

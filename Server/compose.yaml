@@ -1,0 +1,18 @@
+# One world on one machine: `docker compose -f Server/compose.yaml up -d`
+services:
+  world:
+    build: .
+    image: opentown-vworld:local
+    ports:
+      - "47600:47600"
+      # Health only, and only from this machine.
+      - "127.0.0.1:8080:8080"
+    environment:
+      VWORLD_WORLD_NAME: "My OpenTown world"
+      VWORLD_PUBLIC_ADDRESS: "localhost:47600"
+    volumes:
+      - world:/data
+    restart: unless-stopped
+    stop_grace_period: 60s
+volumes:
+  world:

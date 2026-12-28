@@ -13,6 +13,10 @@ namespace OpenTown
             steel = new(0.32f, 0.36f, 0.42f), red = new(0.75f, 0.25f, 0.2f);
 
 
+        /// True on a bridge or the ramp up to one, where the road is not a flat slab on the ground.
+        public static bool OnApproach(Vector3 point) =>
+            point.x > RiverWest + Setback - Approach && point.x < RiverEast - Setback + Approach && System.Array.Exists(Bridges, z => Mathf.Abs(point.z - z) <= RoadGraph.Kerb);
+
         /// Adds the district's junctions after everything already in the network, and joins them to the
         /// grid's west column over the bridges.
         public static void Roads(RoadGraph roads)

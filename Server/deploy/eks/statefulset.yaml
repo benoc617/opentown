@@ -1,0 +1,69 @@
+# One world is one pod: never raise replicas, and run more worlds as more copies of this.
+# No PodDisruptionBudget: with one pod it could only block node drains. A drain disconnects
+# players for a minute or two and the volume keeps the world.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: vworld
+spec:
+  serviceName: vworld
+  replicas: 1
+  selector:
+    matchLabels: { app: vworld }
+  template:
+    metadata:
+      labels: { app: vworld }
+    spec:
+      terminationGracePeriodSeconds: 60
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: world
+          image: opentown-vworld
+          env:
+            - name: VWORLD_CONFIG
+              value: /etc/vworld/server.json
+            - name: VWORLD_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef: { name: vworld-admin, key: token }
+          ports:
+            - { name: play, containerPort: 47600 }
+            - { name: health, containerPort: 8080 }
+          # A first guess for one Unity server with four players; measure and adjust.
+          resources:
+            requests: { cpu: "1500m", memory: 3Gi }
+            limits: { memory: 4Gi }
+          startupProbe:
+            httpGet: { path: /healthz, port: health }
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            httpGet: { path: /healthz, port: health }
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: { path: /readyz, port: health }
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: config, mountPath: /etc/vworld, readOnly: true }
+      volumes:
+        - name: config
+          configMap: { name: vworld }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: opentown-gp3
+        resources:
+          requests: { storage: 5Gi }

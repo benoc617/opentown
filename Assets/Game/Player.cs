@@ -99,6 +99,8 @@ namespace OpenTown
             player.View = new GameObject($"Camera {home.Index + 1}").AddComponent<Camera>();
             player.View.transform.SetParent(game.transform, false);
             player.View.farClipPlane = 600;
+            // Nothing here uses automatic layout, and without it IMGUI skips a pass over every OnGUI.
+            player.useGUILayout = false;
             player.View.cullingMask = ~MapView.AllLayers;
             player.map = new MapView(game, player);
             // One pair of ears: in split screen everyone hears from the first player's camera.
@@ -312,6 +314,12 @@ namespace OpenTown
         /// The box at the side for the work in hand: its name, what to do and how to stop.
         public string Brief => work != null ? work.Box : briefSeen;
 
+        /// What the dashboard shows while driving: speed in metres a second and how sound the vehicle is from 0
+        /// to 1, or below zero for one that can't be damaged. Null on foot.
+        public (float speed, float soundness)? Dash =>
+            Puppet ? dashSeen : Vehicle == null ? null : (Mathf.Abs(Vehicle.Speed), Vehicle.Destructible ? Vehicle.Health / Vehicle.MaxHealth : -1);
+
+        (float, float)? dashSeen;
         Briefing work;
         // What the host described, on a joined device.
         string statusSeen, briefSeen;

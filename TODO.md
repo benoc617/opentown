@@ -14,8 +14,7 @@ Ideas parked for later, roughly in the order they came up.
 9. More toys (a foam bat, zapper and water balloons exist); show bolts and balloons to joined players.
 10. Planes.
 11. iPad on a real device (needs a bundle ID and signing; it runs in the simulator), Apple TV and Windows builds.
-12. Online play, further: run `Tools/relay.py` on a server with a public address for play across networks;
-    prediction of your own movement on slow links (motion is interpolated between updates, not predicted).
+12. Online play over the internet: OpenTown vworld (`Server/`, `docs/vworld.md`) is designed and its control plane tested against a stand-in; the game-side changes listed there (headless server build, the new handshake, TLS) are not done. It replaces `Tools/relay.py` once it works.
 13. Music, and more sounds (horns, ambience, voices). Effects are synthesised in `Sound.cs`.
 14. Real art in place of the block models.
 15. A day and night cycle, and a clock.

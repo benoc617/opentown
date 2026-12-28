@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-205 105.0 173.7 441.8016264103413" width="694.8" height="1767.2065056413653"><rect x="-205" y="105.0" width="100%" height="100%" fill="#6a9"/>
-<line x1="-120.0" y1="120.0" x2="-120.0" y2="253.94" stroke="#bbb" stroke-width="16.5" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-205 105 173.7 441.8016264103413" width="694.8" height="1767.2065056413653"><rect x="-205" y="105" width="100%" height="100%" fill="#6a9"/>
+<line x1="-120" y1="120" x2="-120.0" y2="253.94" stroke="#bbb" stroke-width="16.5" stroke-linecap="round"/>
 <line x1="-120.0" y1="253.94" x2="-120.0" y2="373.87" stroke="#bbb" stroke-width="16.5" stroke-linecap="round"/>
 <line x1="-120.0" y1="373.87" x2="-120.0" y2="479.73" stroke="#bbb" stroke-width="16.5" stroke-linecap="round"/>
 <line x1="-120.0" y1="479.73" x2="-120.0" y2="510.55" stroke="#bbb" stroke-width="16.5" stroke-linecap="round"/>
@@ -14,7 +14,7 @@
 <line x1="-190" y1="322" x2="-190" y2="372" stroke="#bbb" stroke-width="16.5" stroke-linecap="round"/>
 <line x1="-190" y1="372" x2="-156.87" y2="361.7" stroke="#bbb" stroke-width="16.5" stroke-linecap="round"/>
 <line x1="-120.0" y1="479.73" x2="-46.3" y2="479.73" stroke="#e9c" stroke-width="5" stroke-linecap="round"/>
-<line x1="-120.0" y1="120.0" x2="-120.0" y2="253.94" stroke="#444" stroke-width="10" stroke-linecap="round"/>
+<line x1="-120" y1="120" x2="-120.0" y2="253.94" stroke="#444" stroke-width="10" stroke-linecap="round"/>
 <line x1="-120.0" y1="253.94" x2="-120.0" y2="373.87" stroke="#444" stroke-width="10" stroke-linecap="round"/>
 <line x1="-120.0" y1="373.87" x2="-120.0" y2="479.73" stroke="#444" stroke-width="10" stroke-linecap="round"/>
 <line x1="-120.0" y1="479.73" x2="-120.0" y2="510.55" stroke="#444" stroke-width="10" stroke-linecap="round"/>
@@ -107,7 +107,7 @@
 <text x="-129.7" y="415.7" font-size="2.6" fill="#fff">CVS Pharmacy</text>
 <text x="-110.3" y="392.9" font-size="2.6" fill="#fff">Central Square Florist</text>
 <text x="-129.7" y="436.0" font-size="2.6" fill="#fff">Supreme Liquors</text>
-<text x="-110.3" y="473.2" font-size="2.6" fill="#fff">Brick and Mortar</text>
+<text x="-110.3" y="473.2" font-size="2.6" fill="#fff">Brick &amp; Mortar</text>
 <text x="-129.7" y="442.8" font-size="2.6" fill="#fff">Chipotle</text>
 <text x="-110.3" y="428.3" font-size="2.6" fill="#fff">TD Bank</text>
 <text x="-110.3" y="418.3" font-size="2.6" fill="#fff">Blick Art Materials</text>
@@ -118,7 +118,7 @@
 <text x="-110.3" y="285.1" font-size="2.6" fill="#fff">Pill Hardware</text>
 <text x="-110.3" y="291.4" font-size="2.6" fill="#fff">Asmara Restaurant</text>
 <text x="-110.3" y="298.1" font-size="2.6" fill="#fff">Seven Stars</text>
-<text x="-129.7" y="305.5" font-size="2.6" fill="#fff">730 Tavern, Kitchen and Patio</text>
+<text x="-129.7" y="305.5" font-size="2.6" fill="#fff">730 Tavern, Kitchen &amp; Patio</text>
 <text x="-129.7" y="299.2" font-size="2.6" fill="#fff">bb.q Chicken</text>
 <text x="-129.7" y="288.7" font-size="2.6" fill="#fff">Coolidge Cleansers</text>
 <text x="-129.7" y="291.4" font-size="2.6" fill="#fff">New York Pizza</text>
@@ -136,7 +136,7 @@
 <text x="-129.7" y="483.9" font-size="2.6" fill="#fff">Target</text>
 <text x="-129.7" y="336.4" font-size="2.6" fill="#fff">Metro by T-Mobile</text>
 <text x="-110.3" y="267.5" font-size="2.6" fill="#fff">Life Alive</text>
-<text x="-129.7" y="331.0" font-size="2.6" fill="#fff">Lucky’s Tattoo and Piercing</text>
+<text x="-129.7" y="331.0" font-size="2.6" fill="#fff">Lucky’s Tattoo &amp; Piercing</text>
 <text x="-110.3" y="454.5" font-size="2.6" fill="#fff">Paris Baguette</text>
 <text x="-110.3" y="438.7" font-size="2.6" fill="#fff">Mizu Matcha</text>
 <text x="-129.7" y="429.0" font-size="2.6" fill="#fff">City Smoke Shop</text>

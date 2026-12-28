@@ -114,6 +114,9 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - A parked vehicle's origin rests about 5 cm below the ground, so a zone that vehicles are tested against must start below y = 0 (`AutoShop.Zone`).
 - Anything a player sees that the host decides must be written in a `Describe` and read in the matching `Mirror`, in the same order, or a joined device shows stale or garbled state. New HUD state goes in `Player.DescribeHud`.
 - Anything a player is busy with (shift, fare, round, mission) tells them through `Player.Instruct(by, title, task, quit, progress, until)` and clears it with `Dismiss(by)`. That one `Briefing` draws both the box at the side and the status line with its clock; never write those strings by hand. Pass `yields: true` for background work, as missions do.
+- A player's vehicle is slowed by grass and sand in proportion to the wheels off the paving (`Vehicle.Grip`, `TownLayout.IsPaved`). What counts as paved is collected at start-up from every flat, non-green slab on the ground, so a new lot or path is paved just by being built. Tests set `game.RoughGround = false` in `Setup` because they drive across country.
+- Sound is muted in batch mode (`Game.Launch`): a test run would otherwise be heard over a real game on the same machine. Mute the editor too (`AudioListener.volume = 0`) when driving it by script.
+- Indoor lamps come from `Build.Lamp` and are switched on only within 70 m of someone playing at this device (`Game.SwitchLamps`).
 - Hints are worded per device with `Player.Says(keys, pad, touch)`; never name a key in a string a touch or gamepad player will read.
 - Nothing solid may have an edge or face exactly at road level where vehicles drive: a fast vehicle's underside catches it and is wrecked. Each bridge approach starts below the ground and rises through it, the deck and approaches tuck their ends inside each other, and the riverbanks sit 6 cm low for this. Coming down on a surface is forgiven up to `LandingSpeed`. `Vehicle.LastCrash` says what was hit.
 - A crash is judged by the speed into the surface hit (`Vehicle.OnCollisionEnter`), so driving onto a new collider at the same height is not one.
@@ -182,9 +185,13 @@ Nobody dies on screen. A hurt townsperson flashes yellow, then red when badly hu
 
 A wrecked vehicle smokes and flashes red for 30 seconds, then explodes, hurting and throwing everything within 10 m. Wrecked traffic is replaced out of sight. `Game.FuseTime`, `VanishAfter` and `RespawnDelay` set these timings.
 
+While driving, the HUD shows speed in mph and a bar for the vehicle's condition. The game menu has a Display row that makes the HUD more see-through (20% to 100%, kept between runs) and an "About and credits" page with the licence, the map-data credit and a link to the project page. Each hand and the backpack has a small picture beside its key. Signal masts are solid. Taxi pickups and drop-offs are each at least 180 m apart, and a delivery round's doors at least 130 m from the start and from each other, with five minutes for the round.
+
+`README.md` and `LICENSE` (MIT) are for people arriving from GitHub; `MapData/LICENSE.md` covers the OpenStreetMap data (ODbL). `Server/` holds OpenTown vworld, a self-hosted world server that is designed and tested against a stand-in but cannot run the real game yet: see `docs/vworld.md`.
+
 Deferred ideas live in `TODO.md`. `docs/cambridge-plan.md` is the plan for attaching Central Square and The Port (Cambridge, Massachusetts) south of the grid. `docs/world-model.md` is the audit of how the town is defined and the agreed direction toward a data-driven map and an OpenStreetMap import.
 
-Not done yet: an iPad build on a real device (it runs in the simulator), tvOS and Windows builds, a relay server actually deployed for internet play (the relay and the game's side of it exist and are tested locally), missions with a story or characters, planes, music, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
+Not done yet: an iPad build on a real device (it runs in the simulator), tvOS and Windows builds, a relay server actually deployed for internet play (the relay and the game's side of it exist and are tested locally), missions with a story or characters, planes, music, real art. Product name, company name and bundle ID are placeholders. The Apple Team ID is not checked in: set `OPENTOWN_APPLE_TEAM` before building for a real device.
 
 ## Only the user can
 

@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "world_name": "Example world",
+  "public_address": "play.example.com:47600",
+  "tls": true,
+  "game": { "binary": "/opt/game/OpenTownServer.x86_64", "frame_rate": 60 },
+  "limits": { "failures_per_minute": 10 }
+}

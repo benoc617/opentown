@@ -25,6 +25,8 @@ namespace OpenTown
             Color color, bool solid = false)
         {
             var part = GameObject.CreatePrimitive(shape);
+            // Unity's own sphere has 768 triangles; eyes, hands and lamps need far fewer.
+            if (shape == PrimitiveType.Sphere) part.GetComponent<MeshFilter>().sharedMesh = Globe;
             part.transform.SetParent(parent, false);
             part.transform.localPosition = position;
             part.transform.localScale = scale;
@@ -34,6 +36,43 @@ namespace OpenTown
             if (color.a < 1) renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             if (!solid) Object.DestroyImmediate(part.GetComponent<Collider>());
             return part;
+        }
+
+        static Mesh globe;
+
+        /// A sphere one unit across in 12 segments and 8 rings.
+        static Mesh Globe
+        {
+            get
+            {
+                if (globe != null) return globe;
+                const int segments = 12, rings = 8;
+                var corners = new List<Vector3>();
+                var triangles = new List<int>();
+                for (var ring = 0; ring <= rings; ring++)
+                for (var segment = 0; segment <= segments; segment++)
+                {
+                    float tilt = Mathf.PI * ring / rings, round = 2 * Mathf.PI * segment / segments;
+                    corners.Add(new Vector3(Mathf.Sin(tilt) * Mathf.Cos(round), Mathf.Cos(tilt), Mathf.Sin(tilt) * Mathf.Sin(round)) * 0.5f);
+                }
+                for (var ring = 0; ring < rings; ring++)
+                for (var segment = 0; segment < segments; segment++)
+                {
+                    int a = ring * (segments + 1) + segment, b = a + segments + 1;
+                    triangles.AddRange(new[] { a, a + 1, b, a + 1, b + 1, b });
+                }
+                globe = new Mesh { name = "Globe", vertices = corners.ToArray(), triangles = triangles.ToArray(), normals = corners.ConvertAll(corner => corner.normalized).ToArray() };
+                return globe;
+            }
+        }
+
+        /// A bare point light. `Game` switches these off when no player is near.
+        public static Light Lamp(Transform parent, Vector3 at, float range, float intensity)
+        {
+            var lamp = Group(parent, "Lamp").gameObject.AddComponent<Light>();
+            lamp.transform.localPosition = at;
+            (lamp.type, lamp.range, lamp.intensity) = (LightType.Point, range, intensity);
+            return lamp;
         }
 
         /// A flat arrowhead one unit long, pointing along +Z and facing up.
@@ -110,46 +149,14 @@ namespace OpenTown
             return corners;
         }
 
-        /// An upright column with any convex footprint, given as X and Z offsets from its base point.
-        public static GameObject Prism(Transform parent, Vector3 at, Vector2[] footprint, float height, Color color, bool solid)
-        {
-            var vertices = new List<Vector3>();
-            var triangles = new List<int>();
-            void Face(Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
-            {
-                // Wind each triangle so it faces outward, whichever way round the footprint was given.
-                if (Vector3.Dot(Vector3.Cross(b - a, c - a), outward) < 0) (b, c) = (c, b);
-                foreach (var corner in new[] { a, b, c })
-                {
-                    triangles.Add(vertices.Count);
-                    vertices.Add(corner);
-                }
-            }
-
-            for (var i = 0; i < footprint.Length; i++)
-            {
-                Vector2 here = footprint[i], next = footprint[(i + 1) % footprint.Length];
-                Vector3 low = new(here.x, 0, here.y), lowNext = new(next.x, 0, next.y), rise = Vector3.up * height;
-                var outward = (low + lowNext) / 2;
-                Face(low, lowNext, lowNext + rise, outward);
-                Face(low, lowNext + rise, low + rise, outward);
-                Face(rise, low + rise, lowNext + rise, Vector3.up);
-            }
-
-            var mesh = new Mesh { vertices = vertices.ToArray(), triangles = triangles.ToArray() };
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            var prism = Group(parent, "Prism", parent.gameObject.layer).gameObject;
-            prism.transform.localPosition = at;
-            prism.AddComponent<MeshFilter>().sharedMesh = mesh;
-            prism.AddComponent<MeshRenderer>().sharedMaterial = Paint(color);
-            if (solid) prism.AddComponent<MeshCollider>().convex = true;
-            return prism;
-        }
+        /// An upright column with a convex footprint, given as X and Z offsets from its base point. Its collider
+        /// is the cheap convex kind.
+        public static GameObject Prism(Transform parent, Vector3 at, Vector2[] footprint, float height, Color color, bool solid) =>
+            Block(parent, at, footprint, height, color, solid, convex: true);
 
         /// An upright block on any outline that doesn't cross itself, hollow corners and all, given as X and Z
         /// offsets from its base point. Without a roof it is only the walls.
-        public static GameObject Block(Transform parent, Vector3 at, Vector2[] outline, float height, Color color, bool solid, bool roof = true)
+        public static GameObject Block(Transform parent, Vector3 at, Vector2[] outline, float height, Color color, bool solid, bool roof = true, bool convex = false)
         {
             var ring = new List<Vector2>(outline);
             var twice = 0f;
@@ -203,7 +210,7 @@ namespace OpenTown
             block.transform.localPosition = at;
             block.AddComponent<MeshFilter>().sharedMesh = mesh;
             block.AddComponent<MeshRenderer>().sharedMaterial = Paint(color);
-            if (solid) block.AddComponent<MeshCollider>();
+            if (solid) block.AddComponent<MeshCollider>().convex = convex;
             return block;
         }
 

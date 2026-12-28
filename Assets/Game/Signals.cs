@@ -43,7 +43,7 @@ namespace OpenTown
                 foreach (var z in new[] { -1, 1 })
                 {
                     var foot = layout.Roads.Nodes[node] + turn * new Vector3(x * Curb, 0, z * Curb);
-                    Build.Part(town, PrimitiveType.Cylinder, foot + Vector3.up * (MastHeight / 2), new Vector3(0.22f, MastHeight / 2, 0.22f), steel);
+                    Build.Part(town, PrimitiveType.Cylinder, foot + Vector3.up * (MastHeight / 2), new Vector3(0.22f, MastHeight / 2, 0.22f), steel, solid: true);
 
                     // Drivers keep right, and their light hangs over their lane on the far side of the junction.
                     // So each corner's arm reaches back over the lane arriving on its right-hand side.

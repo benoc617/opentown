@@ -9,10 +9,18 @@ scaled with them so a street wall stays a wall; heights are real.
 """
 import json, math, sys, zlib
 
+if len(sys.argv) != 2:
+    sys.exit("usage: python3 Tools/osm_import.py <base>   (reads <base>.json and <base>.patch.json; run from the repo root)")
 base = sys.argv[1]
 name = base.rsplit("/", 1)[-1].split("-")[0]
-osm = json.load(open(base + ".json"))["elements"]
-patch = json.load(open(base + ".patch.json"))
+try:
+    osm = json.load(open(base + ".json", encoding="utf-8"))["elements"]
+    patch = json.load(open(base + ".patch.json", encoding="utf-8"))
+except (OSError, ValueError, KeyError) as problem:
+    sys.exit(f"Can't read the extract or its patch file: {problem}")
+missing = [key for key in ("scale", "origin", "extent", "gutters", "nodes", "roads", "alley", "towers", "buildings", "bus_stops", "skip_amenities") if key not in patch]
+if missing:
+    sys.exit(f"{base}.patch.json has no {', '.join(missing)}")
 S, X0, Z0 = patch["scale"], patch["origin"]["x"], patch["origin"]["z"]
 CLEAR = 9.4  # road centre to the nearest wall: lane, kerb, sidewalk and street furniture
 
@@ -29,6 +37,10 @@ def along_across(lat, lon):
 ways = [e for e in osm if e["type"] == "way"]
 avenue = sorted({along_across(g["lat"], g["lon"]) for w in ways
                  if w["tags"].get("name") == "Massachusetts Avenue" and "highway" in w["tags"] for g in w["geometry"]})
+
+
+if len(avenue) < 2:
+    sys.exit("The extract has no Massachusetts Avenue to measure from")
 
 
 def drift(u):
@@ -67,7 +79,7 @@ nodes, index = [], {}
 for key, node in patch["nodes"].items():
     index[key] = len(nodes)
     if "existing" in node:
-        nodes.append({"existing": node["existing"], "x": -120.0, "z": -120.0, "signal": False})
+        nodes.append({"existing": node["existing"], "x": node["xz"][0], "z": node["xz"][1], "signal": False})
         continue
     x, z = node["xz"] if "xz" in node else place(*node["ul"])
     nodes.append({"existing": -1, "x": round(x, 2), "z": round(z, 2), "signal": node.get("signal", False)})
@@ -221,7 +233,7 @@ out = {
                    "r": b["color"][0], "g": b["color"][1], "b": b["color"][2],
                    "outline": [round(c, 2) for p in b["ring"] for c in p]} for b in kept],
 }
-json.dump(out, open(f"Assets/Resources/Maps/{name}.json", "w"), indent=1, ensure_ascii=False)
+json.dump(out, open(f"Assets/Resources/Maps/{name}.json", "w", encoding="utf-8"), indent=1, ensure_ascii=False)
 
 # Preview: north of the game's world at the top, one unit a metre.
 xs = [p[0] for b in kept for p in b["world"]] + [n["x"] for n in nodes]
@@ -238,6 +250,6 @@ for b in kept:
 for t in towers:
     svg.append(f'<rect x="{t["x"] - 9}" y="{-t["z"] - 9}" width="18" height="18" fill="#39f" stroke="#fff"/>')
 for p in places:
-    svg.append(f'<text x="{p["x"]}" y="{-p["z"]}" font-size="2.6" fill="#fff">{p["text"].replace("&", "and")}</text>')
-open(base + ".svg", "w").write("\n".join(svg) + "</svg>")
+    svg.append(f'<text x="{p["x"]}" y="{-p["z"]}" font-size="2.6" fill="#fff">{p["text"].replace("&", "&amp;").replace("<", "&lt;")}</text>')
+open(base + ".svg", "w", encoding="utf-8").write("\n".join(svg) + "</svg>")
 print(f"{len(kept)} buildings kept, {dropped} dropped of {len(found)} in the area; {len(places)} named places; {len(nodes)} junctions, {len(roads)} roads")

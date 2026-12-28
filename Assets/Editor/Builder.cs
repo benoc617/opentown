@@ -30,7 +30,8 @@ public static class Builder
     {
         PlayerSettings.iOS.sdkVersion = sdk;
         PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneAndiPad;
-        PlayerSettings.iOS.appleDeveloperTeamID = "YOUR_TEAM_ID";
+        // The signing team is each developer's own; it is read from the environment and never checked in.
+        PlayerSettings.iOS.appleDeveloperTeamID = System.Environment.GetEnvironmentVariable("OPENTOWN_APPLE_TEAM") ?? "";
         PlayerSettings.iOS.appleEnableAutomaticSigning = true;
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
         PlayerSettings.allowedAutorotateToPortrait = PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;

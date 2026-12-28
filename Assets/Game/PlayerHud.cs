@@ -13,6 +13,9 @@ namespace OpenTown
             if (Event.current.type != EventType.Repaint || Remote != null || (Puppet && this != game.Mine)) return;
             var area = View.pixelRect;
             var unit = HudUnit;
+            // A panel is read, not glanced at, so it is always drawn solid.
+            fade = Panel != null ? 1 : game.HudOpacity;
+            GUI.color = Faded(Color.white);
             var text = new GUIStyle(GUI.skin.box) { fontSize = (int)unit, alignment = TextAnchor.MiddleCenter };
             // GUI space runs top-down; camera rects run bottom-up.
             GUI.BeginGroup(new Rect(area.x, Screen.height - area.yMax, area.width, area.height));
@@ -34,15 +37,21 @@ namespace OpenTown
             if (Prompt != null) Caption(key + Prompt, area.height - unit * 3.5f, area.width, text);
             if (Tip != null) Caption(Tip, area.height - unit * 5.8f, area.width, text);
 
+            if (Dash is var (speed, soundness) && Panel == null && !MapOpen)
+            {
+                var dial = new Rect(area.width / 2 - unit * 5.5f, area.height - unit * 8.2f, unit * 4.5f, unit * 1.6f);
+                GUI.Box(dial, $"{Mathf.RoundToInt(speed * MilesAnHour)} mph", text);
+                if (soundness >= 0) Bar(new Rect(dial.xMax + unit * 0.5f, dial.y + unit * 0.4f, unit * 6, unit * 0.8f), soundness);
+            }
             if (Status != null) Caption(Status, unit * 0.6f, area.width, text);
             if (Brief != null && Panel == null && !MapOpen)
             {
                 var note = new GUIStyle(GUI.skin.label) { fontSize = (int)(unit * 0.72f), wordWrap = true, padding = new RectOffset((int)(unit * 0.5f), (int)(unit * 0.5f), (int)(unit * 0.4f), (int)(unit * 0.4f)) };
                 var box = new Rect(unit, unit * 3.2f, unit * 15, 0);
                 box.height = note.CalcHeight(new GUIContent(Brief), box.width);
-                GUI.color = new Color(0, 0, 0, 0.6f);
+                GUI.color = Faded(new Color(0, 0, 0, 0.6f));
                 GUI.DrawTexture(box, Texture2D.whiteTexture);
-                GUI.color = Color.white;
+                GUI.color = Faded(Color.white);
                 GUI.Label(box, Brief, note);
             }
             if (Message != null) Caption(Message, unit * 3, area.width, text);
@@ -61,12 +70,13 @@ namespace OpenTown
         void DrawInventory(Rect area, float unit)
         {
             var small = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.75f), alignment = TextAnchor.MiddleLeft };
-            string Hand(string key, Item? held) => $" {key}  {(held is { } item ? Items.Name(item) : "empty")}";
+            // Each line leaves room at its start for a picture of what it is.
+            string Hand(string key, Item? held) => $"       {key}  {(held is { } item ? Items.Name(item) : "empty")}";
             var contents = string.Join(", ", System.Linq.Enumerable.Select(Pack.Contents, entry => $"{Items.Name(entry.item)} x{entry.count}"));
             var lines = new[]
             {
                 Hand(Says("Q", "LT", "Left"), Pack.Left), Hand(Says("R", "RT", "Right"), Pack.Right),
-                $" {(OnShift ? "Shut" : Says("I", "D-pad up", "Bag"))}  Backpack {Pack.Packed}/{Inventory.Capacity}{(contents == "" ? "" : ": " + contents)}",
+                $"       {(OnShift ? "Shut" : Says("I", "D-pad up", "Bag"))}  Backpack {Pack.Packed}/{Inventory.Capacity}{(contents == "" ? "" : ": " + contents)}",
             };
             var width = unit * 13;
             for (var i = 0; i < lines.Length; i++)
@@ -74,7 +84,38 @@ namespace OpenTown
                 // On a touchscreen the bottom corner belongs to the buttons, so this moves to the top.
                 var down = Uses == Device.Touch ? unit * (0.6f + i * 1.4f) : area.height - unit * (1 + (lines.Length - i) * 1.4f);
                 GUI.Box(new Rect(area.width - width - unit, down, width, unit * 1.3f), lines[i], small);
+                Picture(new Rect(area.width - width - unit * 0.75f, down + unit * 0.1f, unit * 1.1f, unit * 1.1f), (Sign)i);
             }
+        }
+
+        enum Sign { LeftHand, RightHand, Backpack }
+
+        /// A small picture built from blocks: an open hand with its thumb toward the body, or a backpack.
+        void Picture(Rect box, Sign sign)
+        {
+            // Pieces are given in tenths of the box; a left hand is the right hand mirrored.
+            void Piece(float x, float y, float width, float height, Color color)
+            {
+                if (sign == Sign.LeftHand) x = 10 - x - width;
+                GUI.color = Faded(color);
+                GUI.DrawTexture(new Rect(box.x + box.width * x / 10, box.y + box.height * y / 10, box.width * width / 10, box.height * height / 10), Texture2D.whiteTexture);
+            }
+            if (sign == Sign.Backpack)
+            {
+                Color canvas = new(0.8f, 0.45f, 0.2f), strap = new(0.5f, 0.27f, 0.12f);
+                Piece(4, 0.5f, 2, 1.5f, strap);
+                Piece(2, 2, 6, 7.5f, canvas);
+                Piece(2, 2, 6, 2, strap);
+                Piece(3.2f, 5.6f, 3.6f, 2.8f, strap);
+            }
+            else
+            {
+                var skin = new Color(0.96f, 0.8f, 0.66f);
+                Piece(3.5f, 4.5f, 5, 5, skin);
+                for (var finger = 0; finger < 4; finger++) Piece(3.5f + finger * 1.3f, new[] { 1.4f, 0.4f, 0.8f, 2 }[finger], 1.1f, 4.5f, skin);
+                Piece(1.3f, 5, 2.4f, 1.5f, skin);
+            }
+            GUI.color = Faded(Color.white);
         }
 
         /// Where the game-menu button sits, in the player's own view with Y down. Clicks are tested against the same box.
@@ -104,9 +145,9 @@ namespace OpenTown
             GUIUtility.RotateAroundPivot(45, hub);
             GUI.DrawTexture(tooth, Texture2D.whiteTexture);
             GUI.matrix = before;
-            GUI.color = new Color(0.2f, 0.2f, 0.22f);
+            GUI.color = Faded(new Color(0.2f, 0.2f, 0.22f));
             GUI.DrawTexture(new Rect(hub.x - unit * 0.2f, hub.y - unit * 0.2f, unit * 0.4f, unit * 0.4f), Texture2D.whiteTexture);
-            GUI.color = Color.white;
+            GUI.color = Faded(Color.white);
         }
 
         /// The touch buttons, each labelled with the key it stands in for, and the stick while a thumb is on it.
@@ -118,10 +159,13 @@ namespace OpenTown
             foreach (TouchPad.Button button in System.Enum.GetValues(typeof(TouchPad.Button)))
             {
                 if (TouchPad.Modal) break;
-                GUI.color = TouchPad.Held(button) ? Color.yellow : new Color(1, 1, 1, 0.75f);
-                GUI.Box(Flip(TouchPad.Area(button)), button.ToString(), label);
+                GUI.color = Faded(TouchPad.Held(button) ? Color.yellow : new Color(1, 1, 1, 0.75f));
+                var area = Flip(TouchPad.Area(button));
+                GUI.Box(area, button.ToString(), label);
+                if (button is TouchPad.Button.Left or TouchPad.Button.Right or TouchPad.Button.Bag)
+                    Picture(new Rect(area.x + unit * 0.15f, area.y + unit * 0.15f, unit, unit), button == TouchPad.Button.Left ? Sign.LeftHand : button == TouchPad.Button.Right ? Sign.RightHand : Sign.Backpack);
             }
-            GUI.color = new Color(1, 1, 1, 0.6f);
+            GUI.color = Faded(new Color(1, 1, 1, 0.6f));
             if (TouchPad.StickOrigin is { } origin)
             {
                 var radius = TouchPad.StickRadius;
@@ -129,7 +173,7 @@ namespace OpenTown
                 var knob = origin + TouchPad.Move * radius;
                 GUI.Box(Flip(new Rect(knob.x - unit * 1.5f, knob.y - unit * 1.5f, unit * 3, unit * 3)), "", label);
             }
-            GUI.color = Color.white;
+            GUI.color = Faded(Color.white);
         }
 
         /// The open panel: a title, its rows with the chosen one marked, and how to work it.
@@ -144,11 +188,11 @@ namespace OpenTown
             for (var i = 0; i < rows.Count; i++)
             {
                 var row = rows[i];
-                GUI.color = i == Panel.Choice ? Color.yellow : Color.white;
+                GUI.color = Faded(i == Panel.Choice ? Color.yellow : Color.white);
                 var text = row.Change != null ? $"  {row.Label}    <  {row.Value}  >" : row.Value != null ? $"  {row.Label}    {row.Value}" : "  " + row.Label;
                 GUI.Box(PanelRow(i, area.width), text, line);
             }
-            GUI.color = Color.white;
+            GUI.color = Faded(Color.white);
             // Changing is only mentioned where some row can be changed.
             var dials = rows.Exists(entry => entry.Change != null);
             var keys = Typing ? "Type a name.   Enter: done"
@@ -164,10 +208,10 @@ namespace OpenTown
             var row = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.85f), alignment = TextAnchor.MiddleLeft };
             for (var i = 0; i < Menu.Length; i++)
             {
-                GUI.color = i == MenuChoice ? Color.yellow : Color.white;
+                GUI.color = Faded(i == MenuChoice ? Color.yellow : Color.white);
                 GUI.Box(new Rect(area.width - unit * 15, unit * (3 + i * 1.7f), unit * 14, unit * 1.5f), "  " + Menu[i], row);
             }
-            GUI.color = Color.white;
+            GUI.color = Faded(Color.white);
         }
 
         /// The elevator's floor buttons, top floor first, with the highlighted one marked.
@@ -176,10 +220,10 @@ namespace OpenTown
             for (var floor = Lift.Floors - 1; floor >= 0; floor--)
             {
                 var box = new Rect(area.width - unit * 4, unit * (3 + (Lift.Floors - 1 - floor) * 1.7f), unit * 3, unit * 1.5f);
-                GUI.color = floor == LiftChoice ? Color.yellow : floor == Lift.Floor ? Color.green : Color.white;
+                GUI.color = Faded(floor == LiftChoice ? Color.yellow : floor == Lift.Floor ? Color.green : Color.white);
                 GUI.Box(box, Elevator.Name(floor), text);
             }
-            GUI.color = Color.white;
+            GUI.color = Faded(Color.white);
         }
 
         /// The map itself is a camera (see MapView); this adds its rim, the compass and, when open, the key guide.
@@ -187,7 +231,7 @@ namespace OpenTown
         {
             var pixels = MapFrame;
             var frame = new Rect(pixels.x - area.x, area.yMax - pixels.yMax, pixels.width, pixels.height);
-            GUI.color = new Color(0, 0, 0, 0.8f);
+            GUI.color = Faded(new Color(0, 0, 0, 0.8f));
             foreach (var edge in new[]
                      {
                          new Rect(frame.x - 2, frame.y - 2, frame.width + 4, 2), new Rect(frame.x - 2, frame.yMax, frame.width + 4, 2),
@@ -201,7 +245,7 @@ namespace OpenTown
             var letter = new GUIStyle(GUI.skin.label) { fontSize = (int)(unit * 0.9f), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             var badge = new Rect(north - Vector2.one * (unit * 0.6f), Vector2.one * (unit * 1.2f));
             GUI.DrawTexture(badge, Texture2D.whiteTexture);
-            GUI.color = Color.white;
+            GUI.color = Faded(Color.white);
             GUI.Label(badge, "N", letter);
 
             if (!MapOpen) return;
@@ -212,9 +256,9 @@ namespace OpenTown
             {
                 var row = new Rect(Uses == Device.Touch ? frame.x - unit * 8 : frame.xMax + unit * 0.5f, frame.y + i * unit * 1.5f, unit * 7.5f, unit * 1.3f);
                 GUI.Box(row, "        " + kinds[i].Item2, entry);
-                GUI.color = kinds[i].Item1 == MapIcon.Home ? Colors[Index] : MapView.IconColor(kinds[i].Item1);
+                GUI.color = Faded(kinds[i].Item1 == MapIcon.Home ? Colors[Index] : MapView.IconColor(kinds[i].Item1));
                 GUI.DrawTexture(new Rect(row.x + unit * 0.3f, row.y + unit * 0.25f, unit * 0.8f, unit * 0.8f), Texture2D.whiteTexture);
-                GUI.color = Color.white;
+                GUI.color = Faded(Color.white);
             }
             var keys = Says("Mouse or WASD: move   Space: next place   Click or Enter: go there   Right-click or Shift: clear   M: close",
                 "Stick: move   A: next place   Y: go there   B: clear   Select: close", "Tap: go there   Jump: next place   Down: clear   Map: close");
@@ -234,6 +278,11 @@ namespace OpenTown
             GUI.Box(new Rect(screen.x - area.x - width / 2, area.yMax - screen.y - unit * 0.7f * scale, width, unit * 1.4f * scale), words, tag);
         }
 
+        const float MilesAnHour = 2.237f;
+        float fade = 1;
+
+        Color Faded(Color color) => new(color.r, color.g, color.b, color.a * fade);
+
         void WorldBar(Vector3 point, float fraction, float range, float unit)
         {
             var screen = View.WorldToScreenPoint(point);
@@ -243,13 +292,13 @@ namespace OpenTown
             Bar(new Rect(screen.x - area.x - width / 2, area.yMax - screen.y, width, unit * 0.35f), fraction);
         }
 
-        static void Bar(Rect rect, float fraction)
+        void Bar(Rect rect, float fraction)
         {
-            GUI.color = new Color(0, 0, 0, 0.6f);
+            GUI.color = Faded(new Color(0, 0, 0, 0.6f));
             GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = Color.Lerp(Color.red, Color.green, fraction);
+            GUI.color = Faded(Color.Lerp(Color.red, Color.green, fraction));
             GUI.DrawTexture(new Rect(rect.x + 1, rect.y + 1, (rect.width - 2) * fraction, rect.height - 2), Texture2D.whiteTexture);
-            GUI.color = Color.white;
+            GUI.color = Faded(Color.white);
         }
 
         static void Caption(string caption, float top, float width, GUIStyle text)

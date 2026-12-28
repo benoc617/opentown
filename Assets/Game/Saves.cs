@@ -59,6 +59,8 @@ namespace OpenTown
     {
         /// Where the files live. Null turns saving off, which is how tests run.
         public static string Folder;
+        /// Goes up each time a file is written or deleted, so a list read earlier can tell it is stale.
+        public static int Changes;
 
         public static bool On => Folder != null;
 
@@ -74,7 +76,7 @@ namespace OpenTown
                     // A file from a newer version of the game is left alone, not loaded and half understood.
                     if (save?.Look != null && save.Version <= CharacterSave.Current) found.Add(save);
                 }
-                catch (Exception problem) when (problem is ArgumentException or IOException)
+                catch (Exception problem) when (problem is ArgumentException or IOException or UnauthorizedAccessException)
                 {
                     Debug.LogWarning($"Skipping unreadable save {file}: {problem.Message}");
                 }
@@ -90,10 +92,19 @@ namespace OpenTown
             File.WriteAllText(draft, JsonUtility.ToJson(save, true));
             if (File.Exists(file)) File.Replace(draft, file, null);
             else File.Move(draft, file);
+            Changes++;
         }
 
-        public static void Delete(string id) => File.Delete(Path(id));
+        public static void Delete(string id)
+        {
+            File.Delete(Path(id));
+            Changes++;
+        }
 
-        static string Path(string id) => System.IO.Path.Combine(Folder, id + ".json");
+        /// A save's id becomes its file name, and one can arrive from another device, so anything but plain
+        /// letters, digits and dashes is refused.
+        static string Path(string id) => !string.IsNullOrEmpty(id) && id.Length <= 64 && id.All(letter => char.IsLetterOrDigit(letter) || letter is '-' or '_')
+            ? System.IO.Path.Combine(Folder, id + ".json")
+            : throw new ArgumentException($"Not a save id: {id}");
     }
 }

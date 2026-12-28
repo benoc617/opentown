@@ -1,0 +1,4 @@
+__pycache__/
+# The Unity server build is made locally and never committed.
+/gameserver/*
+!/gameserver/README.md

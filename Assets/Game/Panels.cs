@@ -277,6 +277,8 @@ namespace OpenTown
                     Rows = () => new List<Row>
                     {
                         new() { Label = "Keep playing", Pick = () => player.Open(null) },
+                        new() { Label = "About and credits", Hint = "Who and what this game is built on, and where its source is", Pick = () => player.Open(Credits(game, player)) },
+                        new() { Label = "Display", Value = $"{UnityEngine.Mathf.RoundToInt(game.HudOpacity * 100)}% solid", Hint = "How see-through the health, map, prompts and buttons are drawn", Change = by => game.HudOpacity += by * 0.1f },
                         new() { Label = "Leave this game", Hint = "Go back to your own town", Pick = () => game.Leave() },
                     },
                 };
@@ -296,7 +298,9 @@ namespace OpenTown
                             Hint = game.Net.Role == NetRole.Host ? "Select to stop hosting; anyone visiting goes home" : "Select to let others join",
                             Pick = () =>
                             {
-                                game.Net.Host(game.Net.Role != NetRole.Host);
+                                var opening = game.Net.Role != NetRole.Host;
+                                game.Net.Host(opening);
+                                if (opening && game.Net.Role != NetRole.Host) player.Say("Couldn't open the town: another program is using the network port");
                                 // With a relay set, the town is also given a code for players on other networks.
                                 if (game.Net.Role == NetRole.Host && game.RelayAddress.Length > 0 && !game.Net.Publish(game.RelayAddress)) player.Say("Couldn't reach the relay; hosting on this network only");
                             },
@@ -315,12 +319,31 @@ namespace OpenTown
                         Hint = "For playing with people on other networks: the address of a relay server",
                         Pick = () => player.Edit("Relay", () => game.RelayAddress, typed => game.RelayAddress = typed, 60),
                     });
+                    rows.Add(new Row { Label = "Display", Value = $"{UnityEngine.Mathf.RoundToInt(game.HudOpacity * 100)}% solid", Hint = "How see-through the health, map, prompts and buttons are drawn", Change = by => game.HudOpacity += by * 0.1f });
                     if (Saves.On) rows.Add(new Row { Label = "Switch character", Hint = "Put this character away and choose or make another", Pick = () => game.Switch(player) });
+                    rows.Add(new Row { Label = "About and credits", Hint = "Who and what this game is built on, and where its source is", Pick = () => player.Open(Credits(game, player)) });
                     rows.Add(new Row { Label = "Close", Pick = () => player.Open(null) });
                     return rows;
                 },
             };
         }
+
+        /// What the game is built on and whose data it uses. `README.md` says the same at more length.
+        public static Panel Credits(Game game, Player player) => new()
+        {
+            Title = "About OpenTown",
+            Note = Game.Home,
+            Rows = () => new List<Row>
+            {
+                new() { Label = "OpenTown", Value = "MIT licence", Hint = "The game's own code is free to use, change and share under the MIT licence" },
+                new() { Label = "Map data", Value = "(c) OpenStreetMap contributors", Hint = game.Layout.District.Map.credit + ": openstreetmap.org/copyright" },
+                new() { Label = "Made with", Value = "Unity", Hint = "Unity is a trademark of Unity Technologies. OpenTown is not sponsored by or affiliated with Unity Technologies." },
+                new() { Label = "Places", Value = "Cambridge, Massachusetts", Hint = "Central Square's streets, buildings and names are real; the game is not endorsed by anyone named in it" },
+                new() { Label = "Written with", Value = "Claude Code", Hint = "Much of the code was written with Anthropic's Claude Code" },
+                new() { Label = "Open the project page", Hint = Game.Home, Pick = () => UnityEngine.Application.OpenURL(Game.Home) },
+                new() { Label = "Back", Pick = () => player.Open(Network(game, player)) },
+            },
+        };
 
         /// Shown when a player joins: their saved characters, a new one, and a way to delete.
         public static Panel Characters(Game game, Player player)

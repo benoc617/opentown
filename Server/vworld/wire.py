@@ -1,0 +1,121 @@
+"""The game's wire format (Assets/Game/Net.cs): int32 length, byte kind, then .NET BinaryWriter fields."""
+import asyncio
+import math
+import struct
+
+HELLO, WELCOME, REFUSE, INPUT, STATE, SAVE, SOUND = 1, 2, 3, 4, 5, 6, 7
+# Added for vworld: client to server, server to game, server to client.
+ENTER, ADMIT, CREDENTIAL = 8, 9, 10
+
+NO_CREDENTIAL, TOKEN, INVITE = 0, 1, 2
+LARGEST = 4 << 20
+# Nine floats, two bytes of buttons and the device: an Input with nothing held.
+NEUTRAL_INPUT = bytes(36) + bytes(2) + bytes(1)
+
+
+class BadMessage(Exception):
+    pass
+
+
+def text(value):
+    data = value.encode("utf-8")
+    length, prefix = len(data), bytearray()
+    while length >= 0x80:
+        prefix.append(length & 0x7F | 0x80)
+        length >>= 7
+    prefix.append(length)
+    return bytes(prefix) + data
+
+
+def frame(kind, body=b""):
+    return struct.pack("<iB", len(body) + 1, kind) + body
+
+
+class Reader:
+    def __init__(self, data):
+        self.data, self.at = data, 0
+
+    def take(self, count):
+        if count < 0 or self.at + count > len(self.data):
+            raise BadMessage("message ends early")
+        piece = self.data[self.at:self.at + count]
+        self.at += count
+        return piece
+
+    def unpack(self, layout):
+        return struct.unpack("<" + layout, self.take(struct.calcsize("<" + layout)))
+
+    def int32(self):
+        return self.unpack("i")[0]
+
+    def byte(self):
+        return self.take(1)[0]
+
+    def sbyte(self):
+        return self.unpack("b")[0]
+
+    def text(self):
+        length = 0
+        for shift in range(0, 35, 7):
+            piece = self.byte()
+            length |= (piece & 0x7F) << shift
+            if piece < 0x80:
+                break
+        else:
+            raise BadMessage("string length too long")
+        try:
+            return self.take(length).decode("utf-8")
+        except UnicodeDecodeError as problem:
+            raise BadMessage("string is not UTF-8") from problem
+
+
+async def read_frame(stream, largest=LARGEST):
+    """The next (kind, body), or None when the other end has closed."""
+    try:
+        length = struct.unpack("<i", await stream.readexactly(4))[0]
+        if not 1 <= length <= largest:
+            raise BadMessage("bad message length")
+        data = await stream.readexactly(length)
+    except (asyncio.IncompleteReadError, ConnectionError, OSError):
+        return None
+    return data[0], data[1:]
+
+
+def check_input(body):
+    """Input the game can safely read: the right size and no NaN or infinity to poison its physics."""
+    reader = Reader(body)
+    floats = list(reader.unpack("9f"))
+    held = reader.unpack("H")[0]
+    if held & 1 << 11:
+        floats += reader.unpack("3f")
+    if held & 1 << 12:
+        reader.take(2)
+    reader.byte()
+    if reader.at != len(body) or not all(math.isfinite(value) for value in floats):
+        raise BadMessage("bad input")
+
+
+def enter(version, map_hash, credential, player_id, secret, name, save):
+    return frame(ENTER, struct.pack("<i", version) + text(map_hash) + bytes([credential])
+                 + text(player_id) + text(secret) + text(name) + text(save))
+
+
+def read_enter(body):
+    reader = Reader(body)
+    message = dict(version=reader.int32(), map_hash=reader.text(), credential=reader.byte(),
+                   player_id=reader.text(), secret=reader.text(), name=reader.text(), save=reader.text())
+    if reader.at != len(body):
+        raise BadMessage("trailing bytes")
+    return message
+
+
+def admit(version, home, save):
+    return frame(ADMIT, struct.pack("<ib", version, home) + text(save))
+
+
+def credential(world_id, world_name, player_id, role, token):
+    return frame(CREDENTIAL, b"".join(map(text, (world_id, world_name, player_id, role, token))))
+
+
+def refuse(reason):
+    return frame(REFUSE, text(reason))

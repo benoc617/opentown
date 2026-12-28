@@ -35,10 +35,8 @@ namespace OpenTown
                     : player.Cash < PolePrice ? "Not enough cash" : $"Buy fishing pole ${PolePrice}",
                 Use = player =>
                 {
-                    var room = player.Pack.HandFree || player.Pack.Packed < Inventory.Capacity;
-                    if (player.Pack.Has(Item.FishingPole) || !room || !player.Spend(PolePrice)) return;
-                    // Like anything picked up, it goes to a free hand; with both full, into the backpack.
-                    if (!player.Pack.Give(Item.FishingPole)) player.Pack.Add(Item.FishingPole);
+                    if (player.Pack.Has(Item.FishingPole) || !player.Pack.HasRoom || !player.Spend(PolePrice)) return;
+                    player.Pack.Receive(Item.FishingPole);
                 },
             });
             return market;

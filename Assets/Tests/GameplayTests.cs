@@ -29,6 +29,10 @@ namespace OpenTown.Tests
             game = new GameObject("Game").AddComponent<Game>();
             // Most tests want empty streets; the ones about townspeople add their own.
             game.Populate(0, 0);
+            // Tests drive wherever is clear, so grass is as good as road unless a test says otherwise.
+            game.RoughGround = false;
+            // Uncapped, as the timings in these tests were tuned.
+            Application.targetFrameRate = -1;
             parked.Clear();
         }
 
@@ -1417,7 +1421,15 @@ namespace OpenTown.Tests
             var mouse = InputSystem.AddDevice<Mouse>();
             yield return Tap(keys.tabKey);
             Assert.That((player.Panel?.Title, game.MouseHeld), Is.EqualTo(("Play together", false)), "a panel frees the pointer");
-            foreach (var key in new[] { keys.sKey, keys.sKey, keys.sKey, keys.enterKey }) yield return Tap(key);
+            // The display row makes the HUD more see-through; the last row closes the menu.
+            var rows = player.Panel.Rows().Select(row => row.Label).ToList();
+            var solid = game.HudOpacity;
+            for (var row = 0; row < rows.IndexOf("Display"); row++) yield return Tap(keys.sKey);
+            yield return Tap(keys.aKey);
+            Assert.That(game.HudOpacity, Is.EqualTo(solid - 0.1f).Within(0.001f));
+            game.HudOpacity = solid;
+            for (var row = rows.IndexOf("Display"); row < rows.Count - 1; row++) yield return Tap(keys.sKey);
+            yield return Tap(keys.enterKey);
             Assert.That(player.Panel, Is.Null);
 
             // Escape frees the pointer; a click on the cog at the top right then opens the menu, and one on its last row closes it.
@@ -1430,7 +1442,7 @@ namespace OpenTown.Tests
             Release(mouse.leftButton, queueEventOnly: true);
             yield return null;
             Assert.That(player.Panel?.Title, Is.EqualTo("Play together"));
-            Set(mouse.position, new Vector2(Screen.width - unit * 6, Screen.height - unit * (5 + 3 * 1.7f + 0.75f)), queueEventOnly: true);
+            Set(mouse.position, new Vector2(Screen.width - unit * 6, Screen.height - unit * (5 + (rows.Count - 1) * 1.7f + 0.75f)), queueEventOnly: true);
             yield return null;
             Press(mouse.leftButton, queueEventOnly: true);
             yield return null;
@@ -1623,9 +1635,20 @@ namespace OpenTown.Tests
                 Assert.That(player.Prompt, Is.EqualTo("Deliver the parcel"));
                 yield return Tap(keys.enterKey);
             }
-            // Thirty a door, and with nearly all four minutes left, a bonus close to sixty.
+            // Thirty a door, and with nearly all the time left, close to the largest bonus.
             Assert.That((player.Pack.Count(Item.Parcel), post.NextStop(player), player.Status), Is.EqualTo((0, (Vector3?)null, (string)null)));
-            Assert.That(player.Cash - Player.StartingCash, Is.InRange(DeliveryJob.Stops * DeliveryJob.Pay + 50, DeliveryJob.Stops * DeliveryJob.Pay + 60));
+            Assert.That(player.Cash - Player.StartingCash, Is.InRange(DeliveryJob.Stops * DeliveryJob.Pay + DeliveryJob.Allowed / 4 - 10, DeliveryJob.Stops * DeliveryJob.Pay + DeliveryJob.Allowed / 4));
+            // A pizza round from the diner is the same work; run out of time and what is left is taken back unpaid.
+            var pizzas = game.Layout.Deliveries.First(job => job != post);
+            var paid = player.Cash;
+            pizzas.Limit = 0.5f;
+            player.Teleport(pizzas.Start, 0);
+            yield return null;
+            yield return Tap(keys.enterKey);
+            var first = pizzas.NextStop(player).Value;
+            Assert.That((player.Pack.Count(Item.Pizza), Vector3.Distance(first, pizzas.Start) > DeliveryJob.Apart), Is.EqualTo((DeliveryJob.Stops, true)));
+            yield return new WaitForSeconds(0.8f);
+            Assert.That((player.Pack.Count(Item.Pizza), pizzas.NextStop(player), player.Message, player.Cash), Is.EqualTo((0, (Vector3?)null, "Out of time: 0 delivered", paid)));
         }
 
         [UnityTest]
@@ -1681,13 +1704,13 @@ namespace OpenTown.Tests
                 yield return null;
                 yield return null;
             }
-            Assert.That((missions.Current(player), player.Cash, player.Brief, missions.Open(player, missions.All[1]), missions.Open(player, missions.All[2])),
+            Assert.That((missions.Current(player), player.Cash, player.Brief, missions.Unlocked(player, missions.All[1]), missions.Unlocked(player, missions.All[2])),
                 Is.EqualTo(((Mission)null, Player.StartingCash + 100, (string)null, true, false)));
             Assert.That(JsonUtility.FromJson<CharacterSave>(game.Record(player)).Missions, Is.EqualTo(new[] { "bearings" }));
 
             // The water fight brings its own challengers and balloons, and is won by soaking all three.
             player.Finished.AddRange(new[] { "fishing", "pilot" });
-            missions.Start(player, missions.All[3]);
+            missions.Take(player, missions.All[3]);
             yield return null;
             var rivals = game.Townspeople.Where(n => n.Waiting).ToList();
             Assert.That((rivals.Count, player.Pack.Count(Item.Balloon) + (player.Pack.Holding(Item.Balloon) ? 1 : 0)), Is.EqualTo((3, 6)));
@@ -1724,6 +1747,81 @@ namespace OpenTown.Tests
             Vector3 alley = (roads.Nodes[district.Node[3]] + roads.Nodes[district.Node[7]]) / 2;
             Assert.That(Vector3.Distance(roads.Walk[roads.NearestWalk(alley)].At, alley), Is.LessThan(32));
             Assert.That(Physics.CheckSphere(alley + Vector3.up * 1.5f, 1), Is.False, "nothing stands in the alley");
+        }
+
+        [UnityTest]
+        public IEnumerator WheelsOffThePavementSlowAVehicleInProportion()
+        {
+            game.RoughGround = true;
+            var player = game.Players[0];
+            // A quad bike is built for rough ground.
+            var quad = Parked(VehicleKind.Quad);
+            yield return Board(quad);
+            quad.Place(new Vector3(90, 0, -150), 180);
+            yield return new WaitForSeconds(0.3f);
+            Assert.That(quad.Grip, Is.EqualTo(1));
+            yield return Tap(keys.enterKey);
+            yield return null;
+
+            var car = Parked(VehicleKind.Car);
+            yield return Board(car);
+            // South of the grid a road runs on with a sidewalk either side and open grass beyond.
+            var grips = new List<float>();
+            foreach (var across in new[] { 0, RoadGraph.Kerb, 30 })
+            {
+                car.Place(new Vector3(60 + across, 0, -140), 180);
+                yield return new WaitForSeconds(0.3f);
+                grips.Add(car.Grip);
+            }
+            Assert.That(grips, Is.EqualTo(new[] { 1, 0.5f, 0 }), "on the road, astride the sidewalk's edge, on the grass");
+
+            // On grass it tops out at half speed, and the dashboard shows what it is doing.
+            car.Place(new Vector3(108, 0, -140), 270);
+            yield return Hold(keys.wKey, 2.6f);
+            Assert.That(car.Speed, Is.InRange(car.TopSpeed * Vehicle.RoughSpeed - 2.5f, car.TopSpeed * Vehicle.RoughSpeed + 0.5f));
+            Assert.That((player.Dash?.speed, player.Dash?.soundness), Is.EqualTo(((float?)Mathf.Abs(car.Speed), (float?)1)).Within(0.5f));
+            yield return Tap(keys.enterKey);
+            yield return null;
+            Assert.That(player.Dash, Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator AMissionCanBeRefusedGivenUpOrRunOutOfTime()
+        {
+            var player = game.Players[0];
+            var missions = game.Missions;
+            player.Finished.AddRange(missions.All.Select(mission => mission.Id));
+            yield return null;
+
+            // With no room for the balloons the water fight doesn't start.
+            player.Pack.Add(Item.Balloon, Inventory.Capacity - 2);
+            missions.Take(player, missions.All[3]);
+            Assert.That((missions.Current(player), player.Message), Is.EqualTo(((Mission)null, "Make room in your backpack for six balloons first")));
+            player.Pack.RemoveAll(Item.Balloon);
+
+            missions.Take(player, missions.All[0]);
+            missions.Abandon(player);
+            Assert.That((missions.Current(player), player.Brief, player.Message), Is.EqualTo(((Mission)null, (string)null, "Mission abandoned")));
+
+            // The bus route has a clock; when it runs out the mission ends and the bus it lent is taken back.
+            missions.All[4].Limit = 0.5f;
+            missions.Take(player, missions.All[4]);
+            yield return null;
+            Assert.That(game.Vehicles.Count(vehicle => vehicle.Kind == VehicleKind.Bus), Is.EqualTo(1));
+            yield return new WaitForSeconds(0.8f);
+            Assert.That((missions.Current(player), player.Message, game.Vehicles.Count(vehicle => vehicle.Kind == VehicleKind.Bus)),
+                Is.EqualTo(((Mission)null, "Out of time: mission failed", 0)));
+        }
+
+        [Test]
+        public void ASaveKeepsEveryVehicleAHomeCanHoldAndRefusesAStrayFileName()
+        {
+            var save = new CharacterSave { Garage = Enumerable.Range(0, 9).Select(_ => new VehicleSave { Kind = VehicleKind.Car, Tuning = new int[4] }).ToList() };
+            Assert.That(save.Checked().Garage.Count, Is.EqualTo(CharacterSave.MaxVehicles));
+
+            Saves.Folder = System.IO.Path.Combine(Application.temporaryCachePath, "save-names");
+            Assert.That(() => Saves.Write(new CharacterSave { Id = "../elsewhere" }), Throws.ArgumentException);
+            Assert.That(System.IO.File.Exists(System.IO.Path.Combine(Application.temporaryCachePath, "elsewhere.json")), Is.False);
         }
     }
 }
