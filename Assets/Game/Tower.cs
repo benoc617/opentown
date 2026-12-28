@@ -6,7 +6,7 @@ namespace OpenTown
     /// elevator, glass windows all round, and a door out onto the roof.
     public class Tower
     {
-        public enum Business { Shop, FishMarket, Diner, Grocery, Clothes, Cafe }
+        public enum Business { Shop, FishMarket, Diner, Grocery, Clothes, Cafe, Post, Toys }
 
         public const float Storey = 4, Half = 9;
         const float Wall = 0.4f, Inner = Half - Wall, Line = Half - Wall / 2;
@@ -63,7 +63,10 @@ namespace OpenTown
 
             // Street level: a shop floor, counter, awning and sliding entrance on the +X face.
             tower.Box(0, 0.03f, 0, Inner * 2, 0.04f, Inner * 2, floor, solid: false);
-            if (business is Business.Shop or Business.FishMarket or Business.Clothes) Furniture.Counter(tower.root, new Vector3(3, 0, -6), 5, 0.9f);
+            layout.Addresses.Add(center + Vector3.right * (Half + 2.5f));
+            if (business == Business.Post) DeliveryJob.Fit(layout, center + new Vector3(3, 0, -4.8f), Item.Parcel, "parcel");
+            if (business == Business.Diner) DeliveryJob.Fit(layout, center + new Vector3(6.5f, 0, 3), Item.Pizza, "pizza");
+            if (business is Business.Shop or Business.FishMarket or Business.Clothes or Business.Post or Business.Toys) Furniture.Counter(tower.root, new Vector3(3, 0, -6), 5, 0.9f);
             if (business == Business.Shop)
                 foreach (var x in new[] { -2.4f, 2.4f }) Furniture.Shelves(tower.root, new Vector3(x, 0, 8.2f), 180, 4);
             if (business == Business.FishMarket) layout.FishMarket = FishMarket.Fit(tower, layout);
@@ -71,6 +74,15 @@ namespace OpenTown
             if (business == Business.Grocery) layout.Grocery = ServiceJob.Fit(tower, layout, Item.Apple, Item.Bread, Item.Milk);
             if (business == Business.Cafe) layout.Cafe = ServiceJob.Fit(tower, layout, Item.Coffee, Item.Cake, Item.Sandwich);
             if (business == Business.Clothes) tower.FitClothes(layout);
+            if (business == Business.Post)
+            {
+                // Parcels stacked behind the counter and a big one over the door for a sign.
+                for (var stack = 0; stack < 6; stack++)
+                    Items.Model(tower.root, Item.Parcel).SetLocalPositionAndRotation(new Vector3(0.8f + stack % 3 * 1.3f, 0.2f + stack / 3 * 0.55f, -7.9f), Quaternion.Euler(0, stack * 23, 0));
+                var sign = Items.Model(tower.root, Item.Parcel);
+                sign.localPosition = new Vector3(Half + 0.9f, 4.6f, 0);
+                sign.localScale = Vector3.one * 5;
+            }
             if (business != Business.Shop)
             {
                 // Workplaces are damage-free and show up as places to go on the map.
@@ -92,6 +104,8 @@ namespace OpenTown
                 Business.Grocery => MapIcon.Grocery,
                 Business.Clothes => MapIcon.Clothes,
                 Business.Cafe => MapIcon.Cafe,
+                Business.Post => MapIcon.Post,
+                Business.Toys => MapIcon.Toys,
                 _ => MapIcon.Shop,
             };
             layout.Icons.Add((center, icon, MapView.IconColor(icon)));

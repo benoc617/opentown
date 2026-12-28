@@ -5,7 +5,7 @@ using UnityEngine.Rendering.Universal;
 namespace OpenTown
 {
     /// The kinds of place that get a symbol on the map.
-    public enum MapIcon { Home, VehicleStore, FishMarket, Diner, Grocery, Clothes, AutoShop, Cafe, Marina, Shop }
+    public enum MapIcon { Home, VehicleStore, FishMarket, Diner, Grocery, Clothes, AutoShop, Cafe, Marina, Post, Toys, Taxi, Shop }
 
     /// One player's map: a camera looking straight down on the real town, turned so the way they are
     /// looking is up, plus markers on a layer only that camera draws.
@@ -21,6 +21,9 @@ namespace OpenTown
             MapIcon.AutoShop => new Color(0.95f, 0.55f, 0.15f),
             MapIcon.Cafe => new Color(0.55f, 0.36f, 0.22f),
             MapIcon.Marina => new Color(0.1f, 0.6f, 0.7f),
+            MapIcon.Post => new Color(0.75f, 0.55f, 0.3f),
+            MapIcon.Toys => new Color(0.3f, 0.75f, 0.9f),
+            MapIcon.Taxi => new Color(0.95f, 0.75f, 0.1f),
             MapIcon.Shop => new Color(0.45f, 0.45f, 0.5f),
             _ => Color.white,
         };
@@ -100,6 +103,23 @@ namespace OpenTown
                     Shape(PrimitiveType.Cube, 0, 0, 0.14f, 0.5f, Color.white, turn: 45);
                     Shape(PrimitiveType.Cube, 0.2f, 0.2f, 0.28f, 0.28f, Color.white, turn: 45);
                     Shape(PrimitiveType.Cube, -0.2f, -0.2f, 0.28f, 0.28f, Color.white, turn: 45);
+                    break;
+                case MapIcon.Post:
+                    // A tied parcel.
+                    Shape(PrimitiveType.Cube, 0, 0, 0.5f, 0.42f, Color.white);
+                    Shape(PrimitiveType.Cube, 0, 0, 0.08f, 0.42f, ink, lift: 0.12f);
+                    Shape(PrimitiveType.Cube, 0, 0, 0.5f, 0.08f, ink, lift: 0.12f);
+                    break;
+                case MapIcon.Toys:
+                    // A star, near enough: two squares.
+                    Shape(PrimitiveType.Cube, 0, 0, 0.4f, 0.4f, Color.white);
+                    Shape(PrimitiveType.Cube, 0, 0, 0.4f, 0.4f, Color.white, turn: 45);
+                    break;
+                case MapIcon.Taxi:
+                    // A cab with its roof light.
+                    Shape(PrimitiveType.Cube, 0, -0.06f, 0.62f, 0.2f, ink);
+                    Shape(PrimitiveType.Cube, 0, 0.1f, 0.34f, 0.16f, ink);
+                    Shape(PrimitiveType.Cube, 0, 0.24f, 0.14f, 0.08f, Color.white);
                     break;
                 case MapIcon.Marina:
                     // A hull under a sail.

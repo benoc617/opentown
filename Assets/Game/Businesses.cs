@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace OpenTown
@@ -24,8 +25,8 @@ namespace OpenTown
             layout.Spots.Add(new Spot
             {
                 Position = market.SellSpot,
-                Label = player => Fish(player) > 0 ? $"Sell {Fish(player)} fish for ${Fish(player) * FishPrice}" : "No fish to sell",
-                Use = player => player.Earn(player.Pack.RemoveAll(Item.Fish) * FishPrice),
+                Label = player => Haul(player).count > 0 ? $"Sell {Haul(player).count} fish for ${Haul(player).worth}" : "No fish to sell",
+                Use = player => player.Earn(Kinds.Sum(kind => player.Pack.RemoveAll(kind) * Items.FishPrice(kind))),
             });
             layout.Spots.Add(new Spot
             {
@@ -43,7 +44,14 @@ namespace OpenTown
             return market;
         }
 
-        static int Fish(Player player) => player.Pack.Count(Item.Fish) + (player.Pack.Left == Item.Fish ? 1 : 0) + (player.Pack.Right == Item.Fish ? 1 : 0);
+        static readonly Item[] Kinds = System.Enum.GetValues(typeof(Item)).Cast<Item>().Where(Items.IsFish).ToArray();
+
+        /// How many fish of every kind a player is carrying, in backpack and hands, and what the lot would fetch.
+        static (int count, int worth) Haul(Player player)
+        {
+            int Carried(Item kind) => player.Pack.Count(kind) + (player.Pack.Left == kind ? 1 : 0) + (player.Pack.Right == kind ? 1 : 0);
+            return (Kinds.Sum(Carried), Kinds.Sum(kind => Carried(kind) * Items.FishPrice(kind)));
+        }
     }
 
     /// A timed shift behind a counter, the same at the diner and the grocery store: take a customer's order,

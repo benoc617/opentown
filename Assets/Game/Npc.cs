@@ -29,6 +29,9 @@ namespace OpenTown
         Seat goal;
         float restUntil, goalBy;
 
+        /// Standing where they are until told otherwise, as someone waiting for a taxi does.
+        public bool Waiting { get; set; }
+
         RoadGraph Roads => game.Layout.Roads;
 
         static int WalkStart(Game game, int index) => index * 7 % game.Layout.Roads.Walk.Count;
@@ -67,6 +70,16 @@ namespace OpenTown
             var along = game.Layout.Roads.Nodes[npc.node] - game.Layout.Roads.Nodes[npc.previous];
             var tint = Color.HSVToRGB(slot * 0.37f % 1, 0.55f, 0.85f);
             npc.Board(Vehicle.Spawn(game, rides[slot % rides.Length], DriverStart(game, slot), Mathf.Atan2(along.x, along.z) * Mathf.Rad2Deg, tint));
+            return npc;
+        }
+
+        /// A townsperson at a particular sidewalk point, walking on from there or waiting at it.
+        public static Npc SpawnAt(Game game, int walk, int seed, bool waiting)
+        {
+            var npc = Create(game, seed);
+            npc.node = npc.previous = walk;
+            npc.Waiting = waiting;
+            npc.Teleport(game.Layout.Roads.Walk[walk].At, 0);
             return npc;
         }
 
@@ -163,6 +176,7 @@ namespace OpenTown
                 Release();
                 return;
             }
+            if (Waiting) return;
             var bound = goal?.StandAt ?? Roads.Walk[node].At;
             var ahead = Vector3.ProjectOnPlane(bound - transform.position, Vector3.up);
             if (goal != null && (ahead.magnitude < 0.5f || Time.time > goalBy))

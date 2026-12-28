@@ -770,6 +770,7 @@ namespace OpenTown.Tests
         {
             game.BiteWait = Vector2.one * 0.4f;
             game.FishRestock = 1;
+            game.RareCatch = 0;
             var player = game.Players[0];
             IEnumerator Catch()
             {
@@ -1562,6 +1563,54 @@ namespace OpenTown.Tests
             {
                 if (!relay.HasExited) relay.Kill();
             }
+        }
+
+        [UnityTest]
+        public IEnumerator ATaxiFindsFaresAndIsPaidByTheDistance()
+        {
+            var player = game.Players[0];
+            var cab = Parked(VehicleKind.Taxi);
+            cab.Place(openRoad, 90);
+            yield return Board(cab);
+            yield return null;
+            var fare = game.Taxis.FareOf(player).Value;
+            Assert.That((fare.aboard, game.Townspeople.Count(n => n.Waiting), player.Destination, player.Status),
+                Is.EqualTo((false, 1, (Vector3?)fare.pickup, "Taxi: pick up your fare at the marker")));
+
+            // Stopping beside the fare takes them aboard and marks where they want to go.
+            cab.Place(fare.pickup + Vector3.right * 3, 90);
+            yield return new WaitForSeconds(0.3f);
+            fare = game.Taxis.FareOf(player).Value;
+            Assert.That((fare.aboard, game.Townspeople.Count(n => n.Waiting), player.Destination), Is.EqualTo((true, 0, (Vector3?)fare.dropoff)));
+
+            // Stopping at the destination pays the flag fall plus the distance, lets them out, and finds the next fare.
+            var owed = TaxiService.Flag + Mathf.RoundToInt(Vector3.Distance(fare.pickup, fare.dropoff) * TaxiService.Rate);
+            cab.Place(fare.dropoff + Vector3.right * 3, 90);
+            yield return new WaitForSeconds(0.3f);
+            Assert.That((player.Cash, game.Taxis.FareOf(player)?.aboard, game.Townspeople.Count), Is.EqualTo((Player.StartingCash + owed, (bool?)false, 2)));
+        }
+
+        [UnityTest]
+        public IEnumerator ADeliveryRoundPaysForEachDoorAndABonusForSpeed()
+        {
+            var player = game.Players[0];
+            var post = game.Layout.Deliveries.First(job => Vector3.Distance(job.Start, Town.PostSite) < 10);
+            player.Teleport(post.Start, 0);
+            yield return null;
+            Assert.That(player.Prompt, Is.EqualTo("Start a parcel round: 4 to deliver"));
+            yield return Tap(keys.enterKey);
+            Assert.That((player.Pack.Count(Item.Parcel), player.Destination), Is.EqualTo((DeliveryJob.Stops, post.NextStop(player))));
+
+            for (var stop = 0; stop < DeliveryJob.Stops; stop++)
+            {
+                player.Teleport(post.NextStop(player).Value, 0);
+                yield return null;
+                Assert.That(player.Prompt, Is.EqualTo("Deliver the parcel"));
+                yield return Tap(keys.enterKey);
+            }
+            // Thirty a door, and with nearly all four minutes left, a bonus close to sixty.
+            Assert.That((player.Pack.Count(Item.Parcel), post.NextStop(player), player.Status), Is.EqualTo((0, (Vector3?)null, (string)null)));
+            Assert.That(player.Cash - Player.StartingCash, Is.InRange(DeliveryJob.Stops * DeliveryJob.Pay + 50, DeliveryJob.Stops * DeliveryJob.Pay + 60));
         }
     }
 }

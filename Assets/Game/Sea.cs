@@ -11,6 +11,8 @@ namespace OpenTown
 
         public Vector3 Center;
         public int Stock = FullStock;
+        /// Which water this is: 0 the sea, 1 the river, 2 the lake. It decides what bites.
+        public int Water;
         public float RestockAt;
         public Transform Patch;
         public Transform[] Fish;
@@ -34,16 +36,16 @@ namespace OpenTown
             var sea = Build.Group(layout.Moving, "Sea").gameObject.AddComponent<Sea>();
             sea.game = layout.Moving.GetComponentInParent<Game>();
             // Within a cast of the beach, spaced along the shore.
-            for (var z = -120f; z <= Town.North - 60; z += 60) sea.Stock(new Vector3(Town.Shore + 9, Town.WaterLevel, z));
+            for (var z = -120f; z <= Town.North - 60; z += 60) sea.Stock(new Vector3(Town.Shore + 9, Town.WaterLevel, z), 0);
             // Fish away from the sea too: off the river docks and in the lake.
-            foreach (var spot in Water.FishingSpots()) sea.Stock(spot);
+            foreach (var spot in Water.FishingSpots()) sea.Stock(spot, OpenTown.Water.Lake.Contains(new Vector2(spot.x, spot.z)) ? 2 : 1);
             return sea;
         }
 
         /// Marks a patch of water as holding fish.
-        void Stock(Vector3 center)
+        void Stock(Vector3 center, int water)
         {
-            var area = new FishingArea { Center = center, Fish = new Transform[FishingArea.FullStock] };
+            var area = new FishingArea { Center = center, Water = water, Fish = new Transform[FishingArea.FullStock] };
             area.Patch = Build.Part(transform, PrimitiveType.Cylinder, area.Center + Vector3.up * 0.03f,
                 new Vector3(FishingArea.Radius * 2, 0.01f, FishingArea.Radius * 2), new Color(0.3f, 1, 0.9f, 0.45f)).transform;
             for (var i = 0; i < area.Fish.Length; i++) area.Fish[i] = Items.Model(transform, Item.Fish);

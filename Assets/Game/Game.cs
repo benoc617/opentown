@@ -20,6 +20,9 @@ namespace OpenTown
         /// How long a townsperson rests on a bench, and how likely one is to head for a free bench at each corner.
         public Vector2 RestTime = new(15, 40);
         public float RestChance = 0.2f;
+        /// How often a bite turns out to be the water's prize fish.
+        public float RareCatch = 0.2f;
+        public TaxiService Taxis { get; private set; }
         /// How long a diner customer waits to be served, and how long an emptied fishing area takes to restock.
         public float CustomerPatience = 25, FishRestock = 240;
 
@@ -102,7 +105,7 @@ namespace OpenTown
 
         const float SaveInterval = 2;
         readonly Dictionary<Player, string> written = new();
-        float nextSave;
+        float nextSave, nextRank;
 
         void Awake()
         {
@@ -130,6 +133,15 @@ namespace OpenTown
                 Cash.Add(coin);
             }
 
+            Taxis = TaxiService.Create(this);
+            // Every address a delivery might be for gets a door that offers to take it.
+            foreach (var door in Layout.Addresses)
+                Layout.Spots.Add(new Spot
+                {
+                    Position = door,
+                    Label = player => Layout.Deliveries.Select(job => job.Offer(player, door)).FirstOrDefault(offer => offer != null),
+                    Use = player => Layout.Deliveries.First(job => job.Offer(player, door) != null).Deliver(player),
+                });
             Net = new Session(this, Joining);
             Joining = null;
             // A device playing in someone else's town has no people or traffic of its own: the host describes them.
@@ -348,6 +360,14 @@ namespace OpenTown
                 vehicle.Owner.Say($"{vehicle.Name} repaired");
             }
 
+            // A populated town keeps a taxi anyone may drive waiting at the rank.
+            if (walkerGoal + driverGoal > 0 && Time.time >= nextRank)
+            {
+                nextRank = Time.time + 20;
+                if (!Vehicles.Any(v => v.Kind == VehicleKind.Taxi && v.Owner == null && v.Operable) && Clear(Layout.TaxiRank, ClearSpot))
+                    Vehicle.Spawn(this, VehicleKind.Taxi, Layout.TaxiRank, 0);
+            }
+
             for (var i = lost.Count - 1; i >= 0; i--)
             {
                 var (owner, vehicle, due) = lost[i];
@@ -390,6 +410,14 @@ namespace OpenTown
         int Count(bool riding) => Townspeople.Count(n => n.Riding == riding);
 
         bool PlayerWithin(Vector3 point, float distance) => Players.Any(p => Vector3.Distance(p.transform.position, point) < distance);
+
+        /// Puts a townsperson at a sidewalk point: one more than the town's usual number.
+        public Npc Summon(int walk, int seed, bool waiting)
+        {
+            var npc = Npc.SpawnAt(this, walk, seed, waiting);
+            Add(npc);
+            return npc;
+        }
 
         void Add(Npc npc)
         {

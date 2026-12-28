@@ -203,9 +203,15 @@ namespace OpenTown
         {
             if (Pack.Packed >= Inventory.Capacity) return "Backpack full";
             if (!fishingIn.Take(game.FishRestock)) return "It got away";
-            Pack.Add(Item.Fish);
+            // Each water has its everyday catch and, now and then, a prize.
+            var prize = Random.value < game.RareCatch;
+            var caught = fishingIn.Water switch
+            {
+                1 => prize ? Item.Pike : Item.Trout, 2 => prize ? Item.Catfish : Item.Bass, _ => prize ? Item.Tuna : Item.Fish,
+            };
+            Pack.Add(caught);
             Sound.Play(Sfx.Splash, transform.position);
-            return "Caught a fish";
+            return $"Caught a {Items.Name(caught).ToLowerInvariant()}";
         }
 
         void StopFishing(string outcome = null)
@@ -296,6 +302,12 @@ namespace OpenTown
             routeAge = RouteInterval;
             MapOpen = false;
         }
+
+        /// Marks somewhere on this player's map as where to go, as choosing it on the map would.
+        public void Guide(Vector3 point) => (Destination, routeAge) = (point, RouteInterval);
+
+        /// True while this player is on a delivery round.
+        public bool OnRound { get; set; }
 
         void Navigate()
         {

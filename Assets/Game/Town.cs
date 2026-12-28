@@ -14,7 +14,7 @@ namespace OpenTown
         /// The sea lies east of the shore; its bed slopes down to SeaDepth at the edge of the world.
         public const float Shore = 160, WaterLevel = -0.5f, SeaDepth = 4.5f;
         /// The buildings fitted out as workplaces: the one nearest the sea and the one north of the homes.
-        public static readonly Vector3 FishMarketSite = new(102, 0, 42), DinerSite = new(-78, 0, 42), GrocerySite = new(42, 0, -18), ClothesSite = new(42, 0, 42), AutoSite = new(42, 0, -42);
+        public static readonly Vector3 FishMarketSite = new(102, 0, 42), DinerSite = new(-78, 0, 42), GrocerySite = new(42, 0, -18), ClothesSite = new(42, 0, 42), AutoSite = new(42, 0, -42), PostSite = new(102, 0, -78), ToySite = new(-78, 0, -78);
 
         /// True over water deep enough to fish in.
         public static bool InSea(Vector3 point) => point.x > Shore + 3.5f && point.x < HalfSize && point.z > -HalfSize && point.z < North;
@@ -137,7 +137,8 @@ namespace OpenTown
                     if (x > 0 && z > 0)
                     {
                         var business = at == FishMarketSite ? Tower.Business.FishMarket : at == DinerSite ? Tower.Business.Diner
-                            : at == GrocerySite ? Tower.Business.Grocery : at == ClothesSite ? Tower.Business.Clothes : Tower.Business.Shop;
+                            : at == GrocerySite ? Tower.Business.Grocery : at == ClothesSite ? Tower.Business.Clothes : at == PostSite ? Tower.Business.Post
+                            : at == ToySite ? Tower.Business.Toys : Tower.Business.Shop;
                         Tower.Create(town, layout, at, Mathf.Clamp(Mathf.RoundToInt(height / Tower.Storey), 2, 6), paint, business);
                         continue;
                     }
@@ -171,6 +172,17 @@ namespace OpenTown
             }
             Dealership(town, layout);
             Water.Create(town, layout);
+            // The taxi rank: a marked bay on the street side of the lot, where a cab anyone may drive waits.
+            layout.TaxiRank = StoreCenter + new Vector3(18, 0, 19);
+            Build.Part(town, PrimitiveType.Cube, layout.TaxiRank + Vector3.up * 0.05f, new Vector3(2.8f, 0.02f, 5.4f), new Color(0.95f, 0.8f, 0.2f));
+            Build.Part(town, PrimitiveType.Cube, layout.TaxiRank + new Vector3(2.2f, 1.5f, 2.2f), new Vector3(0.1f, 3, 0.1f), steel, solid: true);
+            Build.Part(town, PrimitiveType.Cube, layout.TaxiRank + new Vector3(2.2f, 3.2f, 2.2f), new Vector3(0.1f, 0.5f, 1.4f), new Color(0.95f, 0.8f, 0.2f));
+            layout.Icons.Add((layout.TaxiRank, MapIcon.Taxi, MapView.IconColor(MapIcon.Taxi)));
+            // Homes, the halls and the waterside take deliveries too, as well as every tower's street door.
+            foreach (var home in layout.Homes) layout.Addresses.Add(home.Spawn);
+            foreach (var hall in layout.Halls) layout.Addresses.Add(hall.outside);
+            layout.Addresses.Add(layout.Marina.Shore + Vector3.left * 3);
+            layout.Addresses.Add(layout.Store);
             // Boats are sold from the water at the marina; the buyer stands on the pier beside them.
             var boats = new[] { VehicleKind.Rowboat, VehicleKind.Speedboat, VehicleKind.JetSki };
             for (var i = 0; i < boats.Length; i++)

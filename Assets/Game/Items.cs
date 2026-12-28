@@ -4,14 +4,25 @@ using UnityEngine;
 
 namespace OpenTown
 {
-    public enum Item { FishingPole, Fish, Burger, Fries, Drink, Apple, Bread, Milk, Coffee, Cake, Sandwich }
+    public enum Item { FishingPole, Fish, Burger, Fries, Drink, Apple, Bread, Milk, Coffee, Cake, Sandwich, Trout, Bass, Tuna, Pike, Catfish, Parcel, Pizza, FoamBat, Zapper, Balloon }
 
     public static class Items
     {
-        public static string Name(Item item) => item == Item.FishingPole ? "Fishing pole" : item.ToString();
+        public static string Name(Item item) => item switch
+        {
+            Item.FishingPole => "Fishing pole", Item.FoamBat => "Foam bat", Item.Balloon => "Water balloon", _ => item.ToString(),
+        };
+
+        /// What the fish market pays for each kind of fish; zero for anything that isn't one.
+        public static int FishPrice(Item item) => item switch
+        {
+            Item.Fish => FishMarket.FishPrice, Item.Trout => 30, Item.Bass => 35, Item.Pike => 60, Item.Catfish => 70, Item.Tuna => 80, _ => 0,
+        };
+
+        public static bool IsFish(Item item) => FishPrice(item) > 0;
 
         /// What a shop sells is carried in the hands to whoever ordered it; it never goes in the backpack.
-        public static bool Stows(Item item) => item is Item.FishingPole or Item.Fish;
+        public static bool Stows(Item item) => IsFish(item) || item is Item.FishingPole or Item.Parcel or Item.Pizza or Item.FoamBat or Item.Zapper or Item.Balloon;
 
         /// A small model of the item, about hand-sized, as a child of the given parent.
         public static Transform Model(Transform parent, Item item)
@@ -20,8 +31,28 @@ namespace OpenTown
             Color bun = new(0.85f, 0.62f, 0.3f), red = new(0.85f, 0.2f, 0.2f), gold = new(0.98f, 0.82f, 0.25f);
             void Part(PrimitiveType shape, float y, float sx, float sy, float sz, Color color) =>
                 Build.Part(model, shape, Vector3.up * y, new Vector3(sx, sy, sz), color);
+            if (IsFish(item) && item != Item.Fish)
+            {
+                // The other fish are the common one in different colours and sizes.
+                var (skin, size) = item switch
+                {
+                    Item.Trout => (new Color(0.75f, 0.6f, 0.5f), 1.1f), Item.Bass => (new Color(0.4f, 0.55f, 0.3f), 1.2f), Item.Pike => (new Color(0.5f, 0.6f, 0.35f), 1.7f),
+                    Item.Catfish => (new Color(0.35f, 0.33f, 0.3f), 1.6f), _ => (new Color(0.3f, 0.4f, 0.6f), 2),
+                };
+                Part(PrimitiveType.Sphere, 0, 0.12f * size, 0.2f * size, 0.42f * size, skin);
+                Build.Part(model, PrimitiveType.Cube, new Vector3(0, 0, -0.26f * size), new Vector3(0.03f, 0.2f * size, 0.12f * size), Color.Lerp(skin, Color.black, 0.3f));
+                return model;
+            }
             switch (item)
             {
+                case Item.Parcel:
+                    Part(PrimitiveType.Cube, 0, 0.34f, 0.26f, 0.3f, new Color(0.72f, 0.55f, 0.35f));
+                    Part(PrimitiveType.Cube, 0, 0.35f, 0.27f, 0.05f, new Color(0.9f, 0.85f, 0.7f));
+                    break;
+                case Item.Pizza:
+                    Part(PrimitiveType.Cube, 0, 0.42f, 0.06f, 0.42f, new Color(0.9f, 0.88f, 0.8f));
+                    Part(PrimitiveType.Cylinder, 0.035f, 0.2f, 0.004f, 0.2f, red);
+                    break;
                 case Item.FishingPole:
                     Build.Part(model, PrimitiveType.Cylinder, new Vector3(0, 0.55f, 0.45f), new Vector3(0.04f, 0.9f, 0.04f), new Color(0.4f, 0.28f, 0.15f))
                         .transform.localRotation = Quaternion.Euler(40, 0, 0);
@@ -90,6 +121,14 @@ namespace OpenTown
         public bool Holding(Item item) => Left == item || Right == item;
         public bool Has(Item item) => Holding(item) || Count(item) > 0;
         public IEnumerable<(Item item, int count)> Contents => pack.Select(entry => (entry.Key, entry.Value));
+
+        /// Uses up one of an item, from the backpack first and then a hand. False if there was none.
+        public bool Spend(Item item)
+        {
+            if (Count(item) == 0) return Drop(item);
+            if (--pack[item] == 0) pack.Remove(item);
+            return true;
+        }
 
         /// Sets what is in each hand, for a copy of a player on another device.
         public void Hold(Item? left, Item? right) => (Left, Right) = (left, right);

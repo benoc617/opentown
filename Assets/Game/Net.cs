@@ -189,7 +189,7 @@ namespace OpenTown
         public static int Port = DefaultPort;
         static int BeaconPort => Port + 1;
         /// Goes up whenever what is sent changes, so two builds that would misread each other don't try.
-        public const int Version = 2;
+        public const int Version = 3;
         /// The port a relay listens on. Tests run one of their own on another.
         public static int RelayPort = 47700;
         public const byte Hello = 1, Welcome = 2, Refuse = 3, Input = 4, State = 5, Save = 6, SoundMessage = 7;

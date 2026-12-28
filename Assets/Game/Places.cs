@@ -65,6 +65,10 @@ namespace OpenTown
         /// Each home's own mooring at the marina, and moorings round the river and lake with a rowboat for anyone.
         public readonly List<Vector3> Slips = new(), Moorings = new();
         public Dock Marina;
+        /// Doors a delivery can be made to, the rounds on offer, and where the free taxi waits.
+        public readonly List<Vector3> Addresses = new();
+        public readonly List<DeliveryJob> Deliveries = new();
+        public Vector3 TaxiRank;
         /// Old Town's open halls: the middle of each, a point just outside its doorway, and the way in from there.
         public readonly List<(Vector3 center, Vector3 outside, Vector3 inward)> Halls = new();
         public readonly List<Tower> Towers = new();
