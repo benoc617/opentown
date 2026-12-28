@@ -64,9 +64,9 @@ Ideas parked for later, roughly in the order they came up.
 - Sidewalks on both sides of every street, with traffic lights and walk signs that townspeople obey.
 - An action button for each hand, an inventory screen, and a grocery store sharing the diner's shift job.
 - Old Town: a district with a curved ring road, diagonal avenues and buildings that aren't boxes.
+- A notice board with five missions that unlock in turn, and one shared instruction box and status line for missions, taxi fares, delivery rounds and counter shifts.
 
 ## Decided against
 
 - A marker in the world for the chosen destination: the map is enough.
 - Carjacking, or otherwise taking a vehicle that has a driver.
-- A notice board with five missions that unlock in turn, and one shared instruction box and status line for missions, taxi fares, delivery rounds and counter shifts.
