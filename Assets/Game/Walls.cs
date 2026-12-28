@@ -9,6 +9,9 @@ namespace OpenTown
     public static partial class Walls
     {
         public enum Style { Brick, Siding, Stone }
+        /// What is drawn on the wall: an upper-floor window, a ground-floor shopfront, or nothing but the wall.
+        public enum Face { Windows, Shop, Plain }
+        public enum Surface { Grass, Asphalt, Paving }
 
         public const float Bay = 3, Storey = 3.6f;
         const int Size = 128;
@@ -16,24 +19,58 @@ namespace OpenTown
         public static readonly Vector2 Plain = Vector2.one * (0.5f / Size);
         public static readonly Color Roofing = new(0.27f, 0.27f, 0.29f);
 
-        static readonly Dictionary<(Color, Style, bool), Texture2D> tiles = new();
-        static readonly Dictionary<(Color, Style, bool, Vector2), Material> made = new();
+        static readonly Dictionary<(Color, Style, Face), Texture2D> tiles = new();
+        static readonly Dictionary<(Color, Style, Face, Vector2), Material> made = new();
+        static readonly Dictionary<(Color, Surface, Vector2), Material> grounds = new();
+        static readonly Dictionary<(Color, Surface), Texture2D> patches = new();
+        const float Patch = 4;
         static Material paint;
 
-        /// A wall of this colour and make. A shop tile is a ground-floor front of glass under a sign band;
-        /// tiling is for meshes whose UVs run 0 to 1 across a whole face, such as a cube's.
-        public static Material Of(Color wall, Style style, bool shop = false, Vector2? tiling = null)
+        /// A wall of this colour and make. Tiling is for meshes whose UVs run 0 to 1 across a whole face, such
+        /// as a cube's.
+        public static Material Of(Color wall, Style style, Face face = Face.Windows, Vector2? tiling = null)
         {
-            var key = (wall, style, shop, tiling ?? Vector2.one);
+            var key = (wall, style, face, tiling ?? Vector2.one);
             if (made.TryGetValue(key, out var material) && material != null) return material;
-            if (!tiles.TryGetValue((wall, style, shop), out var tile) || tile == null) tiles[(wall, style, shop)] = tile = Tile(wall, style, shop);
+            if (!tiles.TryGetValue((wall, style, face), out var tile) || tile == null) tiles[(wall, style, face)] = tile = Tile(wall, style, face);
             if (paint == null) paint = Resources.Load<Material>("Paint");
             return made[key] = new Material(paint) { color = Color.white, mainTexture = tile, mainTextureScale = key.Item4 };
         }
 
+        /// Grass, asphalt or paving for a flat piece so many metres across, lightly mottled so a large area of
+        /// it isn't one flat colour.
+        public static Material Ground(Color colour, Surface surface, Vector2 metres)
+        {
+            var tiling = new Vector2(Mathf.Max(0.25f, Mathf.Round(metres.x / Patch * 4) / 4), Mathf.Max(0.25f, Mathf.Round(metres.y / Patch * 4) / 4));
+            if (grounds.TryGetValue((colour, surface, tiling), out var material) && material != null) return material;
+            if (!patches.TryGetValue((colour, surface), out var patch) || patch == null)
+            {
+                const int size = 64;
+                static float Rough(int a, int b) => Mathf.Abs(Mathf.Sin(a * 12.9898f + b * 78.233f) * 43758.5453f) % 1;
+                var pixels = new Color[size * size];
+                for (var y = 0; y < size; y++)
+                for (var x = 0; x < size; x++)
+                {
+                    var shade = surface switch
+                    {
+                        Surface.Grass => 0.9f + 0.12f * Rough(x / 4, y / 4) + 0.08f * Rough(x, y),
+                        Surface.Asphalt => 0.93f + 0.14f * Rough(x, y),
+                        // Slabs a metre and a quarter square, with a joint between.
+                        _ => x % 20 == 0 || y % 20 == 0 ? 0.8f : 0.96f + 0.08f * Rough(x / 20, y / 20),
+                    };
+                    pixels[y * size + x] = new Color(colour.r * shade, colour.g * shade, colour.b * shade, 1);
+                }
+                patches[(colour, surface)] = patch = new Texture2D(size, size, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear, anisoLevel = 4 };
+                patch.SetPixels(pixels);
+                patch.Apply(true);
+            }
+            if (paint == null) paint = Resources.Load<Material>("Paint");
+            return grounds[(colour, surface, tiling)] = new Material(paint) { color = Color.white, mainTexture = patch, mainTextureScale = tiling };
+        }
+
         public static Color Trim(Color wall) => Color.Lerp(wall, Color.white, 0.7f);
 
-        static Texture2D Tile(Color wall, Style style, bool shop)
+        static Texture2D Tile(Color wall, Style style, Face face)
         {
             Color mortar = Color.Lerp(wall, new Color(0.78f, 0.76f, 0.72f), 0.55f), trim = Trim(wall), metal = new(0.2f, 0.2f, 0.22f);
             static float Rough(int a, int b) => Mathf.Abs(Mathf.Sin(a * 12.9898f + b * 78.233f) * 43758.5453f) % 1;
@@ -59,13 +96,13 @@ namespace OpenTown
                 }
                 if (x == 0 || y == 0) colour = style == Style.Siding ? wall * 0.85f : mortar;
 
-                if (shop)
+                if (face == Face.Shop)
                 {
                     if (y < 10) colour = wall * 0.6f;
                     else if (y >= 100 && y < 120) colour = wall * 0.45f;
                     else if (y < 96 && x >= 6 && x < 122) colour = x < 9 || x >= 119 || y < 13 || y >= 93 || (x >= 62 && x < 66) ? metal : Glass(x, y);
                 }
-                else
+                else if (face == Face.Windows)
                 {
                     const int left = 40, right = 88, sill = 34, head = 100;
                     if (y >= sill - 4 && y < sill && x >= left - 4 && x < right + 4) colour = trim * 0.85f;

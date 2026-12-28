@@ -101,20 +101,20 @@
    ]
   },
   "fork": {
-   "ul": [
-    -51,
-    -55
+   "xz": [
+    -158,
+    -372
    ]
   },
   "western_bank": {
    "xz": [
-    -190,
+    -160,
     -322
    ]
   },
   "river_bank": {
    "xz": [
-    -190,
+    -282,
     -372
    ]
   },
@@ -269,6 +269,18 @@
     387,
     638
    ]
+  },
+  "western_far": {
+   "xz": [
+    -282,
+    -322
+   ]
+  },
+  "west_district": {
+   "near": [
+    -300,
+    -120
+   ]
   }
  },
  "roads": [
@@ -293,24 +305,9 @@
    "Massachusetts Avenue"
   ],
   [
-   "inman",
-   "ba_inman",
-   "Inman Street"
-  ],
-  [
    "prospect",
    "ba_prospect",
    "Prospect Street"
-  ],
-  [
-   "norfolk",
-   "ba_norfolk",
-   "Norfolk Street"
-  ],
-  [
-   "ba_inman",
-   "ba_prospect",
-   "Bishop Allen Drive"
   ],
   [
    "ba_prospect",
@@ -328,24 +325,6 @@
    "River Street"
   ],
   [
-   "fork",
-   "western_bank",
-   "Western Avenue",
-   "oneway"
-  ],
-  [
-   "western_bank",
-   "river_bank",
-   "Memorial Drive",
-   "oneway"
-  ],
-  [
-   "river_bank",
-   "fork",
-   "River Street",
-   "oneway"
-  ],
-  [
    "ba_norfolk",
    "ba_columbia",
    "Bishop Allen Drive"
@@ -354,26 +333,6 @@
    "ba_columbia",
    "columbia_washington",
    "Columbia Street"
-  ],
-  [
-   "norfolk_washington",
-   "columbia_washington",
-   "Washington Street"
-  ],
-  [
-   "ba_norfolk",
-   "norfolk_washington",
-   "Norfolk Street"
-  ],
-  [
-   "norfolk_washington",
-   "harvard_norfolk",
-   "Norfolk Street"
-  ],
-  [
-   "ba_inman",
-   "harvard_inman",
-   "Inman Street"
   ],
   [
    "ba_prospect",
@@ -446,26 +405,6 @@
    "Bishop Allen Drive"
   ],
   [
-   "norfolk_washington",
-   "columbia_washington",
-   "Washington Street"
-  ],
-  [
-   "columbia_washington",
-   "cherry_washington",
-   "Washington Street"
-  ],
-  [
-   "cherry_main",
-   "cherry_washington",
-   "Cherry Street"
-  ],
-  [
-   "cherry_washington",
-   "cherry_harvard",
-   "Cherry Street"
-  ],
-  [
    "harvard_inman",
    "harvard_prospect",
    "Harvard Street"
@@ -549,16 +488,6 @@
    "broadway_windsor",
    "harvard_windsor",
    "Windsor Street"
-  ],
-  [
-   "ba_inman",
-   "harvard_inman",
-   "Inman Street"
-  ],
-  [
-   "harvard_inman",
-   "broadway_inman",
-   "Inman Street"
   ],
   [
    "ba_prospect",
@@ -571,19 +500,105 @@
    "Prospect Street"
   ],
   [
-   "ba_norfolk",
-   "norfolk_washington",
-   "Norfolk Street"
+   "fork",
+   "western_bank",
+   "Western Avenue",
+   "oneway"
   ],
   [
-   "norfolk_washington",
-   "harvard_norfolk",
-   "Norfolk Street"
+   "western_bank",
+   "western_far",
+   "Western Avenue",
+   "oneway"
   ],
   [
-   "harvard_norfolk",
+   "western_far",
+   "river_bank",
+   "Soldiers Field Road",
+   "oneway"
+  ],
+  [
+   "river_bank",
+   "fork",
+   "River Street",
+   "oneway"
+  ],
+  [
+   "western_far",
+   "west_district",
+   "North Harvard Street"
+  ],
+  [
+   "broadway_inman",
+   "harvard_inman",
+   "Inman Street",
+   "oneway"
+  ],
+  [
+   "harvard_inman",
+   "ba_inman",
+   "Inman Street",
+   "oneway"
+  ],
+  [
+   "ba_inman",
+   "inman",
+   "Inman Street",
+   "oneway"
+  ],
+  [
    "broadway_norfolk",
-   "Norfolk Street"
+   "harvard_norfolk",
+   "Norfolk Street",
+   "oneway"
+  ],
+  [
+   "harvard_norfolk",
+   "norfolk_washington",
+   "Norfolk Street",
+   "oneway"
+  ],
+  [
+   "norfolk_washington",
+   "ba_norfolk",
+   "Norfolk Street",
+   "oneway"
+  ],
+  [
+   "ba_norfolk",
+   "norfolk",
+   "Norfolk Street",
+   "oneway"
+  ],
+  [
+   "ba_prospect",
+   "ba_inman",
+   "Bishop Allen Drive",
+   "oneway"
+  ],
+  [
+   "cherry_washington",
+   "columbia_washington",
+   "Washington Street",
+   "oneway"
+  ],
+  [
+   "columbia_washington",
+   "norfolk_washington",
+   "Washington Street",
+   "oneway"
+  ],
+  [
+   "cherry_main",
+   "cherry_washington",
+   "Cherry Street",
+   "oneway"
+  ],
+  [
+   "cherry_washington",
+   "cherry_harvard",
+   "Cherry Street",
+   "oneway"
   ]
  ],
  "alley": {
@@ -782,5 +797,12 @@
    ],
    "court": true
   }
- ]
+ ],
+ "bridges": {
+  "about": "Where Western Avenue and River Street cross the river. Must match West.SouthBridges in the game.",
+  "z": [
+   -322,
+   -372
+  ]
+ }
 }

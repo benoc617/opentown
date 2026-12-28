@@ -48,7 +48,11 @@ namespace OpenTown
 
         public void Roads(RoadGraph roads)
         {
-            Node = Map.nodes.Select(node => node.existing >= 0 ? node.existing : roads.Add(new Vector3(node.x, 0, node.z), node.signal, new Vector3(node.ax, 0, node.az))).ToArray();
+            // Zero or above is a junction by number; -2 is whichever the town already has nearest that point.
+            var before = roads.Nodes.Count;
+            Node = Map.nodes.Select(node => node.existing >= 0 ? node.existing : node.existing == -2 ? -2 : roads.Add(new Vector3(node.x, 0, node.z), node.signal, new Vector3(node.ax, 0, node.az))).ToArray();
+            for (var node = 0; node < Node.Length; node++)
+                if (Node[node] == -2) Node[node] = Enumerable.Range(0, before).OrderBy(old => Vector3.Distance(roads.Nodes[old], new Vector3(Map.nodes[node].x, 0, Map.nodes[node].z))).First();
             foreach (var road in Map.roads) roads.Link(Node[road.a], Node[road.b], road.oneWay);
         }
 
@@ -67,10 +71,10 @@ namespace OpenTown
                 var top = storeys * Walls.Storey + 0.45f;
                 if (shop && storeys > 1)
                 {
-                    Build.Block(town, at, corners, Walls.Storey, Walls.Of(paint, style, shop: true), solid: true, roof: false);
+                    Build.Block(town, at, corners, Walls.Storey, Walls.Of(paint, style, Walls.Face.Shop), solid: true, roof: false);
                     Build.Block(town, at + Vector3.up * Walls.Storey, corners, top - Walls.Storey, Walls.Of(paint, style), solid: true);
                 }
-                else Build.Block(town, at, corners, top, Walls.Of(paint, style, shop), solid: true);
+                else Build.Block(town, at, corners, top, Walls.Of(paint, style, shop ? Walls.Face.Shop : Walls.Face.Windows), solid: true);
                 // A cornice standing just proud of the wall, and dark roofing over the top.
                 var proud = corners.Select(corner => corner * 1.02f).ToArray();
                 Build.Block(town, at + Vector3.up * (top - 0.35f), proud, 0.35f, Walls.Trim(paint), solid: false, roof: false);
@@ -89,7 +93,7 @@ namespace OpenTown
             for (var node = 0; node < Map.nodes.Length; node++)
             {
                 var streets = Map.roads.Where(road => road.a == node || road.b == node).Select(road => road.name).Distinct().ToList();
-                if (Map.nodes[node].existing < 0 && streets.Count > 1) layout.Names.Add((roads.Nodes[Node[node]] + new Vector3(7.5f, 4, 7.5f), string.Join(" & ", streets)));
+                if (Map.nodes[node].existing == -1 && streets.Count > 1) layout.Names.Add((roads.Nodes[Node[node]] + new Vector3(7.5f, 4, 7.5f), string.Join(" & ", streets)));
             }
 
             foreach (var dock in Map.docks)

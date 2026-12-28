@@ -69,7 +69,7 @@ namespace OpenTown
                          (West.RiverEast, Shore, South, North), (Shore, HeadEast, South, HeadNorth), (WestEdge, West.RiverWest, South, lake.yMin), (WestEdge, West.RiverWest, lake.yMax, North),
                          (WestEdge, lake.xMin, lake.yMin, lake.yMax), (lake.xMax, West.RiverWest, lake.yMin, lake.yMax),
                      })
-                Build.Part(town, PrimitiveType.Plane, new Vector3((west + east) / 2, 0, (south + north) / 2), new Vector3((east - west) / 10, 1, (north - south) / 10), grass, solid: true);
+                Build.Surface(Build.Part(town, PrimitiveType.Plane, new Vector3((west + east) / 2, 0, (south + north) / 2), new Vector3((east - west) / 10, 1, (north - south) / 10), grass, solid: true), Walls.Surface.Grass, grass);
             // Each shore is a one-metre slab tilted so its top runs from the water's edge down to the sea bed,
             // which is a flat floor under all of it.
             var slope = Mathf.Atan2(SeaDepth, beach) * Mathf.Rad2Deg;
@@ -88,13 +88,13 @@ namespace OpenTown
 
             foreach (var line in RoadLines)
             {
-                Build.Part(town, PrimitiveType.Cube, new Vector3(line, RoadHeight, 0), new Vector3(RoadWidth, 0.04f, RoadReach * 2), asphalt);
-                Build.Part(town, PrimitiveType.Cube, new Vector3(0, RoadHeight, line), new Vector3(RoadReach * 2, 0.04f, RoadWidth), asphalt);
+                Build.Surface(Build.Part(town, PrimitiveType.Cube, new Vector3(line, RoadHeight, 0), new Vector3(RoadWidth, 0.04f, RoadReach * 2), asphalt), Walls.Surface.Asphalt, asphalt);
+                Build.Surface(Build.Part(town, PrimitiveType.Cube, new Vector3(0, RoadHeight, line), new Vector3(RoadReach * 2, 0.04f, RoadWidth), asphalt), Walls.Surface.Asphalt, asphalt);
                 // A sidewalk each side, lying under the asphalt so the streets it meets cut cleanly across it.
                 foreach (var side in new[] { -RoadGraph.WalkOffset, RoadGraph.WalkOffset })
                 {
-                    Build.Part(town, PrimitiveType.Cube, new Vector3(line + side, PavingHeight, 0), new Vector3(2.5f, 0.04f, RoadReach * 2), paving);
-                    Build.Part(town, PrimitiveType.Cube, new Vector3(0, PavingHeight, line + side), new Vector3(RoadReach * 2, 0.04f, 2.5f), paving);
+                    Build.Surface(Build.Part(town, PrimitiveType.Cube, new Vector3(line + side, PavingHeight, 0), new Vector3(2.5f, 0.04f, RoadReach * 2), paving), Walls.Surface.Paving, paving);
+                    Build.Surface(Build.Part(town, PrimitiveType.Cube, new Vector3(0, PavingHeight, line + side), new Vector3(RoadReach * 2, 0.04f, 2.5f), paving), Walls.Surface.Paving, paving);
                 }
             }
 
@@ -240,7 +240,7 @@ namespace OpenTown
                 }
                 Tree(town, new Vector3(WestEdge + 20, 0, along));
                 // A tree line along the river's east side, broken where a bridge road runs through it.
-                if (System.Array.TrueForAll(West.Bridges, z => Mathf.Abs(along - z) > 12)) Tree(town, new Vector3(-170, 0, along));
+                if (West.Bridges.Concat(West.SouthBridges).All(z => Mathf.Abs(along - z) > 12)) Tree(town, new Vector3(-170, 0, along));
             }
 
             // Invisible walls round the edge of the world.

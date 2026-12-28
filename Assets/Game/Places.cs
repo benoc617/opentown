@@ -274,7 +274,10 @@ namespace OpenTown
         void Lamp(float x, float y, float z) => Build.Lamp(root, new Vector3(x, y, z), 9, 4);
 
         void Wall(float x0, float z0, float x1, float z1, float bottom, float top, Color color, params Build.Gap[] gaps) =>
-            Build.Wall(root, new Vector3(x0, 0, z0), new Vector3(x1, 0, z1), bottom, top, Thick, color, gaps);
+            Build.Wall(root, new Vector3(x0, 0, z0), new Vector3(x1, 0, z1), bottom, top, Thick, color, color == Clapboard ? Walls.Style.Siding : null, gaps);
+
+        /// The colour of a home's outer walls, which are boarded; inside walls are plain.
+        static readonly Color Clapboard = new(0.93f, 0.9f, 0.82f);
 
         /// A door given in the house's own coordinates.
         Door Hang(TownLayout layout, Vector3 center, Vector3 size, Vector3 slide, Color color, bool locked, float reach = 3)
@@ -286,7 +289,7 @@ namespace OpenTown
 
         void Construct(Transform town, TownLayout layout, Color trim)
         {
-            Color walls = new(0.93f, 0.9f, 0.82f), inner = new(0.86f, 0.84f, 0.8f), wood = new(0.55f, 0.4f, 0.25f),
+            Color walls = Clapboard, inner = new(0.86f, 0.84f, 0.8f), wood = new(0.55f, 0.4f, 0.25f),
                 concrete = new(0.62f, 0.62f, 0.6f);
             var full = StoreyHeight * 2;
             var edge = 4 - Thick / 2;

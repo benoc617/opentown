@@ -67,7 +67,8 @@ namespace OpenTown
                 var aside = turn * Vector3.right * RoadGraph.WalkOffset;
                 var length = Vector3.Distance(a, b);
                 void Strip(Vector3 offset, float height, float width, Color color) =>
-                    Build.Part(town, PrimitiveType.Cube, (a + b) / 2 + offset + Vector3.up * height, new Vector3(width, 0.04f, length), color).transform.localRotation = turn;
+                    Build.Surface(Build.Part(town, PrimitiveType.Cube, (a + b) / 2 + offset + Vector3.up * height, new Vector3(width, 0.04f, length), color),
+                        color == asphalt ? Walls.Surface.Asphalt : Walls.Surface.Paving, color).transform.localRotation = turn;
                 Strip(Vector3.zero, Town.RoadHeight, RoadGraph.HalfWidth * 2, asphalt);
                 if (length > near + far + 2)
                     foreach (var side in new[] { -0.17f, 0.17f })
@@ -87,8 +88,9 @@ namespace OpenTown
                 }
                 // Over the river the road is the bridge's own; the level part stops where each approach rises out of the ground.
                 var (eastEnd, westEnd) = a.x > b.x ? (a, b) : (b, a);
-                Lay(eastEnd, new Vector3(West.RiverEast - West.Setback + West.Approach - West.RampFoot, 0, eastEnd.z), Town.CenterLineGap, 0);
-                Lay(new Vector3(West.RiverWest + West.Setback - West.Approach + West.RampFoot, 0, westEnd.z), westEnd, 0, Town.CenterLineGap);
+                var gap = roads.OneWayEdges.Contains(edge) ? float.MaxValue : Town.CenterLineGap;
+                Lay(eastEnd, new Vector3(West.RiverEast - West.Setback + West.Approach - West.RampFoot, 0, eastEnd.z), gap, 0);
+                Lay(new Vector3(West.RiverWest + West.Setback - West.Approach + West.RampFoot, 0, westEnd.z), westEnd, 0, gap);
             }
             // Asphalt lies over paving, so a sidewalk never shows on top of a street it meets. At each junction
             // a disc of paving rounds off the sidewalk corners and a disc of asphalt fills the middle.
@@ -190,10 +192,8 @@ namespace OpenTown
             Build.Prism(town, at, Build.Polygon(sides, radius - 0.3f, degrees), 0.05f, floor, solid: false);
             // The ceiling is a thin prism turned over, so the face that shows is the one looking down.
             Build.Prism(town, at + Vector3.up * Storey, Build.Polygon(sides, radius - 0.3f, -degrees), 0.1f, inner, solid: false).transform.localRotation = Quaternion.Euler(180, 0, 0);
-            Build.Prism(town, at + Vector3.up * Storey, corners, height - Storey, paint, solid: true);
+            Build.Block(town, at + Vector3.up * Storey, corners, height - Storey, Walls.Of(paint, Walls.Style.Stone), solid: true, convex: true);
             Build.Prism(town, at + Vector3.up * height, Build.Polygon(sides, radius + 0.4f, degrees), 0.4f, slate, solid: false);
-            for (var y = Storey + 2.5f; y < height - 1; y += 3.5f)
-                Build.Prism(town, at + Vector3.up * y, Build.Polygon(sides, radius + 0.06f, degrees), 1.3f, glass, solid: false);
             Build.Lamp(town, at + Vector3.up * 3, 16, 5);
 
             // Exhibits: one big thing in the middle and smaller ones round it, each on a plinth, with benches to sit and look.
@@ -259,7 +259,7 @@ namespace OpenTown
                         Hall(town, layout, at, degrees, sides, radius, height, paint, index);
                         break;
                     }
-                    Build.Prism(town, at, Build.Polygon(sides, radius, degrees), height, paint, solid: true);
+                    Build.Block(town, at, Build.Polygon(sides, radius, degrees), height, Walls.Of(paint, Walls.Style.Brick), solid: true, convex: true);
                     Build.Prism(town, at + Vector3.up * height, Build.Polygon(sides, radius + 0.4f, degrees), 0.4f, slate, solid: false);
                     // A stone base, and a set-back top storey with its own cap on the taller ones.
                     Build.Prism(town, at, Build.Polygon(sides, radius + 0.25f, degrees), 0.9f, stone, solid: false);

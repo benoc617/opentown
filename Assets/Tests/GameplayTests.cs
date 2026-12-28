@@ -1728,13 +1728,14 @@ namespace OpenTown.Tests
             yield return null;
             // Every junction can be reached and left, so traffic never meets a dead end.
             var stuck = district.Node.Where(node => roads.Links[node].Count == 0 || !roads.Links.Any(links => links.Contains(node)));
-            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 563, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
+            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 564, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
 
             // Western Avenue runs out to the river and River Street runs back: the way between them goes round, not against the flow.
             Vector3 fork = roads.Nodes[district.Node[9]], bank = roads.Nodes[district.Node[10]], back = roads.Nodes[district.Node[11]];
             var way = Routing.Route(roads, (fork + bank) / 2, fork);
             Assert.That(way.Any(point => Vector3.Distance(point, back) < 1), "the way from halfway along Western Avenue back to the square goes on round by River Street");
-            Assert.That(roads.Links[district.Node[10]], Is.EqualTo(new[] { district.Node[11] }));
+            Assert.That(way.Min(point => point.x), Is.LessThan(West.RiverWest), "which means crossing to the far bank and back");
+            Assert.That((roads.Links[district.Node[10]].Count, roads.Links[district.Node[10]].Contains(district.Node[9])), Is.EqualTo((1, false)));
 
             // City Hall stands beside the avenue with a notice board on its lawn, and the alley is a way through on foot.
             var hall = district.Map.buildings.Single(building => building.kind == "cityhall");

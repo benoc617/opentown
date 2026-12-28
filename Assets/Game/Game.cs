@@ -8,7 +8,7 @@ namespace OpenTown
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public partial class Game : MonoBehaviour
     {
-        public const int MaxPlayers = 4, Walkers = 60, Drivers = 14, DriverSlots = 24, CashValue = 10;
+        public const int MaxPlayers = 4, Walkers = 110, Drivers = 26, DriverSlots = 44, CashValue = 10;
         public const float BlastRadius = 10, BlastDamage = 120;
         const float CashReach = 1.5f, ClearRoad = 12, OutOfSight = 40, ClearBay = 4, ClearSpot = 1.6f;
 

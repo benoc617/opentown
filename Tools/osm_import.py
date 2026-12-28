@@ -78,6 +78,10 @@ def place(u, l):
 nodes, index = [], {}
 for key, node in patch["nodes"].items():
     index[key] = len(nodes)
+    if "near" in node:
+        # A junction the rest of the town already has, found in the game as the nearest one to this point.
+        nodes.append({"existing": -2, "x": node["near"][0], "z": node["near"][1], "signal": False, "ax": 0, "az": 1})
+        continue
     if "existing" in node:
         nodes.append({"existing": node["existing"], "x": node["xz"][0], "z": node["xz"][1], "signal": False, "ax": 0, "az": 1})
         continue

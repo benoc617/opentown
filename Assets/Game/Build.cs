@@ -132,7 +132,12 @@ namespace OpenTown
         }
 
         /// A straight wall along X or Z from one ground point to another, built round its openings.
-        public static void Wall(Transform parent, Vector3 from, Vector3 to, float bottom, float top, float thickness, Color color, params Gap[] gaps)
+        public static void Wall(Transform parent, Vector3 from, Vector3 to, float bottom, float top, float thickness, Color color, params Gap[] gaps) =>
+            Wall(parent, from, to, bottom, top, thickness, color, null, gaps);
+
+        /// The same wall in brick, boards or blockwork. Its pieces share one run of courses, counted from the
+        /// wall's start and from the ground, so they line up across every gap and from floor to floor.
+        public static void Wall(Transform parent, Vector3 from, Vector3 to, float bottom, float top, float thickness, Color color, Walls.Style? style, params Gap[] gaps)
         {
             var length = Vector3.Distance(from, to);
             var along = (to - from) / length;
@@ -141,8 +146,23 @@ namespace OpenTown
             void Piece(float start, float end, float low, float high, float depth, Color paint)
             {
                 if (end - start < 0.01f || high - low < 0.01f) return;
-                Part(parent, PrimitiveType.Cube, from + along * ((start + end) / 2) + Vector3.up * ((low + high) / 2),
+                var piece = Part(parent, PrimitiveType.Cube, from + along * ((start + end) / 2) + Vector3.up * ((low + high) / 2),
                     run * (end - start) + across * depth + Vector3.up * (high - low), paint, solid: true);
+                if (style is not { } make || paint != color) return;
+                piece.GetComponent<Renderer>().sharedMaterial = Walls.Of(color, make, Walls.Face.Plain);
+                var mesh = Object.Instantiate(piece.GetComponent<MeshFilter>().sharedMesh);
+                Vector3[] corners = mesh.vertices, normals = mesh.normals;
+                var uvs = new Vector2[corners.Length];
+                for (var i = 0; i < corners.Length; i++)
+                {
+                    // Only the two broad faces carry the courses; the ends and edges take the tile's plain corner.
+                    var broad = run.x > 0 ? Mathf.Abs(normals[i].z) > 0.5f : Mathf.Abs(normals[i].x) > 0.5f;
+                    var part = (run.x > 0 ? corners[i].x : corners[i].z) + 0.5f;
+                    if (along.x + along.z < 0) part = 1 - part;
+                    uvs[i] = broad ? new Vector2((start + part * (end - start)) / Walls.Bay, (low + (corners[i].y + 0.5f) * (high - low)) / Walls.Storey) : Walls.Plain;
+                }
+                mesh.uv = uvs;
+                piece.GetComponent<MeshFilter>().sharedMesh = mesh;
             }
 
             var reached = 0f;
@@ -155,6 +175,14 @@ namespace OpenTown
                 reached = gap.To;
             }
             Piece(reached, length, bottom, top, thickness, color);
+        }
+
+        /// Dresses a flat slab or plane as grass, asphalt or paving, tiled to its size.
+        public static GameObject Surface(GameObject part, Walls.Surface surface, Color color)
+        {
+            var size = part.transform.localScale * (part.GetComponent<MeshFilter>().sharedMesh.name == "Plane" ? 10 : 1);
+            part.GetComponent<Renderer>().sharedMaterial = Walls.Ground(color, surface, new Vector2(size.x, size.z));
+            return part;
         }
 
         /// The corners of a regular polygon round the origin, turned by the given angle.

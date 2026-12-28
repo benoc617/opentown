@@ -76,15 +76,15 @@
   },
   {
    "existing": -1,
-   "x": -156.87,
-   "z": -361.7,
+   "x": -158,
+   "z": -372,
    "signal": false,
    "ax": 0,
    "az": 1
   },
   {
    "existing": -1,
-   "x": -190,
+   "x": -160,
    "z": -322,
    "signal": false,
    "ax": 0,
@@ -92,7 +92,7 @@
   },
   {
    "existing": -1,
-   "x": -190,
+   "x": -282,
    "z": -372,
    "signal": false,
    "ax": 0,
@@ -289,6 +289,22 @@
    "signal": false,
    "ax": 0,
    "az": 1
+  },
+  {
+   "existing": -1,
+   "x": -282,
+   "z": -322,
+   "signal": false,
+   "ax": 0,
+   "az": 1
+  },
+  {
+   "existing": -2,
+   "x": -300,
+   "z": -120,
+   "signal": false,
+   "ax": 0,
+   "az": 1
   }
  ],
  "roads": [
@@ -317,27 +333,9 @@
    "oneWay": false
   },
   {
-   "a": 1,
-   "b": 5,
-   "name": "Inman Street",
-   "oneWay": false
-  },
-  {
    "a": 2,
    "b": 6,
    "name": "Prospect Street",
-   "oneWay": false
-  },
-  {
-   "a": 4,
-   "b": 8,
-   "name": "Norfolk Street",
-   "oneWay": false
-  },
-  {
-   "a": 5,
-   "b": 6,
-   "name": "Bishop Allen Drive",
    "oneWay": false
   },
   {
@@ -359,24 +357,6 @@
    "oneWay": false
   },
   {
-   "a": 9,
-   "b": 10,
-   "name": "Western Avenue",
-   "oneWay": true
-  },
-  {
-   "a": 10,
-   "b": 11,
-   "name": "Memorial Drive",
-   "oneWay": true
-  },
-  {
-   "a": 11,
-   "b": 9,
-   "name": "River Street",
-   "oneWay": true
-  },
-  {
    "a": 8,
    "b": 14,
    "name": "Bishop Allen Drive",
@@ -386,30 +366,6 @@
    "a": 14,
    "b": 18,
    "name": "Columbia Street",
-   "oneWay": false
-  },
-  {
-   "a": 17,
-   "b": 18,
-   "name": "Washington Street",
-   "oneWay": false
-  },
-  {
-   "a": 8,
-   "b": 17,
-   "name": "Norfolk Street",
-   "oneWay": false
-  },
-  {
-   "a": 17,
-   "b": 22,
-   "name": "Norfolk Street",
-   "oneWay": false
-  },
-  {
-   "a": 5,
-   "b": 20,
-   "name": "Inman Street",
    "oneWay": false
   },
   {
@@ -494,30 +450,6 @@
    "a": 14,
    "b": 15,
    "name": "Bishop Allen Drive",
-   "oneWay": false
-  },
-  {
-   "a": 17,
-   "b": 18,
-   "name": "Washington Street",
-   "oneWay": false
-  },
-  {
-   "a": 18,
-   "b": 19,
-   "name": "Washington Street",
-   "oneWay": false
-  },
-  {
-   "a": 16,
-   "b": 19,
-   "name": "Cherry Street",
-   "oneWay": false
-  },
-  {
-   "a": 19,
-   "b": 25,
-   "name": "Cherry Street",
    "oneWay": false
   },
   {
@@ -623,18 +555,6 @@
    "oneWay": false
   },
   {
-   "a": 5,
-   "b": 20,
-   "name": "Inman Street",
-   "oneWay": false
-  },
-  {
-   "a": 20,
-   "b": 27,
-   "name": "Inman Street",
-   "oneWay": false
-  },
-  {
    "a": 6,
    "b": 21,
    "name": "Prospect Street",
@@ -647,22 +567,106 @@
    "oneWay": false
   },
   {
-   "a": 8,
-   "b": 17,
-   "name": "Norfolk Street",
+   "a": 9,
+   "b": 10,
+   "name": "Western Avenue",
+   "oneWay": true
+  },
+  {
+   "a": 10,
+   "b": 36,
+   "name": "Western Avenue",
+   "oneWay": true
+  },
+  {
+   "a": 36,
+   "b": 11,
+   "name": "Soldiers Field Road",
+   "oneWay": true
+  },
+  {
+   "a": 11,
+   "b": 9,
+   "name": "River Street",
+   "oneWay": true
+  },
+  {
+   "a": 36,
+   "b": 37,
+   "name": "North Harvard Street",
    "oneWay": false
   },
   {
-   "a": 17,
+   "a": 27,
+   "b": 20,
+   "name": "Inman Street",
+   "oneWay": true
+  },
+  {
+   "a": 20,
+   "b": 5,
+   "name": "Inman Street",
+   "oneWay": true
+  },
+  {
+   "a": 5,
+   "b": 1,
+   "name": "Inman Street",
+   "oneWay": true
+  },
+  {
+   "a": 29,
    "b": 22,
    "name": "Norfolk Street",
-   "oneWay": false
+   "oneWay": true
   },
   {
    "a": 22,
-   "b": 29,
+   "b": 17,
    "name": "Norfolk Street",
-   "oneWay": false
+   "oneWay": true
+  },
+  {
+   "a": 17,
+   "b": 8,
+   "name": "Norfolk Street",
+   "oneWay": true
+  },
+  {
+   "a": 8,
+   "b": 4,
+   "name": "Norfolk Street",
+   "oneWay": true
+  },
+  {
+   "a": 6,
+   "b": 5,
+   "name": "Bishop Allen Drive",
+   "oneWay": true
+  },
+  {
+   "a": 19,
+   "b": 18,
+   "name": "Washington Street",
+   "oneWay": true
+  },
+  {
+   "a": 18,
+   "b": 17,
+   "name": "Washington Street",
+   "oneWay": true
+  },
+  {
+   "a": 16,
+   "b": 19,
+   "name": "Cherry Street",
+   "oneWay": true
+  },
+  {
+   "a": 19,
+   "b": 25,
+   "name": "Cherry Street",
+   "oneWay": true
   }
  ],
  "towers": [
@@ -723,7 +727,7 @@
    "text": "Cambridge City Hall"
   },
   {
-   "x": 123.6,
+   "x": 123.7,
    "z": -450.9,
    "y": 15.9,
    "text": "Saint Mary of the Annunciation"
@@ -861,8 +865,8 @@
    "text": "Squirrel Brand Building"
   },
   {
-   "x": -135.6,
-   "z": -350.6,
+   "x": -137.3,
+   "z": -352.5,
    "y": 37.5,
    "text": "Central Square Building"
   },
@@ -1601,8 +1605,8 @@
    "id": 29933605,
    "name": "Saint Mary of the Annunciation",
    "kind": "",
-   "x": 123.65,
-   "z": -450.93,
+   "x": 123.67,
+   "z": -450.89,
    "height": 14.4,
    "use": "work",
    "style": "stone",
@@ -2402,8 +2406,8 @@
    "id": 29794636,
    "name": "Central Square Building",
    "kind": "",
-   "x": -135.58,
-   "z": -350.64,
+   "x": -137.31,
+   "z": -352.52,
    "height": 36.0,
    "use": "shop",
    "style": "stone",
@@ -3177,8 +3181,8 @@
    "id": 29827307,
    "name": "",
    "kind": "",
-   "x": -159.12,
-   "z": -306.78,
+   "x": -158.94,
+   "z": -303.51,
    "height": 3.6,
    "use": "work",
    "style": "brick",
@@ -3223,8 +3227,8 @@
    "id": 1007901730,
    "name": "",
    "kind": "",
-   "x": 77.72,
-   "z": -250.14,
+   "x": 76.69,
+   "z": -248.88,
    "height": 14.4,
    "use": "home",
    "style": "siding",
@@ -3436,8 +3440,8 @@
    "id": 29650587,
    "name": "",
    "kind": "",
-   "x": 214.97,
-   "z": -654.28,
+   "x": 214.95,
+   "z": -654.25,
    "height": 7.2,
    "use": "home",
    "style": "brick",
@@ -3907,8 +3911,8 @@
    "id": 29579092,
    "name": "",
    "kind": "",
-   "x": 8.95,
-   "z": -519.0,
+   "x": 9.18,
+   "z": -519.88,
    "height": 10.8,
    "use": "home",
    "style": "siding",
@@ -5510,33 +5514,6 @@
    ]
   },
   {
-   "id": 29590393,
-   "name": "",
-   "kind": "",
-   "x": -156.78,
-   "z": -334.25,
-   "height": 3.6,
-   "use": "work",
-   "style": "brick",
-   "r": 0.7,
-   "g": 0.42,
-   "b": 0.32,
-   "outline": [
-    -8.45,
-    -2.68,
-    -8.22,
-    5.32,
-    9.62,
-    4.86,
-    9.47,
-    -0.62,
-    2.08,
-    -0.48,
-    -4.5,
-    -6.4
-   ]
-  },
-  {
    "id": 29715984,
    "name": "",
    "kind": "",
@@ -6369,6 +6346,29 @@
    ]
   },
   {
+   "id": 1164511134,
+   "name": "",
+   "kind": "",
+   "x": -139.14,
+   "z": -342.68,
+   "height": 10.8,
+   "use": "home",
+   "style": "brick",
+   "r": 0.7,
+   "g": 0.42,
+   "b": 0.32,
+   "outline": [
+    7.92,
+    -5.23,
+    8.1,
+    3.25,
+    -5.84,
+    3.51,
+    -5.99,
+    -5.01
+   ]
+  },
+  {
    "id": 29747176,
    "name": "",
    "kind": "",
@@ -6509,33 +6509,6 @@
     -5.72,
     0.64,
     -3.11
-   ]
-  },
-  {
-   "id": 1260648992,
-   "name": "",
-   "kind": "",
-   "x": -151.77,
-   "z": -343.86,
-   "height": 3.6,
-   "use": "work",
-   "style": "stone",
-   "r": 0.78,
-   "g": 0.72,
-   "b": 0.62,
-   "outline": [
-    -3.05,
-    8.25,
-    0.5,
-    4.91,
-    -1.33,
-    3.26,
-    6.68,
-    -4.27,
-    1.94,
-    -8.55,
-    -9.63,
-    2.32
    ]
   },
   {
@@ -12634,8 +12607,8 @@
    "id": 29633516,
    "name": "",
    "kind": "",
-   "x": 24.13,
-   "z": -478.96,
+   "x": 21.21,
+   "z": -479.48,
    "height": 3.6,
    "use": "home",
    "style": "siding",
@@ -13508,6 +13481,33 @@
     5.77,
     3.56,
     -4.81
+   ]
+  },
+  {
+   "id": 29939244,
+   "name": "",
+   "kind": "",
+   "x": 27.72,
+   "z": -478.29,
+   "height": 3.6,
+   "use": "home",
+   "style": "brick",
+   "r": 0.66,
+   "g": 0.64,
+   "b": 0.6,
+   "outline": [
+    -2.04,
+    -4.73,
+    -3.5,
+    6.88,
+    -0.02,
+    7.34,
+    0.41,
+    2.35,
+    2.06,
+    2.82,
+    3.09,
+    -4.21
    ]
   },
   {
@@ -14892,8 +14892,8 @@
    "id": 1168148235,
    "name": "",
    "kind": "",
-   "x": 44.34,
-   "z": -501.19,
+   "x": 41.02,
+   "z": -501.82,
    "height": 7.2,
    "use": "home",
    "style": "siding",
@@ -17313,6 +17313,29 @@
     3.49,
     3.22,
     -2.45
+   ]
+  },
+  {
+   "id": 29827586,
+   "name": "",
+   "kind": "",
+   "x": 47.91,
+   "z": -502.54,
+   "height": 14.4,
+   "use": "home",
+   "style": "siding",
+   "r": 0.82,
+   "g": 0.7,
+   "b": 0.62,
+   "outline": [
+    -0.56,
+    -5.46,
+    -2.91,
+    3.41,
+    0.57,
+    4.01,
+    2.91,
+    -3.57
    ]
   },
   {

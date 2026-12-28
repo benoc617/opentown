@@ -202,12 +202,12 @@ namespace OpenTown
             // Outer walls with a band of glass; the street door is on the +X face at ground level.
             var window = Build.Gap.Window(1.5f, Half * 2 - 1.5f, bottom + 1, bottom + 2.8f);
             var corners = new[] { new Vector3(-Half, 0, -Line), new Vector3(Half, 0, -Line), new Vector3(-Line, 0, -Half), new Vector3(-Line, 0, Half) };
-            Build.Wall(root, corners[0], corners[1], bottom, top, Wall, paint, window);
-            Build.Wall(root, -corners[1], -corners[0], bottom, top, Wall, paint, window);
-            Build.Wall(root, corners[2], corners[3], bottom, top, Wall, paint, window);
-            if (level > 0) Build.Wall(root, -corners[3], -corners[2], bottom, top, Wall, paint, window);
+            Build.Wall(root, corners[0], corners[1], bottom, top, Wall, paint, Walls.Style.Stone, window);
+            Build.Wall(root, -corners[1], -corners[0], bottom, top, Wall, paint, Walls.Style.Stone, window);
+            Build.Wall(root, corners[2], corners[3], bottom, top, Wall, paint, Walls.Style.Stone, window);
+            if (level > 0) Build.Wall(root, -corners[3], -corners[2], bottom, top, Wall, paint, Walls.Style.Stone, window);
             else
-                Build.Wall(root, -corners[3], -corners[2], bottom, top, Wall, paint,
+                Build.Wall(root, -corners[3], -corners[2], bottom, top, Wall, paint, Walls.Style.Stone,
                     Build.Gap.Window(1.5f, 6.5f, 1, 2.8f), Build.Gap.Door(Half - Town.DoorWidth / 2, Half + Town.DoorWidth / 2, 0, 3), Build.Gap.Window(11.5f, 16.5f, 1, 2.8f));
 
             // Stairwell: a wall to the room, a divider between the lanes, and this level's flight.

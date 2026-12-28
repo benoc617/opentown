@@ -1,3 +1,5 @@
+using System.Linq;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenTown
@@ -8,6 +10,9 @@ namespace OpenTown
         /// The river runs the length of the world between these lines; its banks slope down over BankWidth.
         public const float RiverEast = -200, RiverWest = -240, BankWidth = 8, RiverDepth = 2.2f;
         public static readonly float[] Columns = { -300, -360 }, Bridges = { -120, 0, 120 };
+        /// Western Avenue's and River Street's bridges, south of the grid. The district's map joins roads across them.
+        public static readonly float[] SouthBridges = { -322, -372 };
+        static IEnumerable<float> Crossings => Bridges.Concat(SouthBridges);
 
         static readonly Color mud = Palette.Mud, water = Palette.River, stone = new(0.72f, 0.71f, 0.68f),
             steel = new(0.32f, 0.36f, 0.42f), red = new(0.75f, 0.25f, 0.2f);
@@ -15,7 +20,7 @@ namespace OpenTown
 
         /// True on a bridge or the ramp up to one, where the road is not a flat slab on the ground.
         public static bool OnApproach(Vector3 point) =>
-            point.x > RiverWest + Setback - Approach && point.x < RiverEast - Setback + Approach && System.Array.Exists(Bridges, z => Mathf.Abs(point.z - z) <= RoadGraph.Kerb);
+            point.x > RiverWest + Setback - Approach && point.x < RiverEast - Setback + Approach && Crossings.Any(z => Mathf.Abs(point.z - z) <= RoadGraph.Kerb);
 
         /// Adds the district's junctions after everything already in the network, and joins them to the
         /// grid's west column over the bridges.
@@ -54,7 +59,7 @@ namespace OpenTown
             }
             Build.Part(town, PrimitiveType.Plane, new Vector3(across, Town.WaterLevel, middle), new Vector3((RiverEast - RiverWest) / 10, 1, length / 10), water);
 
-            foreach (var z in Bridges) Bridge(town, z);
+            foreach (var z in Crossings) Bridge(town, z);
             foreach (var z in new[] { -90f, -30, 30, 90 }) block(new Vector3((Columns[0] + Columns[1]) / 2, 0, z));
 
             // A promenade along the far bank: benches looking back across the water at the town.
