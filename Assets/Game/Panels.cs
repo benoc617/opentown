@@ -227,8 +227,10 @@ namespace OpenTown
                     {
                         new()
                         {
+                            // Selected, not nudged: a sideways push meant for walking must not shut everyone out.
                             Label = "Let others join", Value = game.Net.Role == NetRole.Host ? $"On    {Session.Address()}" : "Off",
-                            Change = _ => game.Net.Host(game.Net.Role != NetRole.Host),
+                            Hint = game.Net.Role == NetRole.Host ? "Select to stop hosting; anyone visiting goes home" : "Select to let others join",
+                            Pick = () => game.Net.Host(game.Net.Role != NetRole.Host),
                         },
                     };
                     rows.AddRange(game.Net.Found.Select(found => new Row { Label = $"Join {found.Value}", Value = found.Key, Pick = () => game.Join(found.Key) }));

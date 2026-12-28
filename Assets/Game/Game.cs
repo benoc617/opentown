@@ -145,6 +145,7 @@ namespace OpenTown
 
         void Restart((string, string)? joining, string notice)
         {
+            Debug.Log(joining is { } to ? $"Joining the town at {to.Item1}" : $"Back to this device's own town: {notice ?? "left"}");
             (Joining, Notice) = (joining, notice);
             Net.Close();
             Destroy(gameObject);

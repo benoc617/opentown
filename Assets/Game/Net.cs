@@ -141,6 +141,8 @@ namespace OpenTown
         public Player Player;
         public Device Device;
         public string Saved;
+        /// When anything last arrived from this device.
+        public float Heard = Time.unscaledTime;
         Controls latched;
 
         /// Takes in the newest input. Presses are kept until the player has acted on them.
@@ -188,13 +190,21 @@ namespace OpenTown
         static int BeaconPort => Port + 1;
         public const byte Hello = 1, Welcome = 2, Refuse = 3, Input = 4, State = 5, Save = 6, SoundMessage = 7;
         const float SendEvery = 0.05f, SaveEvery = 2, BeaconEvery = 1, Sight = 220;
+        /// A device that says nothing for this long has gone, even if its connection never closed.
+        const float Silence = 6, BeaconLife = 3.5f;
         const string BeaconTag = "OpenTown1";
 
         public NetRole Role { get; private set; }
         /// On a client, the player this device controls, once the host has let it in.
         public Player Mine { get; private set; }
-        /// Games heard announcing themselves on this network: address and name.
-        public readonly Dictionary<string, string> Found = new();
+        /// Other games heard announcing themselves on this network lately: address and name.
+        public IEnumerable<KeyValuePair<string, string>> Found =>
+            heard.Where(town => Time.unscaledTime - town.Value.at < BeaconLife).Select(town => new KeyValuePair<string, string>(town.Key, town.Value.name));
+
+        readonly Dictionary<string, (string name, float at)> heard = new();
+        /// Sent with each announcement, so a town can tell its own from another's.
+        readonly string self = Guid.NewGuid().ToString("N");
+        float lastState;
 
         readonly Game game;
         readonly List<Peer> peers = new();
@@ -217,6 +227,7 @@ namespace OpenTown
                 if (!socket.ConnectAsync(target.address, Port).Wait(3000)) throw new SocketException();
                 link = new Link(socket);
                 link.Send(Hello, writer => writer.Write(target.save ?? ""));
+                lastState = Time.unscaledTime;
             }
             catch (Exception problem) when (problem is SocketException or AggregateException or ArgumentException)
             {
@@ -260,6 +271,9 @@ namespace OpenTown
                 Sound.Shared += Broadcast;
                 return;
             }
+            // Whoever was visiting goes home, and their characters leave with them.
+            foreach (var peer in peers.Where(peer => peer.Player != null)) game.RemovePlayer(peer.Player);
+            Debug.Log($"Hosting off; {peers.Count} devices let go");
             Close();
             Role = NetRole.Solo;
         }
@@ -307,7 +321,7 @@ namespace OpenTown
                 {
                     var from = new IPEndPoint(IPAddress.Any, 0);
                     var words = Encoding.UTF8.GetString(ear.Receive(ref from)).Split('|');
-                    if (words.Length >= 2 && words[0] == BeaconTag) Found[from.Address.ToString()] = words[1];
+                    if (words.Length >= 4 && words[0] == BeaconTag && words[3] != self) heard[from.Address.ToString()] = (words[1], Time.unscaledTime);
                 }
             }
             catch (SocketException)
@@ -326,6 +340,7 @@ namespace OpenTown
                 {
                     foreach (var (kind, reader) in peer.Link.Receive())
                     {
+                        peer.Heard = Time.unscaledTime;
                         if (kind == Hello && peer.Player == null) Admit(peer, reader.ReadString());
                         if (kind == Input && peer.Player != null) peer.Latch(ReadInput(reader, peer));
                     }
@@ -333,9 +348,13 @@ namespace OpenTown
                 catch (Exception problem) when (problem is IOException or ArgumentException or FormatException)
                 {
                     // Anything a device sends that can't be read ends its visit.
+                    Debug.Log($"Dropping a device that sent something unreadable: {problem.Message}");
                     peer.Link.Close();
                 }
-                if (peer.Link.Alive) continue;
+                var silent = Time.unscaledTime - peer.Heard > Silence;
+                if (peer.Link.Alive && !silent) continue;
+                Debug.Log($"{(peer.Player != null ? peer.Player.Look.Name : "A device")} has gone: {(silent ? "nothing heard from it" : "connection closed")}");
+                peer.Link.Close();
                 if (peer.Player != null) game.RemovePlayer(peer.Player);
                 peers.Remove(peer);
             }
@@ -343,7 +362,7 @@ namespace OpenTown
             if (Time.unscaledTime >= nextBeacon)
             {
                 nextBeacon = Time.unscaledTime + BeaconEvery;
-                var words = Encoding.UTF8.GetBytes($"{BeaconTag}|{game.Mine.Look.Name}'s town|{game.Players.Count}");
+                var words = Encoding.UTF8.GetBytes($"{BeaconTag}|{game.Mine.Look.Name}'s town|{game.Players.Count}|{self}");
                 try
                 {
                     beacon.Send(words, words.Length, new IPEndPoint(IPAddress.Broadcast, BeaconPort));
@@ -366,6 +385,7 @@ namespace OpenTown
             peer.Player = player;
             if (save.Length > 0) game.Load(player, JsonUtility.FromJson<CharacterSave>(save).Checked());
             peer.Link.Send(Welcome, writer => writer.Write((byte)player.Index));
+            Debug.Log($"{player.Look.Name} joined from another device, in home {player.Index + 1}");
         }
 
         static Controls ReadInput(BinaryReader reader, Peer peer)
@@ -458,9 +478,10 @@ namespace OpenTown
 
         void Follow()
         {
-            if (link == null || !link.Alive)
+            var quiet = link != null && Time.unscaledTime - lastState > Silence;
+            if (link == null || !link.Alive || quiet)
             {
-                game.Leave(link == null ? "Couldn't reach that game" : "The game you were in has ended");
+                game.Leave(link == null ? "Couldn't reach that game" : quiet ? "Lost touch with the game you were in" : "The game you were in has ended");
                 return;
             }
             try
@@ -468,7 +489,11 @@ namespace OpenTown
                 foreach (var (kind, reader) in link.Receive())
                 {
                     if (kind == Welcome) mineHome = reader.ReadByte();
-                    if (kind == State) Mirror(reader);
+                    if (kind == State)
+                    {
+                        lastState = Time.unscaledTime;
+                        Mirror(reader);
+                    }
                     if (kind == SoundMessage) Replay(reader);
                     if (kind == Save && Saves.On) Keep(reader.ReadString());
                     if (kind == Refuse)

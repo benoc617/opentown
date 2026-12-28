@@ -1347,9 +1347,10 @@ namespace OpenTown.Tests
             yield return new WaitForSeconds(0.3f);
             Assert.That(mine.Prompt, Is.EqualTo("Mirror"));
 
-            Object.DestroyImmediate(device.gameObject);
+            // When the host stops hosting, the visitor's character goes and their device returns to its own town.
+            game.Net.Host(false);
             yield return new WaitForSeconds(0.5f);
-            Assert.That(game.Players.Count, Is.EqualTo(1), "leaving frees the home");
+            Assert.That((game.Players.Count, Object.FindObjectsByType<Game>().Count(town => town.IsClient)), Is.EqualTo((1, 0)));
         }
     }
 }
