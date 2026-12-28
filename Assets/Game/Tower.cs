@@ -6,7 +6,7 @@ namespace OpenTown
     /// elevator, glass windows all round, and a door out onto the roof.
     public class Tower
     {
-        public enum Business { Shop, FishMarket, Diner, Grocery, Clothes }
+        public enum Business { Shop, FishMarket, Diner, Grocery, Clothes, Cafe }
 
         public const float Storey = 4, Half = 9;
         const float Wall = 0.4f, Inner = Half - Wall, Line = Half - Wall / 2;
@@ -69,6 +69,7 @@ namespace OpenTown
             if (business == Business.FishMarket) layout.FishMarket = FishMarket.Fit(tower, layout);
             if (business == Business.Diner) layout.Diner = ServiceJob.Fit(tower, layout, Item.Burger, Item.Fries, Item.Drink);
             if (business == Business.Grocery) layout.Grocery = ServiceJob.Fit(tower, layout, Item.Apple, Item.Bread, Item.Milk);
+            if (business == Business.Cafe) layout.Cafe = ServiceJob.Fit(tower, layout, Item.Coffee, Item.Cake, Item.Sandwich);
             if (business == Business.Clothes) tower.FitClothes(layout);
             if (business != Business.Shop)
             {
@@ -90,6 +91,7 @@ namespace OpenTown
                 Business.Diner => MapIcon.Diner,
                 Business.Grocery => MapIcon.Grocery,
                 Business.Clothes => MapIcon.Clothes,
+                Business.Cafe => MapIcon.Cafe,
                 _ => MapIcon.Shop,
             };
             layout.Icons.Add((center, icon, MapView.IconColor(icon)));

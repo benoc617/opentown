@@ -18,7 +18,7 @@ Ideas parked for later, roughly in the order they came up.
 13. Music, and more sounds (horns, ambience, voices). Effects are synthesised in `Sound.cs`.
 14. Real art in place of the block models.
 15. A day and night cycle, and a clock.
-16. Old Town: buildings to go inside, signals or a roundabout at the plaza, and something to do there.
+16. Old Town, further: signals where its avenues meet the ring road, and interiors for its prism buildings.
 
 17. Characters, further: hairstyles and face shapes; saved outfits in the wardrobe; typing a name with a
     gamepad (it can only step through ready-made names); switching character without restarting.
@@ -26,6 +26,7 @@ Ideas parked for later, roughly in the order they came up.
 
 ## Done
 
+- Old Town: a roundabout with a monument at the plaza, four buildings to go inside, and a café to work in.
 - A world 60% larger: a river with three bridges and a district on the far bank.
 - Sound effects: footsteps, engines and rotors, crashes, explosions, doors, elevators, cash, fishing, menus.
 - The inventory as its own dialog; "your" on owned vehicles' prompts.

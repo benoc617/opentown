@@ -70,6 +70,17 @@ namespace OpenTown
             return npc;
         }
 
+        /// A driver half-way along the road from one junction to the next, for setting up a particular journey.
+        public static Npc SpawnDriverOn(Game game, int from, int to, VehicleKind kind)
+        {
+            var npc = Create(game, from + to);
+            (npc.previous, npc.node) = (from, to);
+            Vector3 a = game.Layout.Roads.Nodes[from], b = game.Layout.Roads.Nodes[to];
+            var start = (a + b) / 2 + Vector3.Cross(Vector3.up, (b - a).normalized) * RoadGraph.Lane;
+            npc.Board(Vehicle.Spawn(game, kind, start, Mathf.Atan2(b.x - a.x, b.z - a.z) * Mathf.Rad2Deg));
+            return npc;
+        }
+
         static Npc Create(Game game, int index)
         {
             var npc = Build.Group(game.transform, "Townsperson", Build.ActorLayer).gameObject.AddComponent<Npc>();

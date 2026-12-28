@@ -67,7 +67,7 @@ namespace OpenTown
         public readonly List<Vector3> Landmarks = new();
         public readonly List<Bounds> SafeZones = new();
         public FishMarket FishMarket;
-        public ServiceJob Diner, Grocery;
+        public ServiceJob Diner, Grocery, Cafe;
         public Sea Sea;
         public Vector3 ClothesCounter;
         public AutoShop AutoShop;

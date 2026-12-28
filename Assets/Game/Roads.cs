@@ -45,6 +45,10 @@ namespace OpenTown
             Edges.Add((a, b));
         }
 
+        /// A lane traffic may only take from the first junction to the second. It has no sidewalks and no
+        /// road surface of its own, so whoever adds one paves it.
+        public void OneWay(int from, int to) => Links[from].Add(to);
+
         /// Works out the sidewalks and which junctions are sharp. Call once every road is in.
         public void Finish()
         {

@@ -330,6 +330,12 @@ namespace OpenTown.Tests
             Assert.That(route[^1], Is.EqualTo(OldTown.Plaza));
             Assert.That(legs.Any(leg => Mathf.Abs(leg.x) > 5 && Mathf.Abs(leg.z) > 5), Is.True, "the way in runs along a diagonal");
 
+            // The plaza is a roundabout: each of its four junctions lets traffic on round, never back the way it came.
+            var circle = Enumerable.Range(0, roads.Nodes.Count).Where(n => Mathf.Abs(Vector3.Distance(roads.Nodes[n], OldTown.Plaza) - OldTown.Roundabout) < 0.1f).ToList();
+            var onward = circle.Select(n => roads.Links[n].Single(circle.Contains)).ToList();
+            Assert.That((circle.Count, onward.Distinct().Count(), circle.Count(n => roads.Links[roads.Links[n].Single(circle.Contains)].Contains(n))), Is.EqualTo((4, 4, 0)));
+            Assert.That(game.Layout.Cafe.Stations.Length, Is.EqualTo(3), "and one of the buildings on it is a café to work in");
+
             // The ring is a twelve-sided curve of gentle bends that cars take without slowing.
             var ring = Enumerable.Range(0, roads.Nodes.Count).Where(n => Mathf.Abs(Vector3.Distance(roads.Nodes[n], OldTown.Plaza) - OldTown.Ring) < 0.1f).ToList();
             Assert.That(ring.Count, Is.EqualTo(12));
@@ -1234,6 +1240,29 @@ namespace OpenTown.Tests
             player.Teleport(new Vector3(-220, 0, 60), 0);
             yield return new WaitForSeconds(2.5f);
             Assert.That((player.transform.position.y < -1.5f, player.Health < Character.MaxHealth), Is.EqualTo((true, true)));
+        }
+
+        [UnityTest]
+        public IEnumerator TrafficGoesRoundThePlazaNotAcrossIt()
+        {
+            var roads = game.Layout.Roads;
+            var entry = Enumerable.Range(0, roads.Nodes.Count).First(n => Mathf.Abs(Vector3.Distance(roads.Nodes[n], OldTown.Plaza) - OldTown.Roundabout) < 0.1f);
+            var avenue = roads.Links[entry].First(n => Vector3.Distance(roads.Nodes[n], OldTown.Plaza) > OldTown.Circle);
+            var driver = Npc.SpawnDriverOn(game, avenue, entry, VehicleKind.Car);
+            game.Townspeople.Add(driver);
+            game.Characters.Add(driver);
+
+            var car = driver.Vehicle;
+            float Out() => Vector3.Distance(car.transform.position, OldTown.Plaza);
+            var nearest = Out();
+            for (var tick = 0; tick < 36; tick++)
+            {
+                yield return new WaitForSeconds(0.5f);
+                nearest = Mathf.Min(nearest, Out());
+            }
+            // It comes onto the carriageway, keeps off the island, and hits nothing on the way.
+            Assert.That(nearest, Is.InRange(OldTown.Island + 1.5f, OldTown.Circle));
+            Assert.That(car.Health, Is.EqualTo(car.MaxHealth));
         }
     }
 }

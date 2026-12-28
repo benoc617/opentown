@@ -133,7 +133,7 @@ namespace OpenTown
             if (!MapOpen) return;
             // Key to the icons, down the right-hand side of the map.
             var entry = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.75f), alignment = TextAnchor.MiddleLeft };
-            var kinds = new[] { (MapIcon.Home, "Home"), (MapIcon.VehicleStore, "Vehicle store"), (MapIcon.FishMarket, "Fish market"), (MapIcon.Diner, "Diner"), (MapIcon.Grocery, "Grocery"), (MapIcon.Clothes, "Clothes"), (MapIcon.AutoShop, "Auto shop"), (MapIcon.Shop, "Shop") };
+            var kinds = new[] { (MapIcon.Home, "Home"), (MapIcon.VehicleStore, "Vehicle store"), (MapIcon.FishMarket, "Fish market"), (MapIcon.Diner, "Diner"), (MapIcon.Grocery, "Grocery"), (MapIcon.Clothes, "Clothes"), (MapIcon.AutoShop, "Auto shop"), (MapIcon.Cafe, "Café"), (MapIcon.Shop, "Shop") };
             for (var i = 0; i < kinds.Length; i++)
             {
                 var row = new Rect(frame.xMax + unit * 0.5f, frame.y + i * unit * 1.5f, unit * 7.5f, unit * 1.3f);

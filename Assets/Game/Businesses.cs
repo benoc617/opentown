@@ -95,7 +95,7 @@ namespace OpenTown
             Furniture.Counter(tower.Root, new Vector3(2, 0, -3), 8, 0.7f);
             // The diner has tables to sit at; the grocery store has shelves.
             foreach (var x in new[] { 0.5f, 4.5f })
-                if (goods[0] == Item.Burger) Furniture.Table(tower.Root, layout, new Vector3(x, 0, 6));
+                if (goods[0] != Item.Apple) Furniture.Table(tower.Root, layout, new Vector3(x, 0, 6));
                 else Furniture.Shelves(tower.Root, new Vector3(x, 0, 8.2f), 180, 3.6f);
             var sign = Items.Model(tower.Root, goods[0]);
             sign.localPosition = new Vector3(Tower.Half + 0.9f, 4.6f, 0);

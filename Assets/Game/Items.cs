@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace OpenTown
 {
-    public enum Item { FishingPole, Fish, Burger, Fries, Drink, Apple, Bread, Milk }
+    public enum Item { FishingPole, Fish, Burger, Fries, Drink, Apple, Bread, Milk, Coffee, Cake, Sandwich }
 
     public static class Items
     {
@@ -45,6 +45,21 @@ namespace OpenTown
                     break;
                 case Item.Bread:
                     Part(PrimitiveType.Capsule, 0, 0.2f, 0.2f, 0.42f, bun);
+                    break;
+                case Item.Coffee:
+                    Part(PrimitiveType.Cylinder, 0, 0.16f, 0.12f, 0.16f, Color.white);
+                    Part(PrimitiveType.Cylinder, 0.125f, 0.13f, 0.01f, 0.13f, new Color(0.35f, 0.22f, 0.12f));
+                    Build.Part(model, PrimitiveType.Cube, new Vector3(0.11f, 0, 0), new Vector3(0.08f, 0.1f, 0.03f), Color.white);
+                    break;
+                case Item.Cake:
+                    Part(PrimitiveType.Cylinder, 0, 0.3f, 0.07f, 0.3f, new Color(0.95f, 0.75f, 0.8f));
+                    Part(PrimitiveType.Cylinder, 0.08f, 0.31f, 0.012f, 0.31f, Color.white);
+                    Part(PrimitiveType.Sphere, 0.12f, 0.07f, 0.07f, 0.07f, red);
+                    break;
+                case Item.Sandwich:
+                    Part(PrimitiveType.Cube, 0, 0.3f, 0.05f, 0.3f, bun);
+                    Part(PrimitiveType.Cube, 0.045f, 0.32f, 0.03f, 0.32f, new Color(0.35f, 0.65f, 0.3f));
+                    Part(PrimitiveType.Cube, 0.09f, 0.3f, 0.05f, 0.3f, bun);
                     break;
                 case Item.Milk:
                     Part(PrimitiveType.Cube, 0, 0.16f, 0.3f, 0.16f, Color.white);
