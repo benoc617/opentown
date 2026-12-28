@@ -307,6 +307,19 @@ It needs stages 1 and 2 and a narrow piece of 3; it does not need 4, 5 or 6. Tes
 7. **Homes.** Should the shared triple-decker eventually replace the four houses, or sit beside them?
 8. **You know the place.** What must be there for it to feel right that a map cannot tell me?
 
+### Answers (28 December 2026)
+
+| # | Question | Decision | What follows |
+|---|---|---|---|
+| 1 | Turned map | Rotate the whole world, so Cambridge keeps true north | Proposed way: leave every coordinate where it is and turn the game's idea of north by 52 degrees (compass, map "N", any street called North). The existing town has no real north to lose, so this costs a constant, not a rebuild. Mass Ave still joins the grid's western avenue. |
+| 2 | Names | Real names throughout, businesses included | Other people's trade names are fine for a private build; they would need a pass before any public release. Keep them in map data, not code, so that pass is a data edit. |
+| 3 | Housing developments | Named (Newtowne Court, Washington Elms), treated as homes | Never a mission target. Candidates for player flats, see 7. |
+| 4 | Hampshire Street | Keep the sea front | The coast bulges east into a headland. |
+| 5 | Scale | Two-thirds of real distance | Supersedes the 0.5 figures in section 3: the district is a third longer each way than stated there, about 1.8 times the land. Sizes need recalculating before the first slice. |
+| 6 | Subway | Three stops: Central, Old Town, west bank | |
+| 7 | Homes | Flats in The Port replace the four houses eventually | Breaks saves and many tests when it happens, so it is its own later stage; until then the houses stay. |
+| 8 | Must-haves for the first build | Graffiti alley, City Hall and its lawn, music venues, parks with basketball | The first slice (City Hall to the graffiti alley) already covers two; a venue on that stretch makes three. |
+
 ---
 
 ## Sources
