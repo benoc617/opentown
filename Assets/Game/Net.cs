@@ -109,6 +109,7 @@ namespace OpenTown
             }
             catch (Exception problem) when (problem is IOException or SocketException or ObjectDisposedException)
             {
+                Debug.Log($"Link lost while receiving: {problem.Message}");
                 Alive = false;
             }
 
@@ -253,6 +254,7 @@ namespace OpenTown
             }
             catch (Exception problem) when (problem is SocketException or AggregateException or ArgumentException or IOException)
             {
+                Debug.Log($"Couldn't reach the town to join: {problem.Message}");
                 link = null;
             }
         }
@@ -299,6 +301,7 @@ namespace OpenTown
             }
             catch (Exception problem) when (problem is SocketException or AggregateException or ArgumentException or IOException)
             {
+                Debug.Log($"Couldn't reach the relay: {problem.Message}");
                 return false;
             }
         }
@@ -395,8 +398,9 @@ namespace OpenTown
                 ear.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                 ear.Client.Bind(new IPEndPoint(IPAddress.Any, BeaconPort));
             }
-            catch (SocketException)
+            catch (SocketException problem)
             {
+                Debug.Log($"Can't listen for towns on this network: {problem.Message}");
                 ear = null;
             }
         }
@@ -434,6 +438,7 @@ namespace OpenTown
             }
             catch (SocketException)
             {
+                // No network to announce on just now; the next beacon tries again.
             }
         }
 
@@ -478,6 +483,7 @@ namespace OpenTown
                 }
                 catch (SocketException)
                 {
+                    // A beacon that can't be read is skipped; another follows within the second.
                 }
             }
         }
@@ -549,6 +555,7 @@ namespace OpenTown
                     });
         }
 
+        // Read back by the matching Mirror in exactly this order. Change both together and raise Session.Version.
         void Describe(BinaryWriter writer, Player viewer)
         {
             var layout = game.Layout;
@@ -603,6 +610,7 @@ namespace OpenTown
                 }
                 catch (Exception problem) when (problem is SocketException or IOException or ObjectDisposedException)
                 {
+                    Debug.Log($"Lost the town while sending controls: {problem.Message}");
                     lastState = float.MinValue;
                 }
                 return;

@@ -66,7 +66,7 @@ namespace OpenTown
 
         const float PanelView = 3.4f;
         const float WalkSpeed = 6, ClimbSpeed = 4, ReachDistance = 2.5f, SpotReach = 1.8f, BailSpeed = 5, BailDamage = 0.8f;
-        const float CursorSpeed = 150, RouteInterval = 0.5f, CastDistance = 6, BiteWindow = 2, MessageTime = 3;
+        public const float CursorSpeed = 150, RouteInterval = 0.5f, CastDistance = 6, BiteWindow = 2, MessageTime = 3;
 
         MapView map;
         bool biteHeard;

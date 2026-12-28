@@ -47,6 +47,7 @@ namespace OpenTown
         /// A copy in someone else's game is put where the host says and moves nobody.
         public bool Puppet;
 
+        // Read back by the matching Mirror in exactly this order. Change both together and raise Session.Version.
         public void Describe(System.IO.BinaryWriter writer)
         {
             writer.Write(height);

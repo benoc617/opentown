@@ -5,7 +5,7 @@ namespace OpenTown
     /// The player's on-screen display: health, cash, prompts, health bars, minimap and full map.
     public partial class Player
     {
-        const float VehicleBarRange = 40, CharacterBarRange = 30, PriceTagRange = 45;
+        const float CharacterBarRange = 30, PriceTagRange = 45;
 
         void OnGUI()
         {
@@ -15,14 +15,13 @@ namespace OpenTown
             var unit = HudUnit;
             // A panel is read, not glanced at, so it is always drawn solid.
             fade = Panel != null ? 1 : game.HudOpacity;
+            GUI.skin.box.normal.background = Build.Backing;
+            GUI.skin.box.normal.textColor = Color.white;
             GUI.color = Faded(Color.white);
             var text = new GUIStyle(GUI.skin.box) { fontSize = (int)unit, alignment = TextAnchor.MiddleCenter };
             // GUI space runs top-down; camera rects run bottom-up.
             GUI.BeginGroup(new Rect(area.x, Screen.height - area.yMax, area.width, area.height));
 
-            foreach (var vehicle in game.Vehicles)
-                if (vehicle.Destructible)
-                    WorldBar(vehicle.transform.position + Vector3.up * (vehicle.Height + 0.8f), vehicle.Health / vehicle.MaxHealth, VehicleBarRange, unit);
             // Townspeople show their health by flashing instead.
             foreach (var other in game.Players)
                 if (other != this && !other.Riding && other.Health < MaxHealth)

@@ -9,7 +9,7 @@ cask `unity-cli`) needs the editor closed on this project for `test` and `build`
 unity test . --mode PlayMode --non-interactive --no-color -o /tmp/opentown-tests.xml
 ```
 
-About six minutes for the 71 tests. Sound is muted in batch mode. The exit code is 0 when all pass; failures are the
+About six minutes for the 74 tests. Sound is muted in batch mode. The exit code is 0 when all pass; failures are the
 `result="Failed"` test cases in the XML. A compile error shows up as no results at all: look for
 `error CS` in `Logs/Editor.log`. A test run that is interrupted can leave `Assets/InitTestScene*.unity`
 behind; delete it.

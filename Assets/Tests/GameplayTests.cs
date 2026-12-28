@@ -174,7 +174,7 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
-        public IEnumerator OnlyTheMotorcycleShowsItsRider()
+        public IEnumerator ARiderShowsOnAMotorcycleAndIsHiddenInsideATruck()
         {
             var player = game.Players[0];
             yield return Board(VehicleKind.Motorcycle);
@@ -840,11 +840,11 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
-        public IEnumerator AShiftPaysForOrdersServedAtTheDinerAndTheGrocery()
+        public IEnumerator AShiftPaysForOrdersServedAtTheDinerTheGroceryAndTheCafe()
         {
             game.ShiftLength = 6;
             var player = game.Players[0];
-            foreach (var (job, first, second) in new[] { (game.Layout.Diner, "Burger", "Fries"), (game.Layout.Grocery, "Apple", "Bread") })
+            foreach (var (job, first, second) in new[] { (game.Layout.Diner, "Burger", "Fries"), (game.Layout.Grocery, "Apple", "Bread"), (game.Layout.Cafe, "Coffee", "Cake") })
             {
                 var paid = player.Cash;
                 player.Pack.Give(Item.FishingPole);
@@ -1813,15 +1813,132 @@ namespace OpenTown.Tests
                 Is.EqualTo(((Mission)null, "Out of time: mission failed", 0)));
         }
 
-        [Test]
-        public void ASaveKeepsEveryVehicleAHomeCanHoldAndRefusesAStrayFileName()
+        [UnityTest]
+        public IEnumerator ASaveKeepsEveryVehicleAHomeCanHoldAndRefusesAStrayFileName()
         {
             var save = new CharacterSave { Garage = Enumerable.Range(0, 9).Select(_ => new VehicleSave { Kind = VehicleKind.Car, Tuning = new int[4] }).ToList() };
             Assert.That(save.Checked().Garage.Count, Is.EqualTo(CharacterSave.MaxVehicles));
 
+            // A save from before vehicles kept their paint and tuning only lists their kinds; they still come home.
+            yield return null;
+            var player = game.Players[0];
+            game.Load(player, new CharacterSave { Id = "early", Look = new Appearance { Name = "Early" }, Closet = Looks.Starter(0), Worn = Looks.Starter(0), Vehicles = { VehicleKind.Car } });
+            yield return null;
+            Assert.That(game.Vehicles.Count(vehicle => vehicle.Owner == player && vehicle.Kind == VehicleKind.Car), Is.EqualTo(1));
+
             Saves.Folder = System.IO.Path.Combine(Application.temporaryCachePath, "save-names");
             Assert.That(() => Saves.Write(new CharacterSave { Id = "../elsewhere" }), Throws.ArgumentException);
             Assert.That(System.IO.File.Exists(System.IO.Path.Combine(Application.temporaryCachePath, "elsewhere.json")), Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator TheFishingRiverAndBusMissionsPayOutWhenFinished()
+        {
+            var player = game.Players[0];
+            var missions = game.Missions;
+            player.Finished.AddRange(missions.All.Select(mission => mission.Id));
+            IEnumerator Settle()
+            {
+                yield return null;
+                yield return null;
+            }
+
+            // Gone fishing: a pole is lent, three fish are caught, and selling them at the market finishes it.
+            var cash = player.Cash;
+            missions.Take(player, missions.All[1]);
+            yield return Settle();
+            Assert.That(player.Pack.Has(Item.FishingPole));
+            player.Pack.Add(Item.Fish, 3);
+            yield return Settle();
+            var market = game.Layout.FishMarket.SellSpot;
+            var worth = FishMarket.Haul(player).worth;
+            Assert.That(player.Destination, Is.EqualTo((Vector3?)market));
+            player.Teleport(market, 0);
+            yield return null;
+            yield return Tap(keys.enterKey);
+            yield return Settle();
+            Assert.That((missions.Current(player), player.Cash - cash), Is.EqualTo(((Mission)null, 150 + worth)));
+
+            // River pilot: board at the southern dock, pass the last bridge, step ashore at the north dock.
+            cash = player.Cash;
+            missions.Take(player, missions.All[2]);
+            yield return Settle();
+            var boat = game.Vehicles.Where(vehicle => vehicle.Kind == VehicleKind.Rowboat).OrderBy(vehicle => Vector3.Distance(vehicle.transform.position, player.Destination.Value)).First();
+            var dock = game.Layout.Docks.OrderBy(pier => Vector3.Distance(pier.End, boat.transform.position)).First();
+            player.Teleport(dock.Nearest(boat.transform.position), 0);
+            yield return null;
+            yield return Tap(keys.enterKey);
+            yield return Settle();
+            Assert.That((player.Vehicle, missions.Current(player)?.Id), Is.EqualTo((boat, "pilot")));
+            boat.Place(new Vector3(boat.transform.position.x, boat.transform.position.y, West.Bridges[^1] + 25), 0);
+            yield return new WaitForSeconds(0.3f);
+            yield return Tap(keys.enterKey);
+            yield return null;
+            player.Teleport(player.Destination.Value, 0);
+            yield return Settle();
+            Assert.That((missions.Current(player), player.Cash - cash), Is.EqualTo(((Mission)null, 250)));
+
+            // The number 9: board the bus it lends and stop at each of the four stops in turn.
+            cash = player.Cash;
+            missions.Take(player, missions.All[4]);
+            yield return Settle();
+            var bus = game.Vehicles.First(vehicle => vehicle.Kind == VehicleKind.Bus);
+            yield return Board(bus);
+            yield return Settle();
+            for (var stop = 0; stop < 4; stop++)
+            {
+                Assert.That(missions.Current(player)?.Id, Is.EqualTo("busroute"), $"still on the route before stop {stop + 1}");
+                bus.Place(player.Destination.Value, 0);
+                yield return new WaitForSeconds(0.3f);
+            }
+            Assert.That((missions.Current(player), player.Cash - cash, game.Vehicles.Contains(bus)), Is.EqualTo(((Mission)null, 400, true)));
+        }
+
+        [UnityTest]
+        public IEnumerator TheRiverAndTheLakeHaveTheirOwnFishAndPrizeCatches()
+        {
+            (game.BiteWait, game.FishRestock) = (Vector2.one * 0.3f, 1);
+            var player = game.Players[0];
+            player.Pack.Give(Item.FishingPole);
+            foreach (var (water, everyday, prize) in new[] { (1, Item.Trout, Item.Pike), (2, Item.Bass, Item.Catfish), (0, Item.Fish, Item.Tuna) })
+            {
+                // Stand where a cast lands in one of this water's patches: on the bank, or on a dock where the bank is too far.
+                bool InReach(Vector3 from, Vector3 center) => Mathf.Abs(Vector3.Distance(new Vector3(from.x, 0, from.z), new Vector3(center.x, 0, center.z)) - Player.CastDistance) < FishingArea.Radius - 0.5f;
+                var (patch, stand) = (from area in game.Layout.Sea.Areas where area.Water == water
+                                      from spot in Enumerable.Range(0, 80).Select(step => area.Center + Quaternion.Euler(0, step % 16 * 22.5f, 0) * Vector3.forward * (Player.CastDistance + step / 16))
+                                          .Where(spot => OpenTown.Water.Depth(spot) <= 0).Select(spot => new Vector3(spot.x, 0, spot.z))
+                                          .Concat(game.Layout.Docks.Select(dock => dock.Nearest(area.Center)))
+                                      where InReach(spot, area.Center) select (area.Center, spot)).First();
+                var toward = Vector3.ProjectOnPlane(patch - stand, Vector3.up);
+                foreach (var (chance, expected) in new[] { (0f, everyday), (1f, prize) })
+                {
+                    game.RareCatch = chance;
+                    player.Teleport(stand, Mathf.Atan2(toward.x, toward.z) * Mathf.Rad2Deg);
+                    yield return Tap(keys.rKey);
+                    Assert.That(player.Fishing, Is.True, $"cast into water {water} from {stand}");
+                    yield return new WaitForSeconds(0.5f);
+                    yield return Tap(keys.rKey);
+                    Assert.That(player.Pack.Count(expected), Is.EqualTo(1), $"{expected} from water {water}");
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AFullTownTurnsANewcomerAway()
+        {
+            // Four gamepads fill the four homes.
+            for (var pad = 0; pad < Game.MaxPlayers; pad++) InputSystem.AddDevice<Gamepad>();
+            yield return null;
+            yield return null;
+            Assert.That(game.Players.Count, Is.EqualTo(Game.MaxPlayers));
+            game.Net.Host(true);
+            Game.Joining = ("127.0.0.1", JsonUtility.ToJson(new CharacterSave { Id = "late", Look = new Appearance { Name = "Late" }, Closet = Looks.Starter(0), Worn = Looks.Starter(0) }));
+            new GameObject("Device").AddComponent<Game>();
+            yield return new WaitForSeconds(1.5f);
+            var towns = Object.FindObjectsByType<Game>();
+            var told = towns.SelectMany(town => town.Players).Select(player => player.Message).Append(Game.Notice);
+            Assert.That((game.Players.Count, towns.Count(town => town.IsClient)), Is.EqualTo((Game.MaxPlayers, 0)));
+            Assert.That(told, Has.Member("That game is full"));
         }
     }
 }

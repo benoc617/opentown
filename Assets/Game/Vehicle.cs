@@ -35,7 +35,8 @@ namespace OpenTown
         public int[] Tuning = new int[4];
     }
 
-    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
+    // Fixed tables only, so there is nothing to reset between runs.
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static partial class VehicleSpecs
     {
         public const int MaxTune = 3;
@@ -237,7 +238,7 @@ namespace OpenTown
             box.size = vehicle.size;
             box.center = Vector3.up * (vehicle.size.y / 2 + 0.05f);
             // Speed is driven directly, so surface friction would only fight it.
-            box.material = new PhysicsMaterial { dynamicFriction = 0, staticFriction = 0, frictionCombine = PhysicsMaterialCombine.Minimum };
+            box.sharedMaterial = Build.Slick;
 
             vehicle.body = vehicle.GetComponent<Rigidbody>();
             vehicle.body.mass = 1000;
@@ -259,6 +260,7 @@ namespace OpenTown
         }
 
         /// Writes what another device needs to draw this vehicle. Peek and Mirror read it back in the same order.
+        // Read back by the matching Mirror in exactly this order. Change both together and raise Session.Version.
         public void Describe(BinaryWriter writer)
         {
             Color32 paint = bodyPaint;

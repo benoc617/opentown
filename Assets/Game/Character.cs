@@ -114,6 +114,7 @@ namespace OpenTown
         }
 
         /// Writes what another device needs to draw this character. Mirror reads it back in the same order.
+        // Read back by the matching Mirror in exactly this order. Change both together and raise Session.Version.
         public virtual void Describe(BinaryWriter writer)
         {
             writer.Put(transform.position);

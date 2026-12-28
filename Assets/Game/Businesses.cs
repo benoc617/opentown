@@ -253,6 +253,7 @@ namespace OpenTown
         }
 
         /// Who is at the counter, for a device in someone else's game: nobody, waiting, ordered or walking out.
+        // Read back by the matching Mirror in exactly this order. Change both together and raise Session.Version.
         public void Describe(System.IO.BinaryWriter writer)
         {
             foreach (var seat in seats)

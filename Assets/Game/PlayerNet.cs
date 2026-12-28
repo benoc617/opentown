@@ -69,6 +69,7 @@ namespace OpenTown
         }
 
         /// Everything the on-screen display and the map show for this player.
+        // Read back by the matching Mirror in exactly this order. Change both together and raise Session.Version.
         public void DescribeHud(BinaryWriter writer)
         {
             writer.Write(Cash);

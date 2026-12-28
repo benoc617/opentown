@@ -38,6 +38,26 @@ namespace OpenTown
             return part;
         }
 
+        static Texture2D backing;
+
+        /// A plain dark fill for boxes on the HUD. Unity's own box is see-through however it is tinted.
+        public static Texture2D Backing
+        {
+            get
+            {
+                if (backing != null) return backing;
+                backing = new Texture2D(1, 1);
+                backing.SetPixel(0, 0, new Color(0.12f, 0.13f, 0.16f));
+                backing.Apply();
+                return backing;
+            }
+        }
+
+        static PhysicsMaterial slick;
+
+        /// A surface with no friction, shared by everything that slides.
+        public static PhysicsMaterial Slick => slick ??= new PhysicsMaterial { dynamicFriction = 0, staticFriction = 0, frictionCombine = PhysicsMaterialCombine.Minimum };
+
         static Mesh globe;
 
         /// A sphere one unit across in 12 segments and 8 rings.
