@@ -1075,7 +1075,7 @@ namespace OpenTown.Tests
         {
             var player = Restart();
             Assert.That(player.Panel.Title, Is.EqualTo("New character"));
-            for (var i = 0; i < 6; i++) yield return Tap(keys.sKey);
+            for (var i = 0; i < 7; i++) yield return Tap(keys.sKey);
             yield return Tap(keys.enterKey);
             Assert.That((player.Panel, Saves.All().Count), Is.EqualTo(((Panel)null, 1)));
 
@@ -1468,6 +1468,51 @@ namespace OpenTown.Tests
                 var from = Vector3.ProjectOnPlane(player.transform.position - center, Vector3.up).magnitude;
                 Assert.That((from < 7.5f, Mathf.Abs(player.transform.position.y) < 0.2f), Is.EqualTo((true, true)), $"hall at {center}");
             }
+        }
+
+        [UnityTest]
+        public IEnumerator HairstylesOutfitsAndLetterByLetterNames()
+        {
+            var player = game.Players[0];
+            // The mirror's sixth row is the hairstyle; a push along it changes which pieces of hair show.
+            player.Open(Panels.Appearance(player, "Mirror", "Done", () => player.Open(null)));
+            for (var i = 0; i < 5; i++) yield return Tap(keys.sKey);
+            yield return Tap(keys.dKey);
+            yield return Tap(keys.dKey);
+            Assert.That((player.Panel.Rows()[5].Label, Looks.Cuts[player.Look.Cut]), Is.EqualTo(("Hairstyle", "Long")));
+
+            // Without a keyboard a name is written a letter at a time: B, then (now on small letters) a.
+            player.Look.Name = "";
+            player.Open(Panels.Letters(player, "Name", () => player.Look.Name, name => player.Look.Name = name, Player.NameLength, null));
+            foreach (var key in new[] { keys.sKey, keys.sKey, keys.dKey, keys.sKey, keys.enterKey, keys.enterKey, keys.sKey, keys.sKey, keys.enterKey }) yield return Tap(key);
+            Assert.That((player.Look.Name, player.Panel), Is.EqualTo(("Ba", (Panel)null)));
+
+            // The wardrobe remembers an outfit and puts it back on after something has been changed.
+            var hat = new Garment(Style.SunHat, 3);
+            player.Closet.Add(hat);
+            player.Worn.Add(hat);
+            player.Open(Panels.Wardrobe(player));
+            for (var i = 0; i < 4; i++) yield return Tap(keys.sKey);
+            yield return Tap(keys.enterKey);
+            player.Worn.Remove(hat);
+            yield return Tap(keys.enterKey);
+            Assert.That((player.Outfits.Count, player.Worn.Contains(hat), player.Panel.Rows()[4].Label), Is.EqualTo((1, true, "Outfit 1")));
+        }
+
+        [UnityTest]
+        public IEnumerator TheMenuSwitchesToAnotherCharacter()
+        {
+            var player = Restart();
+            for (var i = 0; i < 7; i++) yield return Tap(keys.sKey);
+            yield return Tap(keys.enterKey);
+            player.Earn(100);
+            player.Home.Install(Upgrade.TV);
+
+            // Switching saves who they were and leaves a newcomer choosing; picking the old character brings it all back.
+            game.Switch(player);
+            Assert.That((player.Cash, player.Home.Owns(Upgrade.TV), player.Panel.Title, Saves.All().Single().Cash), Is.EqualTo((Player.StartingCash, false, "Choose a character", Player.StartingCash + 100)));
+            yield return Tap(keys.enterKey);
+            Assert.That((player.Cash, player.Home.Owns(Upgrade.TV), player.Panel), Is.EqualTo((Player.StartingCash + 100, true, (Panel)null)));
         }
     }
 }

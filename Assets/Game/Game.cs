@@ -453,6 +453,19 @@ namespace OpenTown
         /// Saved characters nobody is playing right now.
         public List<CharacterSave> Available() => Saves.All().Where(save => Players.All(player => player.SaveId != save.Id)).ToList();
 
+        /// Puts a player's character away and leaves them a newcomer, ready to pick another or start afresh.
+        public void Switch(Player player)
+        {
+            Save(player);
+            foreach (var vehicle in Vehicles.Where(v => v.Owner == player).ToList()) Remove(vehicle);
+            Furnish(player.Home, new List<Upgrade>());
+            player.Renew();
+            written.Remove(player);
+            Deliver(player, VehicleKind.Bicycle);
+            player.Teleport(player.Home.Spawn, player.Home.Yaw);
+            player.Open(Available().Count > 0 ? Panels.Characters(this, player) : Panels.Fresh(this, player));
+        }
+
         /// Makes a new character of this player as they stand, and saves it for the first time.
         public void Enrol(Player player)
         {
@@ -479,7 +492,7 @@ namespace OpenTown
 
         public string Record(Player player) => JsonUtility.ToJson(new CharacterSave
         {
-            Id = player.SaveId, Look = player.Look, Closet = player.Closet, Worn = player.Worn, Cash = player.Cash,
+            Id = player.SaveId, Look = player.Look, Closet = player.Closet, Worn = player.Worn, Outfits = player.Outfits, Cash = player.Cash,
             Left = (int?)player.Pack.Left ?? -1, Right = (int?)player.Pack.Right ?? -1,
             Pack = player.Pack.Contents.SelectMany(entry => Enumerable.Repeat(entry.item, entry.count)).ToList(),
             Upgrades = System.Enum.GetValues(typeof(Upgrade)).Cast<Upgrade>().Where(player.Home.Owns).ToList(),

@@ -55,16 +55,17 @@ namespace OpenTown
                     {
                         Label = "Name", Value = player.Typing ? look.Name + "_" : look.Name,
                         Change = by => look.Name = names[Turn(Array.IndexOf(names, look.Name), by, names.Length, true)],
-                        Pick = player.StartTyping,
+                        Pick = () => player.Edit("Name", () => look.Name, name => look.Name = name, Player.NameLength),
                     },
                     Dial("Height", heights[look.Height], by => look.Height = Turn(look.Height, by, heights.Length, false)),
                     Dial("Build", builds[look.Build], by => look.Build = Turn(look.Build, by, builds.Length, false)),
                     Dial("Skin", $"Tone {look.Skin + 1}", by => look.Skin = Turn(look.Skin, by, Looks.Skins.Length, true)),
                     Dial("Hair", hairs[look.Hair], by => look.Hair = Turn(look.Hair, by, hairs.Length, true)),
+                    Dial("Hairstyle", Looks.Cuts[look.Cut], by => look.Cut = Turn(look.Cut, by, Looks.Cuts.Length, true)),
                     Dial("Eyes", eyes[look.Eyes], by => look.Eyes = Turn(look.Eyes, by, eyes.Length, true)),
                     new() { Label = done, Pick = finish },
                 },
-                Note = player.Uses == Device.Keys ? "Select Name to type one." : null,
+                Note = "Select Name to write your own.",
             };
         }
 
@@ -96,7 +97,30 @@ namespace OpenTown
             return new Panel
             {
                 Title = "Wardrobe",
-                Rows = () => new List<Row> { Layer(Slot.Hat), Layer(Slot.Top), Layer(Slot.Bottom), Layer(Slot.Shoes), new() { Label = "Done", Pick = () => player.Open(null) } },
+                Rows = () =>
+                {
+                    var rows = new List<Row> { Layer(Slot.Hat), Layer(Slot.Top), Layer(Slot.Bottom), Layer(Slot.Shoes) };
+                    // Saved outfits: wearing one puts on whichever of its pieces are still owned.
+                    for (var i = 0; i < player.Outfits.Count; i++)
+                    {
+                        var outfit = player.Outfits[i];
+                        rows.Add(new Row
+                        {
+                            Label = $"Outfit {i + 1}", Value = $"{outfit.Garments.Count} pieces", Hint = "Wear " + string.Join(", ", outfit.Garments.Select(garment => garment.Name)),
+                            Pick = () =>
+                            {
+                                player.Worn.Clear();
+                                player.Worn.AddRange(outfit.Garments.Where(player.Closet.Contains));
+                                player.Refresh();
+                            },
+                        });
+                    }
+                    if (player.Outfits.Count < Player.MaxOutfits)
+                        rows.Add(new Row { Label = "Save what I'm wearing as an outfit", Pick = () => player.Outfits.Add(new Outfit { Garments = new List<Garment>(player.Worn) }) });
+                    if (player.Outfits.Count > 0) rows.Add(new Row { Label = "Forget the last outfit", Pick = () => player.Outfits.RemoveAt(player.Outfits.Count - 1) });
+                    rows.Add(new Row { Label = "Done", Pick = () => player.Open(null) });
+                    return rows;
+                },
             };
         }
 
@@ -203,6 +227,46 @@ namespace OpenTown
             };
         }
 
+        /// Writing a piece of text without a keyboard: choose a letter, add it, and so on.
+        public static Panel Letters(Player player, string title, Func<string> read, Action<string> write, int limit, Panel back)
+        {
+            var sets = new[] { ("Capitals", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"), ("Small letters", "abcdefghijklmnopqrstuvwxyz"), ("Numbers and marks", "0123456789.-' ") };
+            var (set, letter) = (0, 0);
+            return new Panel
+            {
+                Title = title,
+                Rows = () => new List<Row>
+                {
+                    new() { Label = read() + "_" },
+                    new()
+                    {
+                        Label = "From", Value = sets[set].Item1,
+                        Change = by => (set, letter) = (Turn(set, by, sets.Length, true), 0),
+                    },
+                    new() { Label = "Letter", Value = sets[set].Item2[letter] == ' ' ? "space" : sets[set].Item2[letter].ToString(), Change = by => letter = Turn(letter, by, sets[set].Item2.Length, true) },
+                    new()
+                    {
+                        Label = "Add it",
+                        Pick = () =>
+                        {
+                            if (read().Length < limit) write(read() + sets[set].Item2[letter]);
+                            // After a capital the next letter is most likely a small one.
+                            if (set == 0) (set, letter) = (1, 0);
+                        },
+                    },
+                    new()
+                    {
+                        Label = "Rub out the last",
+                        Pick = () =>
+                        {
+                            if (read().Length > 0) write(read()[..^1]);
+                        },
+                    },
+                    new() { Label = "Done", Pick = () => player.Open(back) },
+                },
+            };
+        }
+
         /// The game menu: letting other devices join this town, or leaving it to play in someone else's.
         public static Panel Network(Game game, Player player)
         {
@@ -237,9 +301,10 @@ namespace OpenTown
                     rows.Add(new Row
                     {
                         Label = "Address", Value = (game.JoinAddress.Length > 0 ? game.JoinAddress : "none") + (player.Typing ? "_" : ""),
-                        Hint = "Select to type the address of a town to join", Pick = () => player.StartTyping(() => game.JoinAddress, typed => game.JoinAddress = typed, 40),
+                        Hint = "Select to write the address of a town to join", Pick = () => player.Edit("Address", () => game.JoinAddress, typed => game.JoinAddress = typed, 40),
                     });
                     if (game.JoinAddress.Length > 0) rows.Add(new Row { Label = $"Join {game.JoinAddress}", Pick = () => game.Join(game.JoinAddress) });
+                    if (Saves.On) rows.Add(new Row { Label = "Switch character", Hint = "Put this character away and choose or make another", Pick = () => game.Switch(player) });
                     rows.Add(new Row { Label = "Close", Pick = () => player.Open(null) });
                     return rows;
                 },

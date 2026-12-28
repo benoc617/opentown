@@ -7,7 +7,10 @@ namespace OpenTown
     /// Panels and what they edit: the player's clothes, and which saved character they are.
     public partial class Player
     {
-        public const int NameLength = 14;
+        public const int NameLength = 14, MaxOutfits = 5;
+
+        /// Sets of clothes saved at the wardrobe.
+        public List<Outfit> Outfits { get; } = new();
 
         public Panel Panel { get; private set; }
         /// Every piece of clothing the player owns; Worn is the part of it they have on.
@@ -21,6 +24,7 @@ namespace OpenTown
         System.Func<string> reading;
         System.Action<string> writing;
         int typeLimit;
+        TouchScreenKeyboard screenKeys;
 
         /// Shows a panel, or with null goes back to the game wearing what the player really has on.
         public void Open(Panel panel)
@@ -43,9 +47,35 @@ namespace OpenTown
             Closet.AddRange(save.Closet);
             Worn.Clear();
             Worn.AddRange(save.Worn);
+            Outfits.Clear();
+            Outfits.AddRange(save.Outfits);
             Cash = save.Cash;
             Pack.Restore(Held(save.Left), Held(save.Right), save.Pack);
             Refresh();
+        }
+
+        /// Back to a newcomer with nothing but the starting clothes and cash.
+        public void Renew()
+        {
+            SaveId = null;
+            JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(new Appearance { Name = $"Player {Index + 1}" }), Look);
+            Closet.Clear();
+            Closet.AddRange(Looks.Starter(ShirtColors[Index]));
+            Worn.Clear();
+            Worn.AddRange(Closet);
+            Outfits.Clear();
+            Cash = StartingCash;
+            Pack.Restore(null, null, new List<Item>());
+            Refresh();
+        }
+
+        /// Lets the player change a piece of text: by typing with a keyboard, with the device's own keyboard on a
+        /// touchscreen, and otherwise a letter at a time from a panel.
+        public void Edit(string title, System.Func<string> read, System.Action<string> write, int limit)
+        {
+            if (Uses == Device.Keys && Remote == null) StartTyping(read, write, limit);
+            else if (Uses == Device.Touch && Remote == null && TouchScreenKeyboard.isSupported) (screenKeys, writing, typeLimit) = (TouchScreenKeyboard.Open(read()), write, limit);
+            else Open(Panels.Letters(this, title, read, write, limit, Panel));
         }
 
         static Item? Held(int number) => number < 0 ? null : (Item)number;
@@ -68,6 +98,14 @@ namespace OpenTown
         {
             Prompt = Tip = null;
             Menu = null;
+            if (screenKeys != null)
+            {
+                // The device's keyboard is up: take what it holds until it is put away.
+                var typed = screenKeys.text ?? "";
+                writing(typed.Length > typeLimit ? typed[..typeLimit] : typed);
+                if (screenKeys.status != TouchScreenKeyboard.Status.Visible) screenKeys = null;
+                return;
+            }
             if (!Riding && !Puppet) body.Move(Vector3.up * Fall() * Time.deltaTime);
             ShowHands();
             if (Typing)

@@ -19,6 +19,7 @@ namespace OpenTown
         public long Played;
         public Appearance Look;
         public List<Garment> Closet = new(), Worn = new();
+        public List<Outfit> Outfits = new();
         public int Cash;
         /// Item numbers, -1 for an empty hand.
         public int Left = -1, Right = -1;
@@ -34,6 +35,8 @@ namespace OpenTown
             Look ??= new Appearance();
             Looks.Check(Look, Closet);
             Looks.Check(Look, Worn);
+            Outfits = Outfits.Where(outfit => outfit?.Garments != null).Take(Player.MaxOutfits).ToList();
+            foreach (var outfit in Outfits) Looks.Check(Look, outfit.Garments);
             Cash = Mathf.Clamp(Cash, 0, 10_000_000);
             bool Real<T>(T value) => Enum.IsDefined(typeof(T), value);
             if (Left >= 0 && !Real((Item)Left)) Left = -1;

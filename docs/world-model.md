@@ -323,3 +323,15 @@ to once there is more than one.
    every builder, and is a separate project.
 7. **Do the tests pin this town or the rules?** I would move them to a small purpose-built test map
    during stage 1 to 3, so the real town can change without breaking them.
+
+## Decisions (27 December 2026)
+
+Answers to the open questions above, from the project owner:
+
+- **Source.** OpenStreetMap is the main source for a real area. Its licence (ODbL) needs an attribution line in the game.
+- **How an area comes in.** Mostly by hand, not an automatic converter: a person works with an agent to pick the area, then to choose which real buildings become the shops, homes and workplaces the game needs. The data model should make that hand-work easy to record and redo.
+- **Fidelity.** Aim above "believable": streets and building outlines should be recognisably the real place. Fidelity gives way where the game needs something to work (door positions, simplified junctions, interiors).
+- **Size.** Unknown. Start by attaching an imported area to the existing map and grow it to find the practical limit.
+- **Ground.** Flat, except for water depth. Elevation is a far-future goal.
+- **Editor.** A far-future goal. For now it matters only as a check on the data model: nothing should be expressible only in code.
+

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace OpenTown
@@ -7,6 +8,13 @@ namespace OpenTown
     public enum Slot { Hat, Top, Bottom, Shoes }
     public enum Style { Cap, Beanie, SunHat, TShirt, LongSleeve, Jacket, Dress, Pants, Shorts, Skirt, Sneakers, Boots }
     public enum Pose { Stand, Walk, Sit, Ride, Climb, Tumble, Down }
+
+    /// A set of clothes saved in the wardrobe to put on in one go.
+    [Serializable]
+    public class Outfit
+    {
+        public List<Garment> Garments = new();
+    }
 
     /// One piece of clothing: a style in one of the cloth colours.
     [Serializable]
@@ -28,6 +36,8 @@ namespace OpenTown
     {
         public string Name = "Newcomer";
         public int Height = 2, Build = 2, Skin, Hair, Eyes;
+        /// Which hairstyle, as an entry in Looks.Cuts.
+        public int Cut;
     }
 
     /// The ranges an appearance and a garment choose from, and rules for getting dressed.
@@ -50,6 +60,7 @@ namespace OpenTown
             new(0.85f, 0.2f, 0.2f), new(0.2f, 0.45f, 0.9f), new(0.25f, 0.65f, 0.35f), new(0.95f, 0.8f, 0.2f),
             new(0.13f, 0.13f, 0.15f), new(0.95f, 0.95f, 0.95f), new(0.95f, 0.55f, 0.7f), new(0.6f, 0.38f, 0.85f),
         };
+        public static readonly string[] Cuts = { "Short", "Bald", "Long", "Ponytail", "Bun", "Spiky", "Bob", "Curly" };
         public static readonly string[] ClothNames = { "Red", "Blue", "Green", "Yellow", "Black", "White", "Pink", "Purple" };
         public static readonly string[] StyleNames = { "cap", "beanie", "sun hat", "T-shirt", "long-sleeved shirt", "jacket", "dress", "pants", "shorts", "skirt", "sneakers", "boots" };
         public static readonly int[] Prices = { 20, 15, 25, 15, 25, 60, 50, 30, 20, 25, 35, 55 };
@@ -60,6 +71,7 @@ namespace OpenTown
             look.Name = (look.Name ?? "").Length > Player.NameLength ? look.Name[..Player.NameLength] : look.Name ?? "";
             (look.Height, look.Build) = (Mathf.Clamp(look.Height, 0, Heights.Length - 1), Mathf.Clamp(look.Build, 0, Builds.Length - 1));
             (look.Skin, look.Hair, look.Eyes) = (Mathf.Clamp(look.Skin, 0, Skins.Length - 1), Mathf.Clamp(look.Hair, 0, Hairs.Length - 1), Mathf.Clamp(look.Eyes, 0, Eyes.Length - 1));
+            look.Cut = Mathf.Clamp(look.Cut, 0, Cuts.Length - 1);
             garments.RemoveAll(garment => !System.Enum.IsDefined(typeof(Style), garment.Style) || garment.Color < 0 || garment.Color >= Cloth.Length);
         }
 
@@ -69,7 +81,9 @@ namespace OpenTown
         public static Appearance RandomLook(int seed)
         {
             var dice = new System.Random(seed);
-            return new Appearance { Height = dice.Next(5), Build = dice.Next(5), Skin = dice.Next(Skins.Length), Hair = dice.Next(Hairs.Length), Eyes = dice.Next(Eyes.Length) };
+            var look = new Appearance { Height = dice.Next(5), Build = dice.Next(5), Skin = dice.Next(Skins.Length), Hair = dice.Next(Hairs.Length), Eyes = dice.Next(Eyes.Length) };
+            look.Cut = dice.Next(Cuts.Length);
+            return look;
         }
 
         /// Something on top and bottom (or a dress), usually shoes, sometimes a hat.
@@ -116,6 +130,7 @@ namespace OpenTown
         readonly List<Renderer> skin = new(), hair = new(), irises = new(), feet = new();
         /// Covers that turn on for a garment: a slightly larger copy of the body part underneath.
         readonly Dictionary<string, List<GameObject>> covers = new();
+        readonly List<GameObject>[] cuts = System.Linq.Enumerable.Range(0, Looks.Cuts.Length).Select(_ => new List<GameObject>()).ToArray();
         float stride;
 
         /// Footfalls so far: it goes up by one each time a foot comes down.
@@ -180,8 +195,25 @@ namespace OpenTown
 
             head = Joint(torso, "Head", 0, 0.55f, 0);
             Part(head, "head", headShape, 0.95f, skin);
-            Part(head, "hair", hairShape, 1, hair);
-            hair.Add(Build.Part(head, PrimitiveType.Sphere, new Vector3(0, 0.27f, -0.1f), new Vector3(0.39f, 0.27f, 0.24f), Color.white).GetComponent<Renderer>());
+            // Every hairstyle's pieces are built once; Apply shows the ones the chosen style uses. The cap and the
+            // back of the head are shared by all but the bald, spiky and curly ones.
+            void Lock(GameObject piece, params int[] styles)
+            {
+                hair.Add(piece.GetComponent<Renderer>());
+                foreach (var style in styles) cuts[style].Add(piece);
+            }
+            GameObject Tuft(float x, float y, float z, float sx, float sy, float sz) =>
+                Build.Part(head, PrimitiveType.Sphere, new Vector3(x, y, z), new Vector3(sx, sy, sz), Color.white);
+            Lock(Build.Shape(head, Build.Lathe("hair", hairShape, 1), Color.white), 0, 2, 3, 4, 5, 6);
+            Lock(Tuft(0, 0.27f, -0.1f, 0.39f, 0.27f, 0.24f), 0, 2, 3, 4, 6);
+            Lock(Tuft(0, 0.05f, -0.15f, 0.4f, 0.6f, 0.2f), 2);
+            foreach (var side in new[] { -1, 1 }) Lock(Tuft(side * 0.17f, 0.12f, -0.03f, 0.1f, 0.42f, 0.26f), 2, 6);
+            Lock(Tuft(0, 0.1f, -0.26f, 0.11f, 0.4f, 0.11f), 3);
+            Lock(Tuft(0, 0.29f, -0.22f, 0.13f, 0.13f, 0.13f), 3);
+            Lock(Tuft(0, 0.41f, -0.1f, 0.19f, 0.17f, 0.19f), 4);
+            for (var spike = 0; spike < 5; spike++) Lock(Tuft(0, 0.43f - Mathf.Abs(spike - 2) * 0.012f, -0.14f + spike * 0.07f, 0.07f, 0.2f, 0.09f), 5);
+            Lock(Tuft(0, 0.13f, -0.13f, 0.4f, 0.34f, 0.2f), 6);
+            Lock(Tuft(0, 0.33f, -0.06f, 0.52f, 0.42f, 0.44f), 7);
             foreach (var side in new[] { -1, 1 })
             {
                 Build.Part(head, PrimitiveType.Sphere, new Vector3(side * 0.075f, 0.22f, 0.165f), new Vector3(0.07f, 0.075f, 0.04f), Color.white);
@@ -226,6 +258,8 @@ namespace OpenTown
             foreach (var part in skin) part.sharedMaterial = Build.Paint(Looks.Skins[look.Skin]);
             foreach (var part in hair) part.sharedMaterial = Build.Paint(Looks.Hairs[look.Hair]);
             foreach (var part in irises) part.sharedMaterial = Build.Paint(Looks.Eyes[look.Eyes]);
+            foreach (var part in hair) part.gameObject.SetActive(false);
+            foreach (var piece in cuts[look.Cut]) piece.SetActive(true);
         }
 
         void Show(Color color, params string[] names)

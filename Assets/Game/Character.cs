@@ -115,7 +115,7 @@ namespace OpenTown
             writer.Write(Health);
             writer.Write(Vehicle != null ? Vehicle.NetId : -1);
             writer.Write(Look.Name ?? "");
-            foreach (var part in new[] { Look.Height, Look.Build, Look.Skin, Look.Hair, Look.Eyes }) writer.Write((byte)part);
+            foreach (var part in new[] { Look.Height, Look.Build, Look.Skin, Look.Hair, Look.Eyes, Look.Cut }) writer.Write((byte)part);
             writer.Write((byte)Worn.Count);
             foreach (var garment in Worn)
             {
@@ -133,13 +133,13 @@ namespace OpenTown
             Vehicle = vehicles(reader.ReadInt32());
             if (Vehicle != null) Vehicle.Driver = this;
 
-            var look = new Appearance { Name = reader.ReadString(), Height = reader.ReadByte(), Build = reader.ReadByte(), Skin = reader.ReadByte(), Hair = reader.ReadByte(), Eyes = reader.ReadByte() };
+            var look = new Appearance { Name = reader.ReadString(), Height = reader.ReadByte(), Build = reader.ReadByte(), Skin = reader.ReadByte(), Hair = reader.ReadByte(), Eyes = reader.ReadByte(), Cut = reader.ReadByte() };
             var worn = Enumerable.Range(0, reader.ReadByte()).Select(_ => new Garment((Style)reader.ReadByte(), reader.ReadByte())).ToList();
             // Redressing the figure is only worth doing when something about it has changed.
-            var stamp = worn.Aggregate(look.Name.GetHashCode() ^ look.Height ^ look.Build << 3 ^ look.Skin << 6 ^ look.Hair << 9 ^ look.Eyes << 12, (sum, garment) => sum * 31 + (int)garment.Style * 16 + garment.Color);
+            var stamp = worn.Aggregate(look.Name.GetHashCode() ^ look.Height ^ look.Build << 3 ^ look.Skin << 6 ^ look.Hair << 9 ^ look.Eyes << 12 ^ look.Cut << 15, (sum, garment) => sum * 31 + (int)garment.Style * 16 + garment.Color);
             if (stamp == toldLook) return;
             toldLook = stamp;
-            (Look.Name, Look.Height, Look.Build, Look.Skin, Look.Hair, Look.Eyes) = (look.Name, look.Height, look.Build, look.Skin, look.Hair, look.Eyes);
+            (Look.Name, Look.Height, Look.Build, Look.Skin, Look.Hair, Look.Eyes, Look.Cut) = (look.Name, look.Height, look.Build, look.Skin, look.Hair, look.Eyes, look.Cut);
             Worn.Clear();
             Worn.AddRange(worn);
             Looks.Check(Look, Worn);

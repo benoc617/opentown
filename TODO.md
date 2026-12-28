@@ -22,12 +22,13 @@ Ideas parked for later, roughly in the order they came up.
 15. A day and night cycle, and a clock.
 16. Old Town, further: something to do in the halls (they hold exhibits and benches), and interiors for the round, triangular and L-shaped buildings.
 
-17. Characters, further: hairstyles and face shapes; saved outfits in the wardrobe; typing a name with a
-    gamepad (it can only step through ready-made names); switching character without restarting.
-18. Saves that sync between devices (iCloud, Steam Cloud). They are local files for now.
+17. Characters, further: face shapes; more hairstyles; naming saved outfits.
+18. A data-driven town and an OpenStreetMap import: see `docs/world-model.md` for the audit, the staged path and the decisions.
+19. Saves that sync between devices (iCloud, Steam Cloud). They are local files for now.
 
 ## Done
 
+- Hairstyles, saved outfits, text entry without a keyboard, and switching character from the game menu.
 - Old Town: traffic lights where streets meet the ring road, and five halls to walk into.
 - A lake, docks on the sea, river and lake, a rowboat and a speedboat, fishing in the river and lake.
 - A scooter, pickup, van and bus.
