@@ -142,7 +142,7 @@ namespace OpenTown
             var dials = rows.Exists(entry => entry.Change != null);
             var keys = Typing ? "Type a name.   Enter: done"
                 : Says($"W / S: choose{(dials ? "   A / D: change" : "")}   Enter: select", $"Stick: choose{(dials ? " and change" : "")}   Y: select",
-                    dials ? "Tap a row to choose it, or either end of one to change it" : "Tap a row to choose it");
+                    dials ? "Tap the middle of a row to choose it, or either end to change it" : "Tap a row to choose it");
             var words = rows[Mathf.Min(Panel.Choice, rows.Count - 1)].Hint ?? Panel.Note;
             GUI.Box(new Rect(left, unit * (5.3f + rows.Count * 1.7f), width, unit * (words == null ? 1.4f : words.Length > 90 ? 5 : 3.4f)), words != null ? $"{words}\n{keys}" : keys, note);
         }

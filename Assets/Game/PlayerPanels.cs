@@ -128,7 +128,7 @@ namespace OpenTown
                 var touched = Panel.Rows()[tapped.row];
                 Panel.Choice = tapped.row;
                 Hear(Sfx.Click);
-                if (touched.Change != null) touched.Change(tapped.side);
+                if (touched.Change != null && (tapped.side != 0 || touched.Pick == null)) touched.Change(tapped.side == 0 ? 1 : tapped.side);
                 else touched.Pick?.Invoke();
                 return;
             }
@@ -155,7 +155,9 @@ namespace OpenTown
             for (var index = Panel.Rows().Count - 1; index >= 0; index--)
             {
                 var box = PanelRow(index, view.width);
-                if (box.Contains(point)) return (index, point.x < box.center.x ? -1 : 1);
+                // Either end of a row nudges it one way or the other; the middle third selects it.
+                var across = (point.x - box.x) / box.width;
+                if (box.Contains(point)) return (index, across < 0.33f ? -1 : across > 0.67f ? 1 : 0);
             }
             return null;
         }

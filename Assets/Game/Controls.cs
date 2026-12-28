@@ -16,7 +16,7 @@ namespace OpenTown
         public bool Menu;
         /// The ground point under the pointer on the map, when a device has worked that out for itself.
         public Vector3? Aim;
-        /// A panel row that was tapped, and which end of it: -1 left, 1 right.
+        /// A panel row that was tapped, and where along it: -1 the left end, 1 the right end, 0 the middle.
         public (int row, int side)? RowTap;
         public bool Click, AltClick;
         /// Jump on foot, brake in a ground vehicle, climb in an aircraft.
