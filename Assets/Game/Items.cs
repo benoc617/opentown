@@ -5,7 +5,7 @@ using UnityEngine;
 namespace OpenTown
 {
     /// Saved as numbers: add at the end.
-    public enum Item { FishingPole, Fish, Burger, Fries, Drink, Apple, Bread, Milk, Coffee, Cake, Sandwich, Trout, Bass, Tuna, Pike, Catfish, Parcel, Pizza, FoamBat, Zapper, Balloon }
+    public enum Item { FishingPole, Fish, Burger, Fries, Drink, Apple, Bread, Milk, Coffee, Cake, Sandwich, Trout, Bass, Tuna, Pike, Catfish, Parcel, Pizza, FoamBat, Zapper, Balloon, Screwdriver, Diamond }
 
     public static class Items
     {
@@ -23,7 +23,7 @@ namespace OpenTown
         public static bool IsFish(Item item) => FishPrice(item) > 0;
 
         /// Whether it can go in the backpack. A counter job's goods can't: they are carried to whoever ordered them.
-        public static bool Stows(Item item) => IsFish(item) || item is Item.FishingPole or Item.Parcel or Item.Pizza or Item.FoamBat or Item.Zapper or Item.Balloon;
+        public static bool Stows(Item item) => IsFish(item) || item is Item.FishingPole or Item.Parcel or Item.Pizza or Item.FoamBat or Item.Zapper or Item.Balloon or Item.Screwdriver or Item.Diamond;
 
         /// A small model of the item, about hand-sized, as a child of the given parent.
         public static Transform Model(Transform parent, Item item)
@@ -56,6 +56,13 @@ namespace OpenTown
                     Build.Part(model, PrimitiveType.Cube, new Vector3(0, 0.1f, 0.2f), new Vector3(0.1f, 0.1f, 0.4f), new Color(0.3f, 0.75f, 0.9f));
                     foreach (var z in new[] { 0.15f, 0.27f }) Build.Part(model, PrimitiveType.Cylinder, new Vector3(0, 0.1f, z), new Vector3(0.18f, 0.015f, 0.18f), red).transform.localRotation = Quaternion.Euler(90, 0, 0);
                     Build.Part(model, PrimitiveType.Sphere, new Vector3(0, 0.1f, 0.44f), Vector3.one * 0.12f, gold);
+                    break;
+                case Item.Screwdriver:
+                    Part(PrimitiveType.Cylinder, 0.06f, 0.07f, 0.07f, 0.07f, red);
+                    Part(PrimitiveType.Cylinder, 0.24f, 0.025f, 0.12f, 0.025f, new Color(0.75f, 0.76f, 0.8f));
+                    break;
+                case Item.Diamond:
+                    Build.Part(model, PrimitiveType.Cube, Vector3.up * 0.14f, Vector3.one * 0.2f, new Color(0.6f, 0.95f, 1, 0.75f)).transform.localRotation = Quaternion.Euler(45, 35, 0);
                     break;
                 case Item.Balloon:
                     Part(PrimitiveType.Sphere, 0.02f, 0.26f, 0.3f, 0.26f, new Color(0.2f, 0.6f, 1));

@@ -252,7 +252,8 @@ namespace OpenTown
         /// Water over the neck drains health steadily; call every frame.
         protected void Soak()
         {
-            if (KnockedOut || Riding || transform.position.y + NeckHeight > Town.WaterLevel) return;
+            // Below the waterline is only under water where there is water: the heist's rooms are far underground.
+            if (KnockedOut || Riding || transform.position.y + NeckHeight > Town.WaterLevel || Water.Depth(transform.position) <= 0) return;
             Health = Mathf.Max(0, Health - DrownRate * Time.deltaTime);
             if (!KnockedOut) return;
             // A token tumble makes the knockout code lay the character down.

@@ -20,6 +20,10 @@ namespace OpenTown
     public class Mission
     {
         public string Id, Title, Pitch;
+        /// Who hands it out: the notice board, or someone met along the way.
+        public string Giver = "board";
+        /// The mission that must be finished first, or null if this one is open from the start.
+        public string Needs;
         public int Reward;
         /// Seconds allowed from start to finish, or zero for no limit.
         public float Limit;
@@ -81,8 +85,7 @@ namespace OpenTown
         /// The first mission is always open; each of the others opens when the one before it is done.
         public bool Unlocked(Player player, Mission mission)
         {
-            var place = All.IndexOf(mission);
-            return place == 0 || player.Finished.Contains(All[place - 1].Id);
+            return mission.Needs == null || player.Finished.Contains(mission.Needs);
         }
 
         public void Take(Player player, Mission mission)
@@ -169,12 +172,12 @@ namespace OpenTown
         }
 
         /// The notice board's list: what is on offer, what is done, and a way out of the one in hand.
-        Panel Notices(Player player) => new()
+        public Panel Notices(Player player, string giver = "board", string title = "Notice board") => new()
         {
-            Title = "Notice board",
+            Title = title,
             Rows = () =>
             {
-                var rows = All.Select(mission => new Row
+                var rows = All.Where(mission => mission.Giver == giver).Select(mission => new Row
                 {
                     Label = mission.Title,
                     Value = Current(player) == mission ? "in hand" : player.Finished.Contains(mission.Id) ? $"done    ${mission.Reward}" : Unlocked(player, mission) ? $"${mission.Reward}" : "locked",
@@ -200,7 +203,7 @@ namespace OpenTown
         {
             var layout = game.Layout;
             var board = Board;
-            return new List<Mission>
+            var written = new List<Mission>
             {
                 new()
                 {
@@ -308,6 +311,10 @@ namespace OpenTown
                     },
                 },
             };
+            // On the board each mission opens when the one before it is done; then come the heist's own.
+            for (var place = 1; place < written.Count; place++) written[place].Needs = written[place - 1].Id;
+            written.AddRange(game.Layout.Heist.Write());
+            return written;
         }
     }
 }

@@ -144,6 +144,7 @@ namespace OpenTown
             OldTown.Create(town, layout, gridEdges);
             layout.District.Create(town, layout);
             layout.Subway = Subway.Create(town, layout);
+            layout.Heist = Heist.Create(town, layout);
             layout.Signals = Signals.Create(town, layout);
 
             var index = 0;

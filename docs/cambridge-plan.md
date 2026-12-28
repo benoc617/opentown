@@ -339,6 +339,10 @@ What went in, and where it departs from sections 6 and 7:
 - **Buildings have drawn facades** (brick, clapboard or blockwork with windows; shopfronts along the avenue). Which building gets which is a rule in the importer, not a record of the real building.
 - **Still not done:** Hampshire Street and the blocks beyond Market Street; bridges for Western Avenue and River Street; the remaining one-way streets; narrow shop interiors; a venue job; playable basketball beyond a single shot; a map hash on joining.
 
+### Third pass (29 December 2026)
+
+Western Avenue and River Street have their bridges and a road on the far bank; Inman, Norfolk, Washington and Cherry Streets and the western part of Bishop Allen Drive are one-way. Walls of towers, homes and Old Town's halls, and the roads, sidewalks and grass, are textured. Population raised to 110 walkers and 26 drivers. Still open: Hampshire Street and beyond; the other one-way streets (Pleasant, Essex, Temple, Pine, School); narrow shop interiors; a venue job; a train to see.
+
 ---
 
 ## Sources

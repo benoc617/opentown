@@ -312,7 +312,8 @@ namespace OpenTown.Tests
         {
             var signals = game.Layout.Signals;
             (signals.Rate, signals.Clock) = (0, 0);
-            game.Populate(40, 0);
+            // Enough walkers that some are in the grid, which is now a third of the town's streets.
+            game.Populate(150, 0);
             // On a crosswalk over one of the grid's north-south roads.
             bool Crossing(Npc walker)
             {
@@ -1985,6 +1986,67 @@ namespace OpenTown.Tests
             // A wall's material is shared by every building of that colour and make, and carries its picture.
             var wall = Walls.Of(Color.red, Walls.Style.Brick);
             Assert.That((wall.mainTexture != null, Walls.Of(Color.red, Walls.Style.Brick), Walls.Of(Color.red, Walls.Style.Siding) == wall), Is.EqualTo((true, wall, false)));
+        }
+
+        [UnityTest]
+        public IEnumerator TheSpyHeistRunsFromTheManholeToTheDiamond()
+        {
+            var player = game.Players[0];
+            var (missions, heist) = (game.Missions, game.Layout.Heist);
+            IEnumerator Use(Vector3 at, string prompt)
+            {
+                player.Teleport(at, 0);
+                yield return null;
+                Assert.That(player.Prompt, Is.EqualTo(prompt));
+                yield return Tap(keys.enterKey);
+                yield return null;
+                yield return null;
+            }
+            var desk = heist.Desk + Vector3.forward * 1.2f;
+
+            // The board's lead goes down the manhole to the den, where the Chief has two jobs, one locked behind the other.
+            missions.Take(player, missions.All.Single(mission => mission.Id == "manhole"));
+            yield return Use(heist.Manhole, "Open the manhole and climb down");
+            Assert.That((heist.InDen(player.transform.position), game.Townspeople.Count(person => person.Waiting)), Is.EqualTo((true, 1)));
+            yield return Use(desk, "Talk to The Chief");
+            Assert.That((player.Panel.Title, player.Finished.Contains("manhole")), Is.EqualTo(("The Chief", true)));
+            Assert.That(player.Panel.Rows().Select(row => (row.Label, row.Value)), Is.EqualTo(new[] { ("The right tool", "$300"), ("The diamond", "locked"), ("Close", null) }));
+            yield return Tap(keys.enterKey);
+            Assert.That((missions.Current(player)?.Id, player.Destination), Is.EqualTo(("screwdriver", (Vector3?)heist.Annex)));
+
+            // The maze's vent won't open without the screwdriver that lies beside it.
+            yield return Use(heist.Annex + Vector3.right * 3.2f, "Go down into the records annex");
+            Assert.That(heist.InMaze(player.transform.position));
+            var vent = heist.MazeEnd + new Vector3(-0.3f, 0, 0.9f);
+            yield return Use(vent, "A vent, screwed shut");
+            Assert.That((heist.InMaze(player.transform.position), player.Message), Is.EqualTo((true, "The vent is screwed shut. A screwdriver would do it")));
+            yield return Use(heist.MazeEnd + new Vector3(0.5f, 0, 0.5f), "Take the screwdriver");
+            yield return Use(vent, "Unscrew the vent and climb through");
+            Assert.That((heist.InMaze(player.transform.position), player.transform.position.y > -1, player.Pack.Has(Item.Screwdriver)), Is.EqualTo((false, true, true)));
+            player.Teleport(desk, 0);
+            yield return null;
+            yield return null;
+            Assert.That((missions.Current(player), player.Cash), Is.EqualTo(((Mission)null, Player.StartingCash + 350)));
+
+            // The diamond can be seen through the glass but not reached, except down through the roof vent.
+            yield return Tap(keys.enterKey);
+            yield return Tap(keys.sKey);
+            yield return Tap(keys.enterKey);
+            Assert.That(missions.Current(player)?.Id, Is.EqualTo("diamond"));
+            var gem = heist.Museum + new Vector3(0, 1.4f, -0.9f);
+            Assert.That(Physics.Linecast(gem + Vector3.right * 5, gem + Vector3.right * 0.5f), "glass stands between the gallery and the diamond");
+            player.Teleport(heist.Museum + Vector3.right * 9, 0);
+            yield return null;
+            yield return null;
+            yield return Use(heist.Roof, "Unscrew the vent and climb through");
+            Assert.That(heist.InChamber(player.transform.position));
+            yield return Use(heist.Museum + new Vector3(0, 0, -0.1f), "Take the diamond");
+            Assert.That(player.Pack.Has(Item.Diamond));
+            player.Teleport(desk, 0);
+            yield return null;
+            yield return null;
+            Assert.That((missions.Current(player), player.Pack.Has(Item.Diamond), player.Cash, player.Health),
+                Is.EqualTo(((Mission)null, false, Player.StartingCash + 1850, Character.MaxHealth)), "and being underground is not drowning");
         }
     }
 }
