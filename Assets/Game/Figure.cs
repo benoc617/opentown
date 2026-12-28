@@ -309,7 +309,7 @@ namespace OpenTown
         }
 
         /// Moves the limbs for this frame. Speed, in metres a second, sets how fast and how far a walk swings.
-        public void Animate(Pose pose, float speed)
+        public void Animate(Pose pose, float speed, (int hand, float through)? strike = null)
         {
             stride += Mathf.Max(speed, pose == Pose.Climb ? 3 : 0) * 1.6f * Time.deltaTime;
             var swing = pose == Pose.Walk ? Mathf.Sin(stride * Mathf.PI) * Mathf.Clamp01(speed / 4) : pose == Pose.Climb ? Mathf.Sin(stride * Mathf.PI) : 0;
@@ -330,6 +330,8 @@ namespace OpenTown
                 hips[i].localRotation = Quaternion.Euler(thigh, 0, 0);
                 knees[i].localRotation = Quaternion.Euler(knee, 0, 0);
                 shoulders[i].localRotation = Quaternion.Euler(shoulder, 0, (i == 0 ? -1 : 1) * spread);
+                // A swing or a throw: that arm comes from over the shoulder down to the front.
+                if (strike is { } blow && blow.hand == i) shoulders[i].localRotation = Quaternion.Euler(Mathf.Lerp(-170, 10, blow.through), 0, 0);
                 elbows[i].localRotation = Quaternion.Euler(elbow, 0, 0);
             }
         }

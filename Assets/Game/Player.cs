@@ -174,6 +174,9 @@ namespace OpenTown
             if ((right ? Pack.Right : Pack.Left) is not { } held) return;
             if (spot?.Receive != null && spot.Receive(this, held)) Pack.Release(right);
             else if (held == Item.FishingPole) UsePole();
+            else if (held == Item.FoamBat) Swing(right);
+            else if (held == Item.Zapper) Zap(right);
+            else if (held == Item.Balloon) Throw(right);
         }
 
         /// The inventory as a list: a row for each hand, then one for each kind of thing in the backpack.

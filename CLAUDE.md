@@ -66,6 +66,8 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Sound.cs` — sound effects (`Sfx`), synthesised on first use; `Sound.Play(kind, place)` for events, `Sound.Loop` for engines. Only the first player's camera listens.
   - `Net.cs`, `PlayerNet.cs` — online play. The host runs the whole town; a joining device (`Game.Joining`) builds the same town, sends its `Controls`, and draws what the host describes 20 times a second. On that device every character and vehicle is a `Puppet` moved by `Mirror`, which reads exactly what the matching `Describe` wrote. TCP on port 47600; hosts announce themselves by UDP broadcast on 47601. For players on other networks, `Tools/relay.py` (run on a machine both can reach, port 47700) pairs a host and a joiner by a five-letter code and then only copies bytes; `Session.Publish` and a `CODE@relay` join address use it. `Session.Version` must go up whenever what is sent changes.
   - `TouchPad.cs` — on-screen stick and buttons for a touchscreen, named for what they do.
+  - `Jobs.cs` — `TaxiService` (fares for whoever drives a taxi) and `DeliveryJob` (timed rounds to `TownLayout.Addresses`; parcels from the post office, pizzas from the diner).
+  - `Toys.cs` — the foam bat, zapper and water balloons (`Player.Swing`, `Zap`, `Throw`) and the short-lived `Effect`s they leave.
   - `Blast.cs` — the explosion effect. `Game.Explode` applies the damage; `Game.Upkeep` keeps the town stocked.
   - `Controls.cs` — reads gamepad and keyboard directly.
 - `Assets/Tests/` — PlayMode tests that drive real input through `InputTestFixture`.
@@ -156,13 +158,17 @@ Benches in the park and along the shore, chairs at desks and diner tables, and t
 
 Online: from the game menu a town can be opened to others on the same network, who see it listed in their own menu (or type its address) and join with their current character. Up to four players in all, each in their own home; a joined device keeps its own character's save. Launching with `-host` opens the town at once and `-join <address>` starts in someone else's. On a touchscreen (iPad, iPhone) a stick, look-drag and labelled buttons replace the keys, and panel rows and the map take taps.
 
+More work: driving a taxi (one waits at the rank by the vehicle store; they are also for sale) finds fares waiting at a kerb, marked on the map, and pays $20 plus 15 cents a metre on arrival. A parcel round from the post office or a pizza round from the diner gives four deliveries and four minutes: $30 a door and a bonus for time left. The sea gives fish ($20) and now and then tuna ($80); the river trout ($30) and pike ($60); the lake bass ($35) and catfish ($70).
+
+The toy shop (south-west block, star icon) sells a foam bat ($30), a zapper ($150) and water balloons ($5 each). Each is used with its hand's action button: the bat knocks down whoever is in reach, the zapper stuns the first person in a line 25 m ahead (or rattles a vehicle), and a balloon bursts where it lands. None works on a home lot or inside a workplace.
+
 Nobody dies on screen. A hurt townsperson flashes yellow, then red when badly hurt, falls over at zero health, vanishes after 90 seconds and is replaced out of sight. A knocked-out player wakes at home a few seconds later and pays a hospital fee.
 
 A wrecked vehicle smokes and flashes red for 30 seconds, then explodes, hurting and throwing everything within 10 m. Wrecked traffic is replaced out of sight. `Game.FuseTime`, `VanishAfter` and `RespawnDelay` set these timings.
 
 Deferred ideas live in `TODO.md`. `docs/world-model.md` is the audit of how the town is defined and the agreed direction toward a data-driven map and an OpenStreetMap import.
 
-Not done yet: an iPad build on a real device (it runs in the simulator), tvOS and Windows builds, a relay server actually deployed for internet play (the relay and the game's side of it exist and are tested locally), missions, tools beyond the fishing pole, planes, music, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
+Not done yet: an iPad build on a real device (it runs in the simulator), tvOS and Windows builds, a relay server actually deployed for internet play (the relay and the game's side of it exist and are tested locally), missions, planes, music, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
 
 ## Only the user can
 

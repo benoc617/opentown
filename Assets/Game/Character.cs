@@ -41,6 +41,13 @@ namespace OpenTown
         protected Figure figure;
         /// Set for the frame by whoever is climbing, so the figure can show it.
         protected bool climbing;
+        const float StrikeTime = 0.3f;
+        float strikeUntil;
+        int strikeHand;
+
+        /// Swings an arm, as for a bat or a throw.
+        protected void Flourish(bool right) => (strikeHand, strikeUntil) = (right ? 1 : 0, Time.time + StrikeTime);
+
         Vector3 lastPlace, toldPlace, toldFrom;
         float toldAt, toldEvery = 0.05f;
         int toldLook;
@@ -195,7 +202,7 @@ namespace OpenTown
             lastPlace = transform.position;
             var pose = Tumbling ? Pose.Tumble : KnockedOut ? Pose.Down : Riding ? Pose.Ride : Sitting != null ? Pose.Sit : climbing ? Pose.Climb : moved > 0.4f ? Pose.Walk : Pose.Stand;
             var steps = figure.Steps;
-            figure.Animate(pose, moved);
+            figure.Animate(pose, moved, Time.time < strikeUntil ? (strikeHand, 1 - (strikeUntil - Time.time) / StrikeTime) : null);
             (Stance, Pace) = (pose, moved);
             // Only a player's own footsteps are heard; a street full of townspeople would drown everything else.
             if (this is Player walker && pose == Pose.Walk && figure.Steps != steps) walker.Step();

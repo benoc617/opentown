@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace OpenTown
 {
-    public enum Sfx { Step, Cash, Coins, Door, Ding, Crash, Thump, Explosion, Splash, Cast, Bite, Click, Buzz }
+    public enum Sfx { Step, Cash, Coins, Door, Ding, Crash, Thump, Explosion, Splash, Cast, Bite, Click, Buzz, Whack, Zap, Splat }
 
     /// Sound effects, synthesised when first needed so the project carries no audio files.
     [AutoStaticsCleanup]
@@ -141,6 +141,9 @@ namespace OpenTown
                 Sfx.Cast => Make("Cast", 0.3f, t => hiss() * 1.2f * Mathf.Pow(Mathf.Sin(Mathf.PI * t / 0.3f), 2)),
                 Sfx.Bite => Make("Bite", 0.3f, t => t % 0.14f < 0.08f ? Mathf.Sin(Turn * 1500 * t) * 0.4f : 0),
                 Sfx.Buzz => Make("Buzz", 0.35f, t => Mathf.Sign(Mathf.Sin(Turn * 140 * t)) * 0.3f * Mathf.Sin(Mathf.PI * t / 0.35f)),
+                Sfx.Whack => Make("Whack", 0.18f, t => Ping(t, 0, 240, 26) * 0.8f + hiss() * 1.5f * Mathf.Exp(-t * 45)),
+                Sfx.Zap => Make("Zap", 0.35f, t => Mathf.Sin(Turn * (1900 - 2400 * t) * t) * 0.4f * Mathf.Exp(-t * 6)),
+                Sfx.Splat => Make("Splat", 0.3f, t => hiss() * 2.4f * Mathf.Exp(-t * 14)),
                 _ => Make("Click", 0.04f, t => Ping(t, 0, 1200, 90) * 0.4f),
             };
         }

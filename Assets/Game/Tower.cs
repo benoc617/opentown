@@ -35,6 +35,38 @@ namespace OpenTown
         static float Lane(int flight) => Rises(flight) ? LaneA : LaneB;
         static float TopEnd(int flight) => Rises(flight) ? FlightHigh : FlightLow;
 
+        /// The toy shop: one of each thing on the counter, each with its own place to buy it, and a zapper for a sign.
+        void FitToys(TownLayout layout)
+        {
+            Figure.Create(root, Looks.RandomLook(21), Looks.RandomOutfit(21)).Root.localPosition = new Vector3(3, 0, -7.4f);
+            var stock = new[] { (Item.FoamBat, 30, false), (Item.Zapper, 150, false), (Item.Balloon, 5, true) };
+            for (var i = 0; i < stock.Length; i++)
+            {
+                var (toy, price, many) = stock[i];
+                var x = 1.2f + i * 1.8f;
+                var shown = Items.Model(root, toy);
+                shown.localPosition = new Vector3(x, 1.15f, -6);
+                shown.localScale = Vector3.one * 1.5f;
+                layout.Spots.Add(new Spot
+                {
+                    Position = Center + new Vector3(x, 0, -4.8f),
+                    // One bat and one zapper is plenty; balloons are bought as many times as there is room for.
+                    Label = player => !many && player.Pack.Has(toy) ? $"You have a {Items.Name(toy).ToLowerInvariant()}"
+                        : player.Cash < price ? "Not enough cash" : $"Buy {Items.Name(toy).ToLowerInvariant()} ${price}",
+                    Use = player =>
+                    {
+                        var room = player.Pack.HandFree || player.Pack.Packed < Inventory.Capacity;
+                        if ((!many && player.Pack.Has(toy)) || !room || !player.Spend(price)) return;
+                        if (!player.Pack.Give(toy)) player.Pack.Add(toy);
+                    },
+                });
+            }
+            var sign = Items.Model(root, Item.Zapper);
+            sign.localPosition = new Vector3(Half + 0.9f, 4.8f, -1.5f);
+            sign.localScale = Vector3.one * 7;
+            layout.ToyCounter = Center + new Vector3(1.2f, 0, -4.8f);
+        }
+
         /// The clothes store: a clerk, dressed mannequins in the window, and a T-shirt for a sign.
         void FitClothes(TownLayout layout)
         {
@@ -74,6 +106,7 @@ namespace OpenTown
             if (business == Business.Grocery) layout.Grocery = ServiceJob.Fit(tower, layout, Item.Apple, Item.Bread, Item.Milk);
             if (business == Business.Cafe) layout.Cafe = ServiceJob.Fit(tower, layout, Item.Coffee, Item.Cake, Item.Sandwich);
             if (business == Business.Clothes) tower.FitClothes(layout);
+            if (business == Business.Toys) tower.FitToys(layout);
             if (business == Business.Post)
             {
                 // Parcels stacked behind the counter and a big one over the door for a sign.

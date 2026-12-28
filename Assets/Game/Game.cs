@@ -106,6 +106,7 @@ namespace OpenTown
         const float SaveInterval = 2;
         readonly Dictionary<Player, string> written = new();
         float nextSave, nextRank;
+        Vehicle rankCab;
 
         void Awake()
         {
@@ -364,8 +365,10 @@ namespace OpenTown
             if (walkerGoal + driverGoal > 0 && Time.time >= nextRank)
             {
                 nextRank = Time.time + 20;
-                if (!Vehicles.Any(v => v.Kind == VehicleKind.Taxi && v.Owner == null && v.Operable) && Clear(Layout.TaxiRank, ClearSpot))
-                    Vehicle.Spawn(this, VehicleKind.Taxi, Layout.TaxiRank, 0);
+                // The rank has one cab of its own. Left empty somewhere out of sight, it is brought back.
+                var strayed = rankCab != null && rankCab.Driver == null && Vector3.Distance(rankCab.transform.position, Layout.TaxiRank) > 40;
+                if (strayed && !PlayerWithin(rankCab.transform.position, OutOfSight)) Remove(rankCab);
+                if (rankCab == null && Clear(Layout.TaxiRank, ClearSpot)) rankCab = Vehicle.Spawn(this, VehicleKind.Taxi, Layout.TaxiRank, 0);
             }
 
             for (var i = lost.Count - 1; i >= 0; i--)

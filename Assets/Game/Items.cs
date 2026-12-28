@@ -45,6 +45,20 @@ namespace OpenTown
             }
             switch (item)
             {
+                case Item.FoamBat:
+                    // Held by the grip, the foam end up and forward.
+                    Build.Part(model, PrimitiveType.Cylinder, new Vector3(0, 0.12f, 0.1f), new Vector3(0.06f, 0.14f, 0.06f), new Color(0.15f, 0.15f, 0.17f)).transform.localRotation = Quaternion.Euler(60, 0, 0);
+                    Build.Part(model, PrimitiveType.Capsule, new Vector3(0, 0.42f, 0.6f), new Vector3(0.16f, 0.42f, 0.16f), gold).transform.localRotation = Quaternion.Euler(60, 0, 0);
+                    break;
+                case Item.Zapper:
+                    Part(PrimitiveType.Cube, 0, 0.07f, 0.2f, 0.09f, new Color(0.3f, 0.75f, 0.9f));
+                    Build.Part(model, PrimitiveType.Cube, new Vector3(0, 0.1f, 0.2f), new Vector3(0.1f, 0.1f, 0.4f), new Color(0.3f, 0.75f, 0.9f));
+                    foreach (var z in new[] { 0.15f, 0.27f }) Build.Part(model, PrimitiveType.Cylinder, new Vector3(0, 0.1f, z), new Vector3(0.18f, 0.015f, 0.18f), red).transform.localRotation = Quaternion.Euler(90, 0, 0);
+                    Build.Part(model, PrimitiveType.Sphere, new Vector3(0, 0.1f, 0.44f), Vector3.one * 0.12f, gold);
+                    break;
+                case Item.Balloon:
+                    Part(PrimitiveType.Sphere, 0.02f, 0.26f, 0.3f, 0.26f, new Color(0.2f, 0.6f, 1));
+                    break;
                 case Item.Parcel:
                     Part(PrimitiveType.Cube, 0, 0.34f, 0.26f, 0.3f, new Color(0.72f, 0.55f, 0.35f));
                     Part(PrimitiveType.Cube, 0, 0.35f, 0.27f, 0.05f, new Color(0.9f, 0.85f, 0.7f));

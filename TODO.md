@@ -8,10 +8,10 @@ Ideas parked for later, roughly in the order they came up.
    painted-on windows), and something to do on the upper floors.
 4. Friends: let a home's owner allow other players through their locked doors.
 5. More to buy for the home, and a use for the TV (the couch can be sat on; the TV is decoration so far).
-6. More jobs, and different kinds and sizes of fish.
+6. More jobs still (taxi, parcel and pizza rounds, and three counter shifts exist), and sizes of fish (there are six kinds).
 7. A richer inventory screen, with pictures of the items; it is a list for now.
 8. Missions.
-9. Tools and weapons of the cartoon kind, such as zappers and foam bats.
+9. More toys (a foam bat, zapper and water balloons exist); show bolts and balloons to joined players.
 10. Planes.
 11. iPad on a real device (needs a bundle ID and signing; it runs in the simulator), Apple TV and Windows builds.
 12. Online play, further: run `Tools/relay.py` on a server with a public address for play across networks;
@@ -27,6 +27,9 @@ Ideas parked for later, roughly in the order they came up.
 
 ## Done
 
+- A toy shop with a foam bat, a zapper and water balloons.
+- A taxi service, parcel and pizza delivery rounds, a post office, and six kinds of fish.
+- A taxi, SUV, limousine, quad bike, go-kart and jet ski; footpaths round Old Town's plaza.
 - Bridges raised on approaches so boats pass underneath.
 - A relay for play across networks, steadier motion for joined players, other players' fishing floats, and a version check on joining.
 - Hairstyles, saved outfits, text entry without a keyboard, and switching character from the game menu.

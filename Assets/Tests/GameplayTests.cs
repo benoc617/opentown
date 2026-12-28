@@ -1612,5 +1612,35 @@ namespace OpenTown.Tests
             Assert.That((player.Pack.Count(Item.Parcel), post.NextStop(player), player.Status), Is.EqualTo((0, (Vector3?)null, (string)null)));
             Assert.That(player.Cash - Player.StartingCash, Is.InRange(DeliveryJob.Stops * DeliveryJob.Pay + 50, DeliveryJob.Stops * DeliveryJob.Pay + 60));
         }
+
+        [UnityTest]
+        public IEnumerator ToysFromTheToyShopKnockPeopleAbout()
+        {
+            var player = game.Players[0];
+            player.Teleport(game.Layout.ToyCounter, 0);
+            yield return null;
+            Assert.That(player.Prompt, Is.EqualTo("Buy foam bat $30"));
+            yield return Tap(keys.enterKey);
+            Assert.That((player.Pack.Right, player.Cash), Is.EqualTo(((Item?)Item.FoamBat, Player.StartingCash - 30)));
+
+            // Out on the street with someone standing ahead: the bat reaches arm's length, the zapper a long way,
+            // and a balloon bursts where it lands.
+            var target = game.Summon(0, 5, waiting: true);
+            IEnumerator Use(Item toy, float ahead, float wait)
+            {
+                player.Teleport(openRoad, 90);
+                target.Teleport(openRoad + Vector3.right * ahead, 270);
+                player.Pack.Hold(null, toy);
+                yield return new WaitForSeconds(1.5f);
+                yield return Tap(keys.rKey);
+                yield return new WaitForSeconds(wait);
+            }
+            yield return Use(Item.FoamBat, 1.5f, 0.1f);
+            Assert.That((target.Health, target.Tumbling), Is.EqualTo((Character.MaxHealth - Player.BatDamage, true)));
+            yield return Use(Item.Zapper, 14, 0.1f);
+            Assert.That(target.Health, Is.EqualTo(Character.MaxHealth - Player.BatDamage - Player.ZapDamage));
+            yield return Use(Item.Balloon, 17, 1.8f);
+            Assert.That((target.Health, player.Pack.Right, player.Health), Is.EqualTo((Character.MaxHealth - Player.BatDamage - Player.ZapDamage - Player.SplashDamage, (Item?)null, Character.MaxHealth)));
+        }
     }
 }
