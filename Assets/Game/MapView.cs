@@ -160,7 +160,6 @@ namespace OpenTown
 
         public Vector2 ScreenAt(Vector3 world) => camera.WorldToScreenPoint(world);
 
-        /// Call once a frame after the player has moved.
         /// Turns the map's own camera on or off.
         public void Enable(bool on) => camera.enabled = on;
 

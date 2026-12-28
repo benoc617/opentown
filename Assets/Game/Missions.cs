@@ -75,8 +75,6 @@ namespace OpenTown
 
         public Mission Current(Player player) => runs.TryGetValue(player, out var run) ? run.Mission : null;
 
-        /// What this player's mission is asking for right now, or null when they have none.
-        public string Asking(Player player) => runs.TryGetValue(player, out var run) && run.At >= 0 ? run.Steps[run.At].Text : null;
 
         /// The first mission is always open; each of the others opens when the one before it is done.
         public bool Open(Player player, Mission mission)

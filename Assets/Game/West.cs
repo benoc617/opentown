@@ -12,7 +12,6 @@ namespace OpenTown
         static readonly Color mud = new(0.5f, 0.45f, 0.34f), water = new(0.22f, 0.5f, 0.74f, 0.6f), stone = new(0.72f, 0.71f, 0.68f),
             steel = new(0.32f, 0.36f, 0.42f), red = new(0.75f, 0.25f, 0.2f);
 
-        public static bool InRiver(Vector3 point) => point.x > RiverWest + BankWidth && point.x < RiverEast - BankWidth;
 
         /// Adds the district's junctions after everything already in the network, and joins them to the
         /// grid's west column over the bridges.

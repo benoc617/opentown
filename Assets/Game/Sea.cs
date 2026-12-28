@@ -52,8 +52,6 @@ namespace OpenTown
             Areas.Add(area);
         }
 
-        /// How deep the sea bed is at a given X; zero at the shore.
-        public static float Bed(float x) => -Mathf.Max(0, x - Town.Shore) * Town.SeaDepth / (Town.HalfSize - Town.Shore);
 
         /// The stocked area a cast at this point would land in, if any.
         public FishingArea AreaAt(Vector3 point)

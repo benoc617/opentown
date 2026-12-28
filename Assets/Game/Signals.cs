@@ -8,8 +8,9 @@ namespace OpenTown
     /// What a pedestrian sign shows: walk, a flashing warning to finish crossing, or wait.
     public enum Crossing { Walk, Hurry, Wait }
 
-    /// Traffic lights and walk signs for the grid's intersections, all running on one clock.
-    /// North-south traffic goes, then east-west, each with a walk phase for people crossing the other street.
+    /// Traffic lights and walk signs for every signalled junction, all running on one clock. Each junction's
+    /// main street goes, then the street crossing it, each with a walk phase for people crossing the other.
+    /// "NorthSouth" in names here means the main street (`RoadGraph.Axis`), as it was on the grid.
     public class Signals : MonoBehaviour
     {
         public const float Green = 20, Yellow = 2.5f, AllRed = 1.5f;

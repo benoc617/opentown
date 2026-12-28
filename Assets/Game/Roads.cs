@@ -8,6 +8,8 @@ namespace OpenTown
     public class RoadGraph
     {
         public const float HalfWidth = 5, WalkOffset = 7, Lane = 2.5f;
+        /// From a road's centre to the back edge of its sidewalk.
+        public const float Kerb = WalkOffset + 1.25f;
 
         public readonly List<Vector3> Nodes = new();
         public readonly List<List<int>> Links = new();
@@ -24,7 +26,7 @@ namespace OpenTown
         public struct WalkLink
         {
             public int To;
-            /// A crossing governed by a walk sign, and whether the road it crosses runs north to south.
+            /// A crossing governed by a walk sign, and whether the road it crosses is the junction's main street.
             public bool Signalled, CrossesNorthSouth;
         }
 
@@ -46,17 +48,15 @@ namespace OpenTown
             return Nodes.Count - 1;
         }
 
-        /// One-way streets, by their place in Edges, and the name of each street that has one.
+        /// One-way streets, by their place in Edges.
         public readonly HashSet<int> OneWayEdges = new();
-        public readonly Dictionary<int, string> Names = new();
 
         /// A street between two junctions, with a surface and sidewalks. One way, traffic may only go from a to b.
-        public void Link(int a, int b, bool oneWay = false, string name = null)
+        public void Link(int a, int b, bool oneWay = false)
         {
             Links[a].Add(b);
             if (oneWay) OneWayEdges.Add(Edges.Count);
             else Links[b].Add(a);
-            if (name != null) Names[Edges.Count] = name;
             Edges.Add((a, b));
         }
 

@@ -11,6 +11,8 @@ namespace OpenTown
     [Serializable]
     public class CharacterSave
     {
+        /// The most one character can own: two garage spots, and one each on the roof, stand, slip and driveway.
+        public const int MaxVehicles = 6;
         public const int Current = 2;
 
         public int Version = Current;
@@ -45,8 +47,8 @@ namespace OpenTown
             if (Right >= 0 && !Real((Item)Right)) Right = -1;
             Pack = Pack.Where(Real).Take(Inventory.Capacity).ToList();
             Upgrades = Upgrades.Where(Real).ToList();
-            Vehicles = Vehicles.Where(Real).Take(4).ToList();
-            Garage = Garage.Where(saved => saved?.Tuning != null && Real(saved.Kind)).Take(4).ToList();
+            Vehicles = Vehicles.Where(Real).Take(MaxVehicles).ToList();
+            Garage = Garage.Where(saved => saved?.Tuning != null && Real(saved.Kind)).Take(MaxVehicles).ToList();
             return this;
         }
     }
@@ -80,14 +82,14 @@ namespace OpenTown
             return found.OrderByDescending(save => save.Played).ToList();
         }
 
-        /// Writes beside the old file first, so a crash mid-write can't leave a broken save.
+        /// Writes beside the old file and swaps the two, so a crash mid-write can't leave a broken save.
         public static void Write(CharacterSave save)
         {
             Directory.CreateDirectory(Folder);
-            var draft = Path(save.Id) + ".new";
+            string file = Path(save.Id), draft = file + ".new";
             File.WriteAllText(draft, JsonUtility.ToJson(save, true));
-            File.Copy(draft, Path(save.Id), true);
-            File.Delete(draft);
+            if (File.Exists(file)) File.Replace(draft, file, null);
+            else File.Move(draft, file);
         }
 
         public static void Delete(string id) => File.Delete(Path(id));

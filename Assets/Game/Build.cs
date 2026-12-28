@@ -14,8 +14,6 @@ namespace OpenTown
 
         static readonly Dictionary<Color, Material> materials = new();
         static readonly Dictionary<string, Mesh> lathes = new();
-        // A primitive's built-in default material doesn't render in URP player builds.
-        /// Any colour with alpha below one is drawn with the see-through glass material.
         public static readonly Color Glass = new(0.6f, 0.8f, 0.95f, 0.3f);
 
         static Material paint, glass;
@@ -54,6 +52,8 @@ namespace OpenTown
             }
         }
 
+        /// One shared material per colour. They come from the Paint and Glass assets because a primitive's own
+        /// default material doesn't render in URP player builds; alpha below one picks the see-through one.
         public static Material Paint(Color color)
         {
             if (paint == null) (paint, glass) = (Resources.Load<Material>("Paint"), Resources.Load<Material>("Glass"));

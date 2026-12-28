@@ -4,6 +4,7 @@ using UnityEngine;
 
 namespace OpenTown
 {
+    /// Saved as numbers: add at the end.
     public enum Item { FishingPole, Fish, Burger, Fries, Drink, Apple, Bread, Milk, Coffee, Cake, Sandwich, Trout, Bass, Tuna, Pike, Catfish, Parcel, Pizza, FoamBat, Zapper, Balloon }
 
     public static class Items
@@ -21,7 +22,7 @@ namespace OpenTown
 
         public static bool IsFish(Item item) => FishPrice(item) > 0;
 
-        /// What a shop sells is carried in the hands to whoever ordered it; it never goes in the backpack.
+        /// Whether it can go in the backpack. A counter job's goods can't: they are carried to whoever ordered them.
         public static bool Stows(Item item) => IsFish(item) || item is Item.FishingPole or Item.Parcel or Item.Pizza or Item.FoamBat or Item.Zapper or Item.Balloon;
 
         /// A small model of the item, about hand-sized, as a child of the given parent.

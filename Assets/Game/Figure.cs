@@ -5,6 +5,7 @@ using UnityEngine;
 
 namespace OpenTown
 {
+    /// Slot and Style are saved as numbers: add at the end.
     public enum Slot { Hat, Top, Bottom, Shoes }
     public enum Style { Cap, Beanie, SunHat, TShirt, LongSleeve, Jacket, Dress, Pants, Shorts, Skirt, Sneakers, Boots }
     public enum Pose { Stand, Walk, Sit, Ride, Climb, Tumble, Down }

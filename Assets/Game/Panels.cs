@@ -22,7 +22,7 @@ namespace OpenTown
         public int Choice;
     }
 
-    /// The panels a player can open: the appearance editor, the wardrobe, the clothes store and the character list.
+    /// Every panel a player can open, each built by one method here.
     public static class Panels
     {
         static readonly string[] heights = { "Short", "Shorter", "Medium", "Taller", "Tall" }, builds = { "Slim", "Lean", "Medium", "Solid", "Broad" };

@@ -17,7 +17,8 @@ namespace OpenTown
         public System.Func<Player, Item, bool> Receive;
     }
 
-    /// Things a player can buy for their home from its computer.
+    /// Things a player can buy for their home from its computer. Saved as numbers and sent as bits of one
+    /// byte: add at the end, eight at most.
     public enum Upgrade { Refrigerator, Couch, TV, GarageSpot }
 
     public static class Upgrades
@@ -74,7 +75,7 @@ namespace OpenTown
         public readonly List<Tower> Towers = new();
         public readonly List<Door> Doors = new();
         public readonly List<Elevator> Elevators = new();
-        /// Places the map cursor can jump to, and volumes besides homes where nothing takes damage.
+        /// Places the map cursor can jump to.
         public readonly List<Vector3> Landmarks = new();
         /// Names that hang over places in the world and show to anyone close by.
         public readonly List<(Vector3 at, string text)> Names = new();

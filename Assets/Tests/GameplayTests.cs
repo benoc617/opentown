@@ -1027,7 +1027,7 @@ namespace OpenTown.Tests
             yield return Tap(keys.enterKey);
             var stood = player.transform.position;
 
-            // Name row: D picks the first ready-made name, E starts typing, Enter ends it.
+            // Name row: D picks the first ready-made name, Enter starts typing and ends it.
             yield return Tap(keys.dKey);
             yield return Tap(keys.enterKey);
             InputSystem.QueueTextEvent(keys, 'x');
@@ -1196,7 +1196,7 @@ namespace OpenTown.Tests
                 vehicle.Place(new Vector3(0, 0, -150), 0);
                 yield return new WaitForSeconds(1);
             }
-            // Each reaches its own model's top speed, and the sport models' is half as much again.
+            // Each reaches its own model's top speed, and the sport models' is well above the plain ones'.
             Assert.That(reached.Select(entry => entry.Value / VehicleSpecs.Of(entry.Key).TopSpeed), Has.All.EqualTo(1).Within(0.05f));
             Assert.That((reached[VehicleKind.SportsCar] > reached[VehicleKind.Car] * 1.3f, reached[VehicleKind.SportBike] > reached[VehicleKind.Motorcycle] * 1.3f),
                 Is.EqualTo((true, true)));

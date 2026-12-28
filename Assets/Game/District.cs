@@ -46,7 +46,7 @@ namespace OpenTown
         public void Roads(RoadGraph roads)
         {
             Node = Map.nodes.Select(node => node.existing >= 0 ? node.existing : roads.Add(new Vector3(node.x, 0, node.z), node.signal)).ToArray();
-            foreach (var road in Map.roads) roads.Link(Node[road.a], Node[road.b], road.oneWay, road.name);
+            foreach (var road in Map.roads) roads.Link(Node[road.a], Node[road.b], road.oneWay);
         }
 
         /// Puts up the buildings and street furniture. The roads must be in the network and finished.
@@ -105,7 +105,7 @@ namespace OpenTown
         /// The lawn, steps and clock tower in front of City Hall, and a second notice board on the lawn.
         static void CityHall(Transform town, TownLayout layout, Vector3 at, Vector2[] corners, float height)
         {
-            float front = at.x + corners.Min(corner => corner.x), kerb = -120 + RoadGraph.WalkOffset + 1.25f;
+            float front = at.x + corners.Min(corner => corner.x), kerb = Town.RoadLines[0] + RoadGraph.Kerb;
             float south = at.z + corners.Min(corner => corner.y), north = at.z + corners.Max(corner => corner.y);
             Build.Part(town, PrimitiveType.Cube, new Vector3((front + kerb) / 2, 0.012f, (south + north) / 2), new Vector3(front - kerb, 0.02f, north - south), lawn);
             Build.Part(town, PrimitiveType.Cube, new Vector3((front + kerb) / 2, Town.PavingHeight, at.z), new Vector3(front - kerb, 0.04f, 4), paving);
@@ -122,7 +122,7 @@ namespace OpenTown
         {
             var roads = layout.Roads;
             Vector3 from = roads.Nodes[Node[Map.alley.a]], to = roads.Nodes[Node[Map.alley.b]];
-            float kerb = RoadGraph.WalkOffset + 1.25f, near = from.x + kerb, far = to.x - kerb, painted = Mathf.Min(26, far - near);
+            float near = from.x + RoadGraph.Kerb, far = to.x - RoadGraph.Kerb, painted = Mathf.Min(26, far - near);
             Build.Part(town, PrimitiveType.Cube, new Vector3((near + far) / 2, Town.PavingHeight, from.z), new Vector3(far - near, 0.04f, 4.6f), paving);
             roads.Path(new Vector3(from.x + RoadGraph.WalkOffset, 0, from.z), new Vector3(to.x - RoadGraph.WalkOffset, 0, to.z));
             for (var panel = 0; panel * 2 < painted; panel++)

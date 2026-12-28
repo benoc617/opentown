@@ -18,7 +18,6 @@ namespace OpenTown
         public int Floors { get; private set; }
         public float RoofHeight => Floors * Storey;
         public Elevator Lift { get; private set; }
-        public Door RoofDoor { get; private set; }
         /// Where the first flight of stairs starts, and where the last one comes out under the roof hut.
         public Vector3 StairFoot => Center + new Vector3(LaneA, 0, -8);
         public Vector3 RoofLanding => Center + new Vector3(Lane(Floors - 1), RoofHeight, TopEnd(Floors - 1) + (Rises(Floors - 1) ? 0.7f : -0.7f));
@@ -246,7 +245,7 @@ namespace OpenTown
             Build.Wall(root, new Vector3(-Half, 0, -Half + 0.1f), new Vector3(CoreEdge, 0, -Half + 0.1f), bottom, top, 0.2f, paint);
             Build.Wall(root, new Vector3(-Half + 0.1f, 0, -Half), new Vector3(-Half + 0.1f, 0, FlightHigh + 1.4f), bottom, top, 0.2f, paint);
             Slab(-Half, CoreEdge + 0.1f, -Half, FlightHigh + 1.5f, top + 0.2f, concrete);
-            RoofDoor = Door.Create(layout, Center + new Vector3(CoreEdge, bottom + 1.1f, doorway), new Vector3(0.1f, 2.2f, 1.2f), Vector3.forward, awning);
+            Door.Create(layout, Center + new Vector3(CoreEdge, bottom + 1.1f, doorway), new Vector3(0.1f, 2.2f, 1.2f), Vector3.forward, awning);
         }
     }
 }

@@ -463,7 +463,6 @@ namespace OpenTown
             foreach (var other in Vehicles) other.Damage(Force(other.transform.position));
         }
 
-        /// One player per connected gamepad; with none, a single keyboard player. Each gets a home and a bicycle.
         /// Keeps one player at this device for each gamepad (one for the keyboard when there are none),
         /// in whatever homes those on other devices have left free.
         void SyncPlayers()
@@ -550,10 +549,11 @@ namespace OpenTown
             if (!Saves.On || player.SaveId == null || player.Job != null || player.Remote != null) return;
             var record = Record(player);
             if (written.TryGetValue(player, out var last) && last == record) return;
-            written[player] = record;
             var save = JsonUtility.FromJson<CharacterSave>(record);
             save.Played = System.DateTime.UtcNow.Ticks;
             Saves.Write(save);
+            // Only once it is on disk, so a write that fails is tried again.
+            written[player] = record;
         }
 
         public void SaveAll()

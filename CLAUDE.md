@@ -19,9 +19,11 @@ Use the `unity` CLI (Homebrew cask `unity-cli`). Batch commands need the editor 
 
 ```bash
 unity build . --target iOS --execute-method Builder.IosSimulator   # Xcode project in Builds/iOS-Simulator (IosDevice for a real iPad)
-unity test . --mode PlayMode   # all gameplay tests, about a minute; writes test-results.xml (ignored)
+unity test . --mode PlayMode   # all gameplay tests, about six minutes; writes test-results.xml (ignored)
 unity build . --target StandaloneOSX -o "$PWD/Builds/Mac/OpenTown.app"
 ```
+
+`docs/runbook.md` has the full steps for each of these, plus the iPad simulator, online play, the relay and re-importing the map.
 
 To look at the running game, drive the editor through the Pipeline package:
 
@@ -72,6 +74,8 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Toys.cs` — the foam bat, zapper and water balloons (`Player.Swing`, `Zap`, `Throw`) and the short-lived `Effect`s they leave.
   - `Blast.cs` — the explosion effect. `Game.Explode` applies the damage; `Game.Upkeep` keeps the town stocked.
   - `Controls.cs` — reads gamepad and keyboard directly.
+- `Assets/Editor/Builder.cs` — `Builder.IosSimulator` and `Builder.IosDevice`, the iOS build entry points the `unity` CLI calls.
+- `Tools/` — `relay.py` (the relay for play across networks) and `osm_import.py` (the map importer). `MapData/` holds the importer's inputs.
 - `Assets/Tests/` — PlayMode tests that drive real input through `InputTestFixture`.
 - `Assets/Scenes/SampleScene.unity` — template scene; the game does not depend on its contents.
 

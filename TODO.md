@@ -22,7 +22,7 @@ Ideas parked for later, roughly in the order they came up.
 16. Old Town, further: something to do in the halls (they hold exhibits and benches), and interiors for the round, triangular and L-shaped buildings.
 
 17. Characters, further: face shapes; more hairstyles; naming saved outfits.
-18. A data-driven town and an OpenStreetMap import: see `docs/world-model.md` for the audit, the staged path and the decisions.
+18. A data-driven town and an OpenStreetMap import: the first slice of Central Square is in. Next: bridges for Western Avenue and River Street, the rest of The Port, the remaining one-way streets, narrow shop interiors, a venue job, basketball, the subway, and the same data model for the rest of the town. See `docs/cambridge-plan.md` and `docs/world-model.md`.
 19. Saves that sync between devices (iCloud, Steam Cloud). They are local files for now.
 
 ## Done

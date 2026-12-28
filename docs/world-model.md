@@ -5,6 +5,20 @@ path to a town that is described by data. Written from the code at commit `f55a5
 boats, Old Town signals and prism-building interiors being added now are not described, only where
 they would slot in.
 
+## Since this was written
+
+The audit below describes the code as it stood on 27 December 2026. Since then:
+
+- The world runs further south (`Town.South`), and the first imported district stands there: Central
+  Square, built by `District.cs` from `Resources/Maps/central.json`. That is a narrow version of
+  stages 1, 2 and 8 for one district only; the rest of the town is still built by code.
+- `RoadGraph.Link` takes a one-way flag and a street name, so a one-way street now has a surface and
+  sidewalks. `OneWay` remains for the roundabout's lanes.
+- `Build.Block` builds on any outline that doesn't cross itself; `Build.Prism` still needs a convex one.
+- `Tools/osm_import.py` is the importer, for that district's needs only.
+
+`docs/cambridge-plan.md` has the plan and what the first slice did.
+
 ## The short version
 
 - The town is **code, not data**. `Town.Create` and its helpers place every road, building and bench

@@ -55,7 +55,8 @@ namespace OpenTown
             }
         }
 
-        /// Lays the district's road surfaces and puts up its buildings. Roads must already be in the network.
+        /// Lays the surface of every road from firstEdge on (Old Town's, the west bank's and any district's), then
+        /// puts up Old Town's buildings. Roads must already be in the network.
         public static void Create(Transform town, TownLayout layout, int firstEdge)
         {
             var roads = layout.Roads;
@@ -91,7 +92,7 @@ namespace OpenTown
             }
             // Asphalt lies over paving, so a sidewalk never shows on top of a street it meets. At each junction
             // a disc of paving rounds off the sidewalk corners and a disc of asphalt fills the middle.
-            var kerb = RoadGraph.WalkOffset + 1.25f;
+            var kerb = RoadGraph.Kerb;
             for (var node = Town.RoadLines.Length * Town.RoadLines.Length; node < roads.Nodes.Count; node++)
             {
                 Build.Part(town, PrimitiveType.Cylinder, roads.Nodes[node] + Vector3.up * Town.PavingHeight, new Vector3(kerb * 2, 0.02f, kerb * 2), paving);
@@ -152,7 +153,6 @@ namespace OpenTown
             foreach (var degrees in new[] { 0f, 90, 180, 270 }) Furniture.Bench(town, layout, Around(degrees, Circle + 3), degrees + 180);
         }
 
-        /// One of five shapes in turn, turned to face the plaza.
         /// A six- or eight-sided building whose ground floor is one open hall: a doorway on the side facing the
         /// plaza, glass round the rest, and things on plinths to look at. The floors above are solid.
         static void Hall(Transform town, TownLayout layout, Vector3 at, float degrees, int sides, float radius, float height, Color paint, int index)

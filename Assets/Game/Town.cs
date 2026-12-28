@@ -19,8 +19,6 @@ namespace OpenTown
         /// The buildings fitted out as workplaces: the one nearest the sea and the one north of the homes.
         public static readonly Vector3 FishMarketSite = new(102, 0, 42), DinerSite = new(-78, 0, 42), GrocerySite = new(42, 0, -18), ClothesSite = new(42, 0, 42), AutoSite = new(42, 0, -42), PostSite = new(102, 0, -78), ToySite = new(-78, 0, -78);
 
-        /// True over water deep enough to fish in.
-        public static bool InSea(Vector3 point) => point.x > Shore + 3.5f && point.x < HalfSize && point.z > South && point.z < North;
         public const float ShopHalf = 9, DoorWidth = 3;
         /// Heights of the thin slabs on the ground: paving lowest, asphalt over it, painted markings on top.
         public const float PavingHeight = 0.02f, RoadHeight = 0.03f, MarkingHeight = 0.04f;
@@ -33,8 +31,8 @@ namespace OpenTown
         const float FloorSpacing = 3.5f;
 
         static readonly Color grass = new(0.36f, 0.62f, 0.33f), park = new(0.45f, 0.72f, 0.38f),
-            asphalt = new(0.25f, 0.26f, 0.28f), paving = new(0.7f, 0.7f, 0.68f), trunk = new(0.45f, 0.3f, 0.18f),
-            leaves = new(0.2f, 0.5f, 0.25f), glass = new(0.35f, 0.5f, 0.66f), steel = new(0.3f, 0.3f, 0.33f),
+            asphalt = new(0.25f, 0.26f, 0.28f), paving = new(0.7f, 0.7f, 0.68f),
+            glass = new(0.35f, 0.5f, 0.66f), steel = new(0.3f, 0.3f, 0.33f),
             block = new(0.55f, 0.55f, 0.6f), sand = new(0.87f, 0.8f, 0.58f), sea = new(0.2f, 0.48f, 0.78f, 0.6f);
 
         static readonly Color[] paints =
@@ -52,7 +50,6 @@ namespace OpenTown
             var town = Build.Group(root, "Town");
             var layout = new TownLayout { Moving = Build.Group(root, "Moving") };
             var beach = HalfSize - Shore;
-            // Grass either side of the river: from its east bank to the shore, and from the world's edge to its west bank.
             // Grass in rectangles (X from, to; Z from, to): east of the river whole, west of it laid round the lake.
             var lake = Water.Lake;
             foreach (var (west, east, south, north) in new[]
@@ -219,7 +216,7 @@ namespace OpenTown
                     Tree(town, new Vector3(along, 0, North - 20));
                 }
                 Tree(town, new Vector3(WestEdge + 20, 0, along));
-                // The old west tree line stays, except where a bridge road now runs through it.
+                // A tree line along the river's east side, broken where a bridge road runs through it.
                 if (System.Array.TrueForAll(West.Bridges, z => Mathf.Abs(along - z) > 12)) Tree(town, new Vector3(-170, 0, along));
             }
 
