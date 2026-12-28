@@ -150,9 +150,9 @@ namespace OpenTown
                 return;
             }
             var target = transform.position + Vector3.ProjectOnPlane(Facing, Vector3.up).normalized * CastDistance;
-            if (!Town.InSea(target))
+            if (Water.Depth(target) <= 0)
             {
-                Say("Cast into the sea to fish");
+                Say("Cast into the water to fish");
                 return;
             }
             fishingIn = game.Layout.Sea.AreaAt(target);

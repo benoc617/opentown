@@ -129,9 +129,9 @@ namespace OpenTown.Tests
         /// A vehicle of this kind on the grass by the park, created the first time it is asked for.
         Vehicle Parked(VehicleKind kind)
         {
-            // The first five kinds are 12 m apart; the later, narrower ones go in the gaps between them.
-            var slot = (int)kind < 5 ? (int)kind : (int)kind - 4.5f;
-            var bay = new Vector3(-42 + 12 * slot, 0, kind == VehicleKind.Helicopter ? -40 : -12);
+            // The first five kinds are 12 m apart along the park's edge; later ones go in the gaps and inside the park.
+            var extra = new[] { new Vector3(-36, 0, -12), new Vector3(-24, 0, -12), new Vector3(-12, 0, -12), new Vector3(0, 0, -12), new Vector3(-46, 0, -20), new Vector3(-14, 0, -20) };
+            var bay = (int)kind >= 5 ? extra[(int)kind - 5] : new Vector3(-42 + 12 * (int)kind, 0, kind == VehicleKind.Helicopter ? -40 : -12);
             if (!parked.ContainsKey(kind)) parked[kind] = Vehicle.Spawn(game, kind, bay, 0);
             return parked[kind];
         }
@@ -499,7 +499,7 @@ namespace OpenTown.Tests
         public IEnumerator PlayersStartWithAnIndestructibleBicycleAtTheirStand()
         {
             var player = game.Players[0];
-            var bicycle = game.Vehicles.Single();
+            var bicycle = game.Vehicles.Single(v => !v.Floats);
             var stand = player.Home.BikeStand;
             Assert.That((bicycle.Kind, bicycle.Owner), Is.EqualTo((VehicleKind.Bicycle, player)));
             Assert.That(bicycle.transform.position, Is.EqualTo(stand).Using(new Vector3EqualityComparer(1)));
@@ -568,9 +568,12 @@ namespace OpenTown.Tests
 
             player.Spend(player.Cash);
             Assert.That(game.PriceTags.Select(tag => tag.text), Is.EqualTo(new[]
-                { "Bicycle  $100", "Motorcycle  $1,000", "Sport bike  $4,000", "Car  $3,000", "Sports car  $8,000", "Truck  $5,000", "Helicopter  $10,000" }));
+                {
+                    "Bicycle  $100", "Motorcycle  $1,000", "Sport bike  $4,000", "Car  $3,000", "Sports car  $8,000", "Truck  $5,000", "Helicopter  $10,000",
+                    "Scooter  $600", "Pickup  $4,000", "Van  $4,500", "Bus  $9,000", "Rowboat  $500", "Speedboat  $6,000",
+                }));
             yield return Shop(VehicleKind.Car, "Not enough cash");
-            Assert.That(game.Vehicles.Select(v => v.Kind), Is.EqualTo(new[] { VehicleKind.Bicycle }));
+            Assert.That(game.Vehicles.Where(v => !v.Floats).Select(v => v.Kind), Is.EqualTo(new[] { VehicleKind.Bicycle }));
 
             player.Earn(Game.Price(VehicleKind.Car) + Game.Price(VehicleKind.Helicopter));
             yield return Shop(VehicleKind.Car, "Buy Car $3000");
@@ -762,7 +765,7 @@ namespace OpenTown.Tests
 
             player.Teleport(openRoad, 90);
             yield return Tap(keys.rKey);
-            Assert.That((player.Fishing, player.Message), Is.EqualTo((false, "Cast into the sea to fish")));
+            Assert.That((player.Fishing, player.Message), Is.EqualTo((false, "Cast into the water to fish")));
 
             player.Teleport(new Vector3(Town.Shore, 0, 0), 90);
             yield return Tap(keys.rKey);
@@ -1332,7 +1335,8 @@ namespace OpenTown.Tests
             Assert.That((game.Players.Count, guest.Look.Name, guest.Look.Hair, guest.Cash, guest.Index), Is.EqualTo((2, "Guest", 4, 321, 1)));
             var mine = device.Mine;
             Assert.That((device.IsClient, device.Players.Count, mine.Index, mine.Look.Name, mine.Cash, device.Townspeople.Count), Is.EqualTo((true, 2, 1, "Guest", 321, 0)));
-            Assert.That(device.Vehicles.Select(v => v.Kind), Is.EquivalentTo(game.Vehicles.Select(v => v.Kind)));
+            // Road vehicles all show up; the rowboats moored far off are only sent once someone is near them.
+            Assert.That(device.Vehicles.Where(v => !v.Floats).Select(v => v.Kind), Is.EquivalentTo(game.Vehicles.Where(v => !v.Floats).Select(v => v.Kind)));
             Assert.That(device.Vehicles.Any(v => v.Kind == VehicleKind.Car && Vector3.Distance(v.transform.position, car.transform.position) < 0.5f));
 
             // Its keys walk its player in the host's town, and its copy follows.
@@ -1412,6 +1416,39 @@ namespace OpenTown.Tests
             Release(mouse.leftButton, queueEventOnly: true);
             yield return null;
             Assert.That(player.Panel, Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator BoatsKeepToTheWaterAndAreBoardedFromDocks()
+        {
+            var player = game.Players[0];
+            // A rowboat waits at the first river dock. Boarded from the deck, it rows out and stays afloat.
+            var boat = game.Vehicles.First(v => v.Kind == VehicleKind.Rowboat);
+            var dock = game.Layout.Docks.OrderBy(d => Vector3.Distance(d.End, boat.transform.position)).First();
+            player.Teleport(dock.Nearest(boat.transform.position), 0);
+            yield return null;
+            Assert.That(player.Prompt, Is.EqualTo("Ride Rowboat"));
+            yield return Tap(keys.enterKey);
+            yield return Hold(keys.wKey, 4);
+            Assert.That(boat.transform.position.z - dock.End.z, Is.GreaterThan(8), "it rows up the river");
+            Assert.That(boat.transform.position.y, Is.EqualTo(Town.WaterLevel - Water.Draught).Within(0.15f));
+
+            // Turned at the bank, it stops in the shallows instead of climbing out.
+            yield return Hold(keys.spaceKey, 2);
+            boat.Place(boat.transform.position, 90);
+            yield return Hold(keys.wKey, 6);
+            Assert.That((boat.transform.position.x < West.RiverEast, boat.Health, Water.Depth(boat.transform.position) > 0), Is.EqualTo((true, boat.MaxHealth, true)));
+
+            // Getting out beside dry land puts the rower ashore, not in the water.
+            yield return Tap(keys.enterKey);
+            yield return new WaitForSeconds(0.5f);
+            Assert.That((player.Riding, Water.Depth(player.transform.position), player.Health), Is.EqualTo((false, 0f, Character.MaxHealth)));
+
+            // A bought boat is delivered to the buyer's own slip at the marina.
+            player.Earn(6000);
+            game.Buy(player, VehicleKind.Speedboat);
+            var mine = game.Vehicles.First(v => v.Kind == VehicleKind.Speedboat);
+            Assert.That((mine.Owner, Vector3.Distance(mine.transform.position, game.Layout.Slips[0]) < 0.5f), Is.EqualTo((player, true)));
         }
     }
 }

@@ -5,7 +5,7 @@ using UnityEngine;
 namespace OpenTown
 {
     /// New kinds go at the end: saves store these as numbers.
-    public enum VehicleKind { Car, Truck, Motorcycle, Helicopter, Bicycle, SportsCar, SportBike }
+    public enum VehicleKind { Car, Truck, Motorcycle, Helicopter, Bicycle, SportsCar, SportBike, Pickup, Van, Bus, Scooter, Rowboat, Speedboat }
 
     /// The parts the auto shop upgrades: top speed, acceleration, braking and turning, in that order.
     public enum Tune { Engine, Transmission, Brakes, Steering }
@@ -19,6 +19,8 @@ namespace OpenTown
         public Color Paint;
         public float Health = 100, TopSpeed, Acceleration, Braking = 30, Turning;
         public bool ShowsRider, Flies, Destructible = true;
+        /// A boat: it goes only where there is water under it. Oversize won't fit a garage. Silent has no engine.
+        public bool Floats, Oversize, Silent;
     }
 
     /// One vehicle's kind, paint and upgrades, as kept in a save and for a wreck's replacement.
@@ -69,11 +71,41 @@ namespace OpenTown
                 Health = 80, TopSpeed = 42, Acceleration = 22, Braking = 36, Turning = 150, ShowsRider = true,
             },
             [VehicleKind.Helicopter] = new() { Name = "Helicopter", Price = 10000, Size = new(2.2f, 2.4f, 4.6f), Paint = Paints[3].color, TopSpeed = 24, Acceleration = 14, Turning = 90, Flies = true },
+            [VehicleKind.Pickup] = new()
+            {
+                Name = "Pickup", Price = 4000, Size = new(2, 1.7f, 4.8f), Paint = Paints[8].color,
+                Health = 120, TopSpeed = 26, Acceleration = 12, Braking = 28, Turning = 100,
+            },
+            [VehicleKind.Van] = new()
+            {
+                Name = "Van", Price = 4500, Size = new(2.1f, 2.2f, 5), Paint = Paints[7].color,
+                Health = 130, TopSpeed = 22, Acceleration = 10, Braking = 26, Turning = 90,
+            },
+            [VehicleKind.Bus] = new()
+            {
+                Name = "Bus", Price = 9000, Size = new(2.6f, 3.1f, 9.5f), Paint = Paints[3].color,
+                Health = 200, TopSpeed = 18, Acceleration = 7, Braking = 20, Turning = 60, Oversize = true,
+            },
+            [VehicleKind.Scooter] = new()
+            {
+                Name = "Scooter", Price = 600, Size = new(0.7f, 1.2f, 1.8f), Paint = Paints[9].color,
+                Health = 70, TopSpeed = 18, Acceleration = 10, Braking = 26, Turning = 150, ShowsRider = true,
+            },
+            [VehicleKind.Rowboat] = new()
+            {
+                Name = "Rowboat", Price = 500, Size = new(1.5f, 0.7f, 3.4f), Paint = Paints[2].color,
+                TopSpeed = 6, Acceleration = 3, Braking = 6, Turning = 70, ShowsRider = true, Floats = true, Silent = true,
+            },
+            [VehicleKind.Speedboat] = new()
+            {
+                Name = "Speedboat", Price = 6000, Size = new(2.1f, 1.1f, 5.2f), Paint = Paints[7].color,
+                TopSpeed = 24, Acceleration = 10, Braking = 14, Turning = 80, ShowsRider = true, Floats = true,
+            },
             // Bicycles shrug off everything, so a player's first vehicle can't be lost.
             [VehicleKind.Bicycle] = new()
             {
                 Name = "Bicycle", Price = 100, Size = new(0.6f, 1.2f, 1.8f), Paint = Paints[5].color,
-                TopSpeed = 11, Acceleration = 8, Turning = 150, ShowsRider = true, Destructible = false,
+                TopSpeed = 11, Acceleration = 8, Turning = 150, ShowsRider = true, Destructible = false, Silent = true,
             },
         };
 
@@ -115,6 +147,7 @@ namespace OpenTown
         public bool Flies => Spec.Flies;
         public bool ShowsRider => Spec.ShowsRider;
         public bool Destructible => Spec.Destructible;
+        public bool Floats => Spec.Floats;
         public Vector3 Velocity => body.linearVelocity;
         public float HalfWidth => size.x / 2;
         public float HalfLength => size.z / 2;
@@ -164,7 +197,8 @@ namespace OpenTown
             vehicle.Kind = kind;
             var spec = vehicle.Spec = VehicleSpecs.Of(kind);
             (vehicle.bodyPaint, vehicle.size, vehicle.Health, vehicle.heading) = (paint ?? spec.Paint, spec.Size, spec.Health, heading);
-            if (kind != VehicleKind.Bicycle) vehicle.engine = Sound.Loop(vehicle.transform, spec.Flies);
+            if (!spec.Silent) vehicle.engine = Sound.Loop(vehicle.transform, spec.Flies);
+            if (spec.Floats) vehicle.GetComponent<Rigidbody>().useGravity = false;
             vehicle.model = Build.Group(vehicle.transform, "Model", Build.ActorLayer);
             vehicle.CreateModel();
 
@@ -263,7 +297,7 @@ namespace OpenTown
             LastCrash = $"{collision.collider.name} at {collision.GetContact(0).point:0.0}, normal {collision.GetContact(0).normal:0.00}, {impact:0} m/s";
             Sound.Play(Sfx.Crash, transform.position, impact / 20);
             // Nothing protects someone on a bicycle or motorcycle: a crash pitches them over the handlebars.
-            if (ShowsRider && Driver != null)
+            if (ShowsRider && !Floats && Driver != null)
                 Driver.Unseat((impact - CrashSpeed) * RiderDamage, transform.forward * (impact * 0.6f) + Vector3.up * 5);
             if (impact > CrashSpeed) Damage((impact - CrashSpeed) * CrashDamage);
         }
@@ -271,6 +305,18 @@ namespace OpenTown
         /// A clear spot beside the vehicle, or on top of it when both sides are blocked.
         public Vector3 ExitPoint()
         {
+            // From a boat the way off is onto a dock within a stride, or failing that the nearest dry ground.
+            if (Floats)
+            {
+                foreach (var dock in game.Layout.Docks)
+                    if (Vector3.Distance(dock.Nearest(transform.position), transform.position) < HalfLength + 3.5f) return dock.Nearest(transform.position);
+                for (var reach = 2f; reach <= 6; reach += 2)
+                for (var turn = 0; turn < 8; turn++)
+                {
+                    var ashore = transform.position + Quaternion.Euler(0, turn * 45, 0) * Vector3.forward * (HalfLength + reach);
+                    if (Water.Depth(ashore) <= 0) return new Vector3(ashore.x, 0, ashore.z);
+                }
+            }
             foreach (var side in new[] { transform.right, -transform.right })
             {
                 var point = transform.position + side * (HalfWidth + 1.2f);
@@ -302,6 +348,10 @@ namespace OpenTown
             }
             else
             {
+                // A hull can't leave the water: it noses up to the shallows and stops there.
+                var bow = body.position + transform.forward * (Mathf.Sign(Speed + drive * 0.01f) * (HalfLength + 0.6f));
+                if (Floats && Water.Depth(bow) < Water.Navigable) (Speed, drive) = (0, 0);
+                if (Floats) rise = (Town.WaterLevel - Water.Draught - body.position.y) * 4;
                 if (input.Jump) Speed = Mathf.MoveTowards(Speed, 0, Braking * step);
                 else if (Mathf.Abs(drive) > 0.05f) Speed += drive * Acceleration * step;
                 else Speed = Mathf.MoveTowards(Speed, 0, 6 * step);
@@ -317,7 +367,7 @@ namespace OpenTown
             body.linearVelocity = velocity;
             if (Mathf.Abs(Speed) > StrikeSpeed) Strike(velocity);
             // Water over the wheels floods the engine.
-            if (body.position.y + wheelTop < Town.WaterLevel) Damage(FloodRate * step);
+            if (!Floats && body.position.y + wheelTop < Town.WaterLevel) Damage(FloodRate * step);
         }
 
         /// Knocks down anyone on foot that the moving vehicle is about to touch.
@@ -513,6 +563,97 @@ namespace OpenTown
                     Build.Part(rotor, PrimitiveType.Cube, Vector3.zero, new Vector3(9, 0.05f, 0.32f), dark);
                     Build.Part(rotor, PrimitiveType.Cube, Vector3.zero, new Vector3(0.32f, 0.05f, 9), dark);
                     return;
+                case VehicleKind.Rowboat:
+                    // A clinker hull, two thwarts and a pair of oars resting on the gunwales.
+                    Ball(0, 0.28f, 0, 1.45f, 0.7f, 3.4f, bodyPaint);
+                    Box(0, 0.5f, 0, 1.2f, 0.16f, 2.9f, new Color(0.75f, 0.6f, 0.4f));
+                    Pair(0.7f, 0.56f, 0, 0.06f, 0.1f, 2.9f, trim);
+                    foreach (var z in new[] { -0.6f, 0.6f }) Box(0, 0.6f, z, 1.3f, 0.05f, 0.28f, new Color(0.6f, 0.45f, 0.28f));
+                    Pair(0.95f, 0.66f, 0.1f, 1.5f, 0.05f, 0.05f, new Color(0.6f, 0.45f, 0.28f));
+                    Pair(1.65f, 0.62f, 0.1f, 0.4f, 0.03f, 0.16f, new Color(0.6f, 0.45f, 0.28f));
+                    return;
+                case VehicleKind.Speedboat:
+                    // A planing hull with a foredeck, a raked screen, seats and an outboard on the transom.
+                    Ball(0, 0.35f, 0.3f, 2.05f, 0.9f, 4.9f, bodyPaint);
+                    Box(0, 0.5f, -1.2f, 1.9f, 0.6f, 2.6f, bodyPaint);
+                    Box(0, 0.83f, -1.2f, 1.6f, 0.06f, 2.3f, new Color(0.75f, 0.6f, 0.4f));
+                    Box(0, 0.83f, 1.2f, 1.7f, 0.08f, 2, trim);
+                    Box(0, 1.1f, 0.25f, 1.6f, 0.5f, 0.05f, glass, tilt: -35);
+                    Pair(1.03f, 0.6f, -0.2f, 0.02f, 0.16f, 4, Color.white);
+                    foreach (var z in new[] { -0.9f, -1.9f }) Box(0, 1, z, 1.4f, 0.3f, 0.5f, dark);
+                    Box(0, 0.9f, -2.75f, 0.5f, 0.7f, 0.5f, dark);
+                    Box(0, 1.28f, -2.75f, 0.56f, 0.12f, 0.6f, chrome);
+                    Box(0, 0.3f, -2.85f, 0.14f, 0.7f, 0.14f, dark);
+                    return;
+                case VehicleKind.Pickup:
+                    wheel = 0.44f;
+                    // A cab up front and an open bed with a tailgate behind.
+                    Box(0, 0.72f, 0, 1.96f, 0.5f, 4.8f, bodyPaint);
+                    Box(0, 1.3f, 0.75f, 1.9f, 0.7f, 1.7f, bodyPaint);
+                    Box(0, 1.42f, 0.75f, 1.92f, 0.36f, 1.4f, glass);
+                    Box(0, 1.68f, 0.75f, 1.94f, 0.06f, 1.76f, trim);
+                    Box(0, 1.02f, 1.95f, 1.9f, 0.12f, 0.9f, bodyPaint, tilt: 4);
+                    Pair(0.93f, 1.15f, -1.35f, 0.08f, 0.4f, 2.1f, bodyPaint);
+                    Box(0, 1.15f, -2.36f, 1.9f, 0.4f, 0.08f, bodyPaint);
+                    Box(0, 0.99f, -1.35f, 1.78f, 0.04f, 2, dark);
+                    Box(0, 0.7f, 2.41f, 1.2f, 0.26f, 0.03f, dark);
+                    Pair(0.72f, 0.78f, 2.41f, 0.36f, 0.16f, 0.04f, lamp);
+                    Pair(0.8f, 0.8f, -2.41f, 0.24f, 0.2f, 0.04f, red);
+                    Box(0, 0.48f, 2.43f, 2, 0.18f, 0.14f, chrome);
+                    Box(0, 0.48f, -2.43f, 2, 0.18f, 0.14f, chrome);
+                    Pair(1.05f, 1.3f, 1.45f, 0.14f, 0.12f, 0.06f, dark);
+                    break;
+                case VehicleKind.Van:
+                    wheel = 0.42f;
+                    // One tall box with a short sloping nose, a sliding door line and windows only up front.
+                    Box(0, 1.25f, -0.4f, 2.06f, 1.7f, 4.1f, bodyPaint);
+                    Box(0, 0.9f, 2.05f, 2.02f, 1, 0.9f, bodyPaint);
+                    Box(0, 1.72f, 1.78f, 1.9f, 0.7f, 0.06f, glass, tilt: -24);
+                    Pair(1.035f, 1.65f, 1.1f, 0.02f, 0.5f, 0.9f, glass);
+                    Pair(1.04f, 1.2f, -0.2f, 0.012f, 1.5f, 0.02f, dark);
+                    Pair(1.04f, 1.2f, -2.05f, 0.012f, 1.5f, 0.02f, dark);
+                    Pair(1.04f, 1.25f, 0.25f, 0.03f, 0.04f, 0.16f, chrome);
+                    Box(0, 2.13f, -0.4f, 2.1f, 0.06f, 4.14f, trim);
+                    Box(0, 0.8f, 2.51f, 1.3f, 0.28f, 0.03f, dark);
+                    Pair(0.78f, 0.9f, 2.51f, 0.34f, 0.18f, 0.04f, lamp);
+                    Pair(0.9f, 1.1f, -2.46f, 0.16f, 0.5f, 0.04f, red);
+                    Box(0, 1.25f, -2.46f, 0.02f, 1.6f, 0.02f, dark);
+                    Box(0, 0.45f, 2.52f, 2.1f, 0.18f, 0.12f, dark);
+                    Box(0, 0.45f, -2.48f, 2.1f, 0.18f, 0.12f, dark);
+                    Pair(1.12f, 1.6f, 1.7f, 0.14f, 0.2f, 0.06f, dark);
+                    break;
+                case VehicleKind.Bus:
+                    wheel = 0.52f;
+                    // A long body with a band of windows, two doors on the kerb side and a route board on the front.
+                    Box(0, 1.75f, 0, 2.56f, 2.5f, 9.5f, bodyPaint);
+                    Box(0, 3.03f, 0, 2.4f, 0.1f, 9.2f, Color.white);
+                    Box(0, 0.62f, 0, 2.58f, 0.3f, 9.52f, trim);
+                    Pair(1.285f, 2.15f, -0.3f, 0.02f, 0.9f, 8, glass);
+                    for (var post = 0; post < 7; post++) Pair(1.29f, 2.15f, -3.9f + post * 1.2f, 0.02f, 0.9f, 0.12f, bodyPaint);
+                    Box(0, 2.1f, 4.76f, 2.3f, 1.2f, 0.04f, glass);
+                    Box(0, 2.85f, 4.77f, 1.6f, 0.26f, 0.04f, dark);
+                    Box(0, 2.1f, -4.76f, 2.1f, 0.9f, 0.04f, glass);
+                    foreach (var z in new[] { 3.6f, -1.2f }) Box(1.29f, 1.5f, z, 0.02f, 2, 1, dark);
+                    Pair(0.9f, 0.95f, 4.77f, 0.4f, 0.2f, 0.04f, lamp);
+                    Pair(1, 1, -4.77f, 0.3f, 0.3f, 0.04f, red);
+                    Box(0, 0.5f, 4.8f, 2.6f, 0.22f, 0.14f, dark);
+                    Box(0, 0.5f, -4.8f, 2.6f, 0.22f, 0.14f, dark);
+                    Pair(1.45f, 2.3f, 4.5f, 0.16f, 0.4f, 0.08f, dark);
+                    break;
+                case VehicleKind.Scooter:
+                    wheel = 0.25f;
+                    // A step-through: leg shield, flat footboard, and a seat over the engine cover.
+                    Box(0, 0.75f, 0.5f, 0.42f, 0.8f, 0.08f, bodyPaint, tilt: -14);
+                    Box(0, 0.3f, 0.1f, 0.36f, 0.06f, 0.7f, dark);
+                    Ball(0, 0.56f, -0.45f, 0.46f, 0.5f, 0.9f, bodyPaint);
+                    Box(0, 0.86f, -0.42f, 0.3f, 0.1f, 0.66f, dark);
+                    Box(0, 1.12f, 0.42f, 0.05f, 0.34f, 0.05f, chrome, tilt: -14);
+                    Box(0, 1.18f, 0.4f, 0.62f, 0.05f, 0.05f, chrome);
+                    Pair(0.27f, 1.18f, 0.4f, 0.1f, 0.07f, 0.07f, dark);
+                    Ball(0, 1.02f, 0.58f, 0.2f, 0.18f, 0.12f, lamp);
+                    Box(0, 0.52f, 0.62f, 0.2f, 0.05f, 0.4f, bodyPaint, tilt: -10);
+                    Box(0, 0.62f, -0.9f, 0.14f, 0.07f, 0.04f, red);
+                    break;
                 case VehicleKind.SportsCar:
                     wheel = 0.38f;
                     // Low and wide: a sloping bonnet, a small cabin set back under a raked screen, and a rear wing.
@@ -586,7 +727,7 @@ namespace OpenTown
             }
             foreach (var x in new[] { -size.x / 2 + 0.1f, size.x / 2 - 0.1f })
             foreach (var z in new[] { -axle, axle })
-                Wheel(x, z, wheel, Kind == VehicleKind.Truck ? 0.34f : 0.24f);
+                Wheel(x, z, wheel, Kind is VehicleKind.Truck or VehicleKind.Bus ? 0.34f : 0.24f);
         }
     }
 }

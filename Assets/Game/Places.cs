@@ -59,7 +59,12 @@ namespace OpenTown
         public readonly List<Spot> Spots = new();
         public readonly List<Seat> Seats = new();
         public readonly List<(Vector3 center, Vector2 size, Color color)> Footprints = new();
-        public readonly List<(VehicleKind kind, Vector3 position)> Displays = new();
+        /// Vehicles for sale: where each stands, which way it faces, and where a buyer stands.
+        public readonly List<(VehicleKind kind, Vector3 position, float turn, Vector3 spot)> Displays = new();
+        public readonly List<Dock> Docks = new();
+        /// Each home's own mooring at the marina, and moorings round the river and lake with a rowboat for anyone.
+        public readonly List<Vector3> Slips = new(), Moorings = new();
+        public Dock Marina;
         public readonly List<Tower> Towers = new();
         public readonly List<Door> Doors = new();
         public readonly List<Elevator> Elevators = new();

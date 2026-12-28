@@ -2,8 +2,8 @@
 
 Ideas parked for later, roughly in the order they came up.
 
-1. More vehicle models (each is one entry in `VehicleSpecs` plus a model).
-2. More water: ponds, swimming (the river only drowns you), boats, and fishing in the river.
+1. More vehicle models still (each is one entry in `VehicleSpecs` plus a model).
+2. Water, further: bridges high enough for boats to pass under, fishing from a boat, swimming.
 3. Interiors for the remaining town buildings (one per block can be entered; the rest are solid with
    painted-on windows), and something to do on the upper floors.
 4. Friends: let a home's owner allow other players through their locked doors.
@@ -28,6 +28,8 @@ Ideas parked for later, roughly in the order they came up.
 
 ## Done
 
+- A lake, docks on the sea, river and lake, a rowboat and a speedboat, fishing in the river and lake.
+- A scooter, pickup, van and bus.
 - Online play on a local network: one device hosts, up to three more join with their own characters.
 - Touch controls and an iOS build that runs in the iPad simulator.
 - Old Town: a roundabout with a monument at the plaza, four buildings to go inside, and a café to work in.

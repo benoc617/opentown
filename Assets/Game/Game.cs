@@ -67,15 +67,22 @@ namespace OpenTown
         public static int Price(VehicleKind kind) => VehicleSpecs.Of(kind).Price;
 
         /// Where at home a kind of vehicle lives. Each place holds one.
-        enum Berth { Garage, Roof, Stand }
+        enum Berth { Garage, Roof, Stand, Slip, Drive }
 
-        static Berth BerthFor(VehicleKind kind) =>
-            VehicleSpecs.Of(kind).Flies ? Berth.Roof : kind == VehicleKind.Bicycle ? Berth.Stand : Berth.Garage;
+        static Berth BerthFor(VehicleKind kind)
+        {
+            var spec = VehicleSpecs.Of(kind);
+            return spec.Flies ? Berth.Roof : spec.Floats ? Berth.Slip : spec.Oversize ? Berth.Drive : kind == VehicleKind.Bicycle ? Berth.Stand : Berth.Garage;
+        }
+
+        /// Where a berth other than the garage is: the roof pad, the bicycle stand, the marina slip or the driveway.
+        Vector3 Spot(Home home, Berth berth) =>
+            berth == Berth.Roof ? home.Roof : berth == Berth.Stand ? home.BikeStand : berth == Berth.Slip ? Layout.Slips[home.Index] : home.Driveway;
 
         /// A free place for that berth at the home, or null when it is occupied.
         Vector3? Place(Home home, Berth berth)
         {
-            if (berth != Berth.Garage) return Clear(berth == Berth.Roof ? home.Roof : home.BikeStand) ? berth == Berth.Roof ? home.Roof : home.BikeStand : null;
+            if (berth != Berth.Garage) return Clear(Spot(home, berth), ClearSpot) ? Spot(home, berth) : null;
             foreach (var spot in home.GarageSpots)
                 if (Clear(spot, ClearSpot)) return spot;
             return null;
@@ -94,12 +101,12 @@ namespace OpenTown
             foreach (var other in FindObjectsByType<Camera>()) other.gameObject.SetActive(false);
             Layout = Town.Create(transform);
 
-            foreach (var (kind, position) in Layout.Displays)
+            foreach (var (kind, position, turn, spot) in Layout.Displays)
             {
-                Vehicle.SpawnDisplay(this, kind, position, 0);
+                Vehicle.SpawnDisplay(this, kind, position, turn);
                 Layout.Spots.Add(new Spot
                 {
-                    Position = position + Vector3.forward * 3.5f,
+                    Position = spot,
                     Label = player => Refusal(player, kind) ?? $"Buy {VehicleSpecs.Of(kind).Name} ${Price(kind)}",
                     Use = player => Buy(player, kind),
                 });
@@ -125,6 +132,8 @@ namespace OpenTown
             }
             SyncPlayers();
             Populate(Walkers, Drivers);
+            // A rowboat anyone may take waits at each river dock and on the lake.
+            foreach (var mooring in Layout.Moorings) Vehicle.Spawn(this, VehicleKind.Rowboat, mooring, 0);
             if (Notice != null) Mine.Say(Notice);
             Notice = null;
             if (hostAtStart) Net.Host(true);
@@ -272,7 +281,12 @@ namespace OpenTown
         {
             var berth = BerthFor(kind);
             var taken = Owned(player, berth).Count() >= Capacity(player.Home, berth) || Place(player.Home, berth) == null;
-            if (taken) return berth == Berth.Roof ? "Roof pad full" : berth == Berth.Stand ? "Bicycle stand full" : "Garage full";
+            if (taken)
+                return berth switch
+                {
+                    Berth.Roof => "Roof pad full", Berth.Stand => "Bicycle stand full", Berth.Slip => "Your marina slip is full",
+                    Berth.Drive => "Your driveway is full", _ => "Garage full",
+                };
             return player.Cash < Price(kind) ? "Not enough cash" : null;
         }
 
@@ -356,7 +370,7 @@ namespace OpenTown
             var home = owner.Home;
             var berth = BerthFor(kind);
             // A vehicle coming back to a garage that has filled up waits on the driveway.
-            var place = Place(home, berth) ?? (berth == Berth.Roof ? home.Roof : berth == Berth.Stand ? home.BikeStand : home.Driveway);
+            var place = Place(home, berth) ?? (berth == Berth.Garage ? home.Driveway : Spot(home, berth));
             var vehicle = Vehicle.Spawn(this, kind, place, home.Yaw + (berth == Berth.Stand ? 90 : 0));
             vehicle.Owner = owner;
             vehicle.Restore(saved);
@@ -499,8 +513,9 @@ namespace OpenTown
             _ => new Rect(index % 2 * 0.5f, index < 2 ? 0.5f : 0, 0.5f, 0.5f),
         };
 
+        /// A boat is reached from the dock beside it, which is further from its middle than a car's door is.
         public Vehicle FreeVehicleNear(Vector3 position, float reach) => Vehicles
-            .Where(v => v.Driver == null && v.Operable && Vector3.Distance(v.transform.position, position) < reach + v.HalfWidth)
+            .Where(v => v.Driver == null && v.Operable && Vector3.Distance(v.transform.position, position) < reach + (v.Floats ? v.HalfLength + 1 : v.HalfWidth))
             .OrderBy(v => Vector3.Distance(v.transform.position, position))
             .FirstOrDefault();
 

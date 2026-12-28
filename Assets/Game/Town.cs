@@ -50,8 +50,14 @@ namespace OpenTown
             var layout = new TownLayout { Moving = Build.Group(root, "Moving") };
             var beach = HalfSize - Shore;
             // Grass either side of the river: from its east bank to the shore, and from the world's edge to its west bank.
-            foreach (var (from, to) in new[] { (West.RiverEast, Shore), (WestEdge, West.RiverWest) })
-                Build.Part(town, PrimitiveType.Plane, new Vector3((from + to) / 2, 0, Center.z), new Vector3((to - from) / 10, 1, Length / 10), grass, solid: true);
+            // Grass in rectangles (X from, to; Z from, to): east of the river whole, west of it laid round the lake.
+            var lake = Water.Lake;
+            foreach (var (west, east, south, north) in new[]
+                     {
+                         (West.RiverEast, Shore, -HalfSize, North), (WestEdge, West.RiverWest, -HalfSize, lake.yMin), (WestEdge, West.RiverWest, lake.yMax, North),
+                         (WestEdge, lake.xMin, lake.yMin, lake.yMax), (lake.xMax, West.RiverWest, lake.yMin, lake.yMax),
+                     })
+                Build.Part(town, PrimitiveType.Plane, new Vector3((west + east) / 2, 0, (south + north) / 2), new Vector3((east - west) / 10, 1, (north - south) / 10), grass, solid: true);
             // A one-metre slab tilted so its top runs from the shore down to the sea bed.
             var slope = Mathf.Atan2(SeaDepth, beach) * Mathf.Rad2Deg;
             var bed = Build.Part(town, PrimitiveType.Cube, Vector3.zero, new Vector3(Mathf.Sqrt(beach * beach + SeaDepth * SeaDepth), 1, Length), sand, solid: true).transform;
@@ -164,6 +170,14 @@ namespace OpenTown
                 Home.Create(town, layout, home, lot, south ? 180 : 0);
             }
             Dealership(town, layout);
+            Water.Create(town, layout);
+            // Boats are sold from the water at the marina; the buyer stands on the pier beside them.
+            var boats = new[] { VehicleKind.Rowboat, VehicleKind.Speedboat };
+            for (var i = 0; i < boats.Length; i++)
+            {
+                var half = VehicleSpecs.Of(boats[i]).Size.z / 2;
+                layout.Displays.Add((boats[i], layout.Marina.Mooring(12 + i * 6, -1, half), 0, layout.Marina.Shore + Vector3.right * (12 + i * 6)));
+            }
             layout.Sea = Sea.Create(layout);
             layout.Landmarks.InsertRange(0, new[] { layout.Store, ParkCenter });
 
@@ -264,7 +278,13 @@ namespace OpenTown
 
             var kinds = new[] { VehicleKind.Bicycle, VehicleKind.Motorcycle, VehicleKind.SportBike, VehicleKind.Car, VehicleKind.SportsCar, VehicleKind.Truck, VehicleKind.Helicopter };
             var bays = new[] { -17.5f, -14.5f, -11.5f, -7.5f, -3, 2, 11 };
-            for (var i = 0; i < kinds.Length; i++) layout.Displays.Add((kinds[i], lot + new Vector3(bays[i], 0, -1)));
+            for (var i = 0; i < kinds.Length; i++) Show(kinds[i], lot + new Vector3(bays[i], 0, -1), 0);
+            // A second row out front; the bus stands side on, being longer than the row is deep.
+            Show(VehicleKind.Scooter, lot + new Vector3(-16, 0, 9), 0);
+            Show(VehicleKind.Pickup, lot + new Vector3(-10, 0, 9), 0);
+            Show(VehicleKind.Van, lot + new Vector3(-4, 0, 9), 0);
+            Show(VehicleKind.Bus, lot + new Vector3(8, 0, 9), 90);
+            void Show(VehicleKind kind, Vector3 at, float turn) => layout.Displays.Add((kind, at, turn, at + Vector3.forward * 3.5f));
         }
 
         /// One of three kinds of tree, chosen and sized by where it stands so the town isn't all one shape.

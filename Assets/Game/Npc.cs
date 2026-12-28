@@ -18,7 +18,7 @@ namespace OpenTown
         const float SeatRange = 45, SeatPatience = 40;
         const float CruiseSpeed = 10, CornerSpeed = 5, LookAhead = 8, Patience = 4, StopLine = 9.5f;
 
-        static readonly VehicleKind[] rides = { VehicleKind.Car, VehicleKind.Truck, VehicleKind.Car, VehicleKind.Motorcycle, VehicleKind.Car, VehicleKind.SportsCar, VehicleKind.SportBike };
+        static readonly VehicleKind[] rides = { VehicleKind.Car, VehicleKind.Truck, VehicleKind.Car, VehicleKind.Motorcycle, VehicleKind.Car, VehicleKind.SportsCar, VehicleKind.SportBike, VehicleKind.Pickup, VehicleKind.Van, VehicleKind.Bus, VehicleKind.Scooter };
 
         /// The place being headed for and the one just left: sidewalk points on foot, junctions when driving.
         int node, previous;

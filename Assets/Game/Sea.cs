@@ -34,15 +34,20 @@ namespace OpenTown
             var sea = Build.Group(layout.Moving, "Sea").gameObject.AddComponent<Sea>();
             sea.game = layout.Moving.GetComponentInParent<Game>();
             // Within a cast of the beach, spaced along the shore.
-            for (var z = -120f; z <= Town.North - 60; z += 60)
-            {
-                var area = new FishingArea { Center = new Vector3(Town.Shore + 9, Town.WaterLevel, z), Fish = new Transform[FishingArea.FullStock] };
-                area.Patch = Build.Part(sea.transform, PrimitiveType.Cylinder, area.Center + Vector3.up * 0.03f,
-                    new Vector3(FishingArea.Radius * 2, 0.01f, FishingArea.Radius * 2), new Color(0.3f, 1, 0.9f, 0.45f)).transform;
-                for (var i = 0; i < area.Fish.Length; i++) area.Fish[i] = Items.Model(sea.transform, Item.Fish);
-                sea.Areas.Add(area);
-            }
+            for (var z = -120f; z <= Town.North - 60; z += 60) sea.Stock(new Vector3(Town.Shore + 9, Town.WaterLevel, z));
+            // Fish away from the sea too: off the river docks and in the lake.
+            foreach (var spot in Water.FishingSpots()) sea.Stock(spot);
             return sea;
+        }
+
+        /// Marks a patch of water as holding fish.
+        void Stock(Vector3 center)
+        {
+            var area = new FishingArea { Center = center, Fish = new Transform[FishingArea.FullStock] };
+            area.Patch = Build.Part(transform, PrimitiveType.Cylinder, area.Center + Vector3.up * 0.03f,
+                new Vector3(FishingArea.Radius * 2, 0.01f, FishingArea.Radius * 2), new Color(0.3f, 1, 0.9f, 0.45f)).transform;
+            for (var i = 0; i < area.Fish.Length; i++) area.Fish[i] = Items.Model(transform, Item.Fish);
+            Areas.Add(area);
         }
 
         /// How deep the sea bed is at a given X; zero at the shore.
@@ -71,7 +76,7 @@ namespace OpenTown
                     area.Fish[i].gameObject.SetActive(i < area.Stock);
                     var turn = Time.time * (0.5f + i * 0.08f) + i * 1.3f;
                     var at = area.Center + new Vector3(Mathf.Cos(turn), 0, Mathf.Sin(turn)) * (1.5f + i * 0.6f);
-                    at.y = Mathf.Lerp(Bed(at.x), Town.WaterLevel, 0.6f);
+                    at.y = Town.WaterLevel - Water.Depth(at) * 0.4f;
                     area.Fish[i].SetPositionAndRotation(at, Quaternion.LookRotation(new Vector3(-Mathf.Sin(turn), 0, Mathf.Cos(turn))));
                 }
             }
