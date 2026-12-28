@@ -54,6 +54,15 @@ namespace OpenTown
         public static readonly string[] StyleNames = { "cap", "beanie", "sun hat", "T-shirt", "long-sleeved shirt", "jacket", "dress", "pants", "shorts", "skirt", "sneakers", "boots" };
         public static readonly int[] Prices = { 20, 15, 25, 15, 25, 60, 50, 30, 20, 25, 35, 55 };
 
+        /// Brings an appearance and clothes that came from a file or another device back inside the ranges.
+        public static void Check(Appearance look, List<Garment> garments)
+        {
+            look.Name = (look.Name ?? "").Length > Player.NameLength ? look.Name[..Player.NameLength] : look.Name ?? "";
+            (look.Height, look.Build) = (Mathf.Clamp(look.Height, 0, Heights.Length - 1), Mathf.Clamp(look.Build, 0, Builds.Length - 1));
+            (look.Skin, look.Hair, look.Eyes) = (Mathf.Clamp(look.Skin, 0, Skins.Length - 1), Mathf.Clamp(look.Hair, 0, Hairs.Length - 1), Mathf.Clamp(look.Eyes, 0, Eyes.Length - 1));
+            garments.RemoveAll(garment => !System.Enum.IsDefined(typeof(Style), garment.Style) || garment.Color < 0 || garment.Color >= Cloth.Length);
+        }
+
         /// The plain clothes every new character owns: a T-shirt in their own colour, dark pants and white sneakers.
         public static List<Garment> Starter(int shirt) => new() { new(Style.TShirt, shirt), new(Style.Pants, 4), new(Style.Sneakers, 5) };
 

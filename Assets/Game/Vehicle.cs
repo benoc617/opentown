@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 
 namespace OpenTown
@@ -30,7 +31,8 @@ namespace OpenTown
         public int[] Tuning = new int[4];
     }
 
-    public static class VehicleSpecs
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
+    public static partial class VehicleSpecs
     {
         public const int MaxTune = 3;
         /// How much of the model's own figure each upgrade level adds.
@@ -86,6 +88,10 @@ namespace OpenTown
     {
         public VehicleKind Kind { get; private set; }
         public VehicleSpec Spec { get; private set; }
+        /// What the host calls this vehicle when describing it to other devices.
+        public int NetId;
+        /// A copy on a device that isn't running the town.
+        public bool Puppet { get; private set; }
         public string Name => Spec.Name;
         public float MaxHealth => Spec.Health;
         /// Upgrade level of each part, indexed by Tune.
@@ -126,6 +132,8 @@ namespace OpenTown
         float wreckedFor;
         Vector3 size;
         float heading, wheelTop = 0.5f;
+        Vector3 toldPlace;
+        Quaternion toldTurn = Quaternion.identity;
         AudioSource engine;
 
         public float EnginePitch => 0.6f + Mathf.Abs(Speed) / TopSpeed * 1.3f;
@@ -172,6 +180,50 @@ namespace OpenTown
             vehicle.Place(position, heading);
             game.Vehicles.Add(vehicle);
             return vehicle;
+        }
+
+        /// A copy of a vehicle in someone else's game: no physics of its own, placed wherever the host says.
+        public static Vehicle SpawnGhost(Game game, VehicleKind kind, Color paint)
+        {
+            var ghost = Spawn(game, kind, Vector3.down * 100, 0, paint);
+            ghost.Puppet = ghost.body.isKinematic = true;
+            ghost.GetComponent<BoxCollider>().enabled = false;
+            return ghost;
+        }
+
+        /// Writes what another device needs to draw this vehicle. Peek and Mirror read it back in the same order.
+        public void Describe(BinaryWriter writer)
+        {
+            Color32 paint = bodyPaint;
+            writer.Write((byte)Kind);
+            writer.Write(paint.r);
+            writer.Write(paint.g);
+            writer.Write(paint.b);
+            writer.Write((sbyte)PaintIndex);
+            writer.Put(transform.position);
+            writer.Put(transform.rotation);
+            writer.Write(Health);
+            writer.Write(Speed);
+            writer.Write(Airborne);
+            writer.Write((sbyte)(Owner != null ? Owner.Index : -1));
+        }
+
+        public static (VehicleKind kind, Color paint) Peek(BinaryReader reader)
+        {
+            var kind = (VehicleKind)reader.ReadByte();
+            if (!System.Enum.IsDefined(typeof(VehicleKind), kind)) throw new System.FormatException("Unknown vehicle");
+            return (kind, new Color32(reader.ReadByte(), reader.ReadByte(), reader.ReadByte(), 255));
+        }
+
+        public void Mirror(BinaryReader reader, Game town)
+        {
+            var paint = reader.ReadSByte();
+            if (paint != PaintIndex && paint >= 0 && paint < VehicleSpecs.Paints.Length) Repaint(paint);
+            (toldPlace, toldTurn) = (reader.Point(), reader.Turn());
+            (Health, Speed, Airborne) = (reader.ReadSingle(), reader.ReadSingle(), reader.ReadBoolean());
+            var owner = reader.ReadSByte();
+            Owner = town.Players.Find(player => player.Index == owner);
+            if (transform.position.y < -50) transform.SetPositionAndRotation(toldPlace, toldTurn);
         }
 
         /// A showroom model: looks like the real thing but can't be driven, hit or damaged.
@@ -226,6 +278,7 @@ namespace OpenTown
 
         void FixedUpdate()
         {
+            if (Puppet) return;
             var manned = Driver != null && Operable;
             var input = manned ? Input : default;
             var drive = Mathf.Clamp(input.Move.y + input.Throttle, -1, 1);
@@ -284,6 +337,11 @@ namespace OpenTown
         void Update()
         {
             if (!Operable) Smoulder();
+            if (Puppet)
+            {
+                var ease = 1 - Mathf.Exp(-14 * Time.deltaTime);
+                transform.SetPositionAndRotation(Vector3.Lerp(transform.position, toldPlace, ease), Quaternion.Slerp(transform.rotation, toldTurn, ease));
+            }
             if (engine != null)
             {
                 // The engine runs while someone is aboard, rising in pitch with speed.
@@ -309,7 +367,7 @@ namespace OpenTown
             }
 
             wreckedFor += Time.deltaTime;
-            if (wreckedFor >= game.FuseTime)
+            if (wreckedFor >= game.FuseTime && !Puppet)
             {
                 game.Explode(this);
                 return;

@@ -21,6 +21,8 @@ namespace OpenTown.Tests
         {
             base.Setup();
             keys = InputSystem.AddDevice<Keyboard>();
+            // A port of the tests' own, so they never meet a real game running on this machine.
+            Session.Port = Session.DefaultPort + 50;
             // Saving is off unless a test asks for it, so nothing here touches real characters.
             Saves.Folder = null;
             foreach (var old in Object.FindObjectsByType<Game>()) Object.DestroyImmediate(old.gameObject);
@@ -32,7 +34,7 @@ namespace OpenTown.Tests
 
         public override void TearDown()
         {
-            Object.DestroyImmediate(game.gameObject);
+            foreach (var other in Object.FindObjectsByType<Game>()) Object.DestroyImmediate(other.gameObject);
             if (Saves.Folder != null && System.IO.Directory.Exists(Saves.Folder)) System.IO.Directory.Delete(Saves.Folder, true);
             Saves.Folder = null;
             base.TearDown();
@@ -1299,10 +1301,10 @@ namespace OpenTown.Tests
             yield return null;
             Assert.That((player.transform.position.z - start.z > 4, Mathf.DeltaAngle(heading, player.View.transform.eulerAngles.y) > 30), Is.EqualTo((true, true)));
 
-            // The I button opens the inventory; tapping its Close row shuts it.
-            BeginTouch(3, TouchPad.Area(TouchPad.Button.I).center, queueEventOnly: true);
+            // The Bag button opens the inventory; tapping its Close row shuts it.
+            BeginTouch(3, TouchPad.Area(TouchPad.Button.Bag).center, queueEventOnly: true);
             yield return null;
-            EndTouch(3, TouchPad.Area(TouchPad.Button.I).center, queueEventOnly: true);
+            EndTouch(3, TouchPad.Area(TouchPad.Button.Bag).center, queueEventOnly: true);
             yield return null;
             Assert.That(player.InventoryOpen, Is.True);
             var rows = player.Panel.Rows().Count;
@@ -1313,6 +1315,41 @@ namespace OpenTown.Tests
             EndTouch(4, close, queueEventOnly: true);
             yield return null;
             Assert.That(player.Panel, Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator AnotherDeviceJoinsAndPlaysInTheSameTown()
+        {
+            var car = Parked(VehicleKind.Car);
+            game.Net.Host(true);
+            var character = new CharacterSave { Id = "guest", Look = new Appearance { Name = "Guest", Hair = 4 }, Closet = Looks.Starter(2), Worn = Looks.Starter(2), Cash = 321 };
+            Game.Joining = ("127.0.0.1", JsonUtility.ToJson(character));
+            var device = new GameObject("Device").AddComponent<Game>();
+            yield return new WaitForSeconds(1);
+
+            // The host gives the newcomer the second home; the device shows the host's town, with its own player picked out.
+            var guest = game.Players[1];
+            Assert.That((game.Players.Count, guest.Look.Name, guest.Look.Hair, guest.Cash, guest.Index), Is.EqualTo((2, "Guest", 4, 321, 1)));
+            var mine = device.Mine;
+            Assert.That((device.IsClient, device.Players.Count, mine.Index, mine.Look.Name, mine.Cash, device.Townspeople.Count), Is.EqualTo((true, 2, 1, "Guest", 321, 0)));
+            Assert.That(device.Vehicles.Select(v => v.Kind), Is.EquivalentTo(game.Vehicles.Select(v => v.Kind)));
+            Assert.That(device.Vehicles.Any(v => v.Kind == VehicleKind.Car && Vector3.Distance(v.transform.position, car.transform.position) < 0.5f));
+
+            // Its keys walk its player in the host's town, and its copy follows.
+            var start = guest.transform.position;
+            yield return Hold(keys.wKey, 1.5f);
+            yield return new WaitForSeconds(0.5f);
+            Assert.That(Vector3.Distance(guest.transform.position, start), Is.GreaterThan(4));
+            Assert.That(Vector3.Distance(mine.transform.position, guest.transform.position), Is.LessThan(1));
+
+            // What the host's menus say reaches the device, and a row chosen there is acted on by the host.
+            guest.Teleport(guest.Home.Mirror, 0);
+            yield return new WaitForSeconds(0.3f);
+            Assert.That(mine.Prompt, Is.EqualTo("Mirror"));
+
+            Object.DestroyImmediate(device.gameObject);
+            yield return new WaitForSeconds(0.5f);
+            Assert.That(game.Players.Count, Is.EqualTo(1), "leaving frees the home");
         }
     }
 }

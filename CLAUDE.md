@@ -18,6 +18,7 @@ other platforms. Start small and grow outward.
 Use the `unity` CLI (Homebrew cask `unity-cli`). Batch commands need the editor closed on this project.
 
 ```bash
+unity build . --target iOS --execute-method Builder.IosSimulator   # Xcode project in Builds/iOS-Simulator (IosDevice for a real iPad)
 unity test . --mode PlayMode   # all gameplay tests, about a minute; writes test-results.xml (ignored)
 unity build . --target StandaloneOSX -o "$PWD/Builds/Mac/OpenTown.app"
 ```
@@ -62,6 +63,8 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Vehicle.cs` — `VehicleSpecs` holds one `VehicleSpec` per model (price, size, hit points, top speed, acceleration, braking, turning, flags); a new model is an entry there plus a case in `CreateModel`. Also arcade ground vehicles and the helicopter, crash damage, wrecks, and striking people on foot.
   - `AutoShop.cs` — the drive-in garage (`Town.AutoSite`): repairs any owned vehicle inside its `Zone`; its panel repaints and sells `Tune` levels.
   - `Sound.cs` — sound effects (`Sfx`), synthesised on first use; `Sound.Play(kind, place)` for events, `Sound.Loop` for engines. Only the first player's camera listens.
+  - `Net.cs`, `PlayerNet.cs` — online play. The host runs the whole town; a joining device (`Game.Joining`) builds the same town, sends its `Controls`, and draws what the host describes 20 times a second. On that device every character and vehicle is a `Puppet` moved by `Mirror`, which reads exactly what the matching `Describe` wrote. TCP on port 47600; hosts announce themselves by UDP broadcast on 47601.
+  - `TouchPad.cs` — on-screen stick and buttons for a touchscreen, named for what they do.
   - `Blast.cs` — the explosion effect. `Game.Explode` applies the damage; `Game.Upkeep` keeps the town stocked.
   - `Controls.cs` — reads gamepad and keyboard directly.
 - `Assets/Tests/` — PlayMode tests that drive real input through `InputTestFixture`.
@@ -97,6 +100,10 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - The auto shop is a safe zone like the workplaces, so a test must damage a vehicle before placing it there.
 - A new `VehicleKind` goes at the end of the enum (saves store the number), and tests' `Parked` needs a bay for it.
 - A parked vehicle's origin rests about 5 cm below the ground, so a zone that vehicles are tested against must start below y = 0 (`AutoShop.Zone`).
+- Anything a player sees that the host decides must be written in a `Describe` and read in the matching `Mirror`, in the same order, or a joined device shows stale or garbled state. New HUD state goes in `Player.DescribeHud`.
+- Hints are worded per device with `Player.Says(keys, pad, touch)`; never name a key in a string a touch or gamepad player will read.
+- A crash is judged by the speed into the surface hit (`Vehicle.OnCollisionEnter`), so driving onto a new collider at the same height is not one.
+- `Players[i]` is not the player in home `i`: homes are found by `player.Home`, since players on other devices take whichever is free.
 - Tests call `game.Populate(0, 0)` first so townspeople and traffic can't wander into them.
 - In tests, queue one input event per frame (`Hold` and `Tap` do this). Two in one frame overwrite each other's key state.
 - Unity 6.7 warns on static state (UAL0010/UAL0013). Mark such types `[AutoStaticsCleanup]` and `partial`.
@@ -117,6 +124,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 | Auto shop menu (stopped inside, in your own vehicle) | I | D-pad up |
 | Sit (bench, chair, couch); again to stand | E | Y |
 | Panels (mirror, wardrobe, clothes store, characters) | W / S choose, A / D change, E select | Stick, Y |
+| Game menu: let others join, or join a town on the network | Tab | Start |
 | Free or recapture the mouse pointer | Esc, then click | |
 
 ## Status
@@ -141,13 +149,15 @@ A save is one character: looks, clothes, cash, what they carry, home upgrades an
 
 Benches in the park and along the shore, chairs at desks and diner tables, and the couch can be sat on; from the home's desk chair the computer's list is in reach. Townspeople passing a free bench in their own block sometimes rest on it (`Game.RestChance`, `RestTime`). Each vehicle for sale has its price floating over it.
 
+Online: from the game menu a town can be opened to others on the same network, who see it listed in their own menu (or type its address) and join with their current character. Up to four players in all, each in their own home; a joined device keeps its own character's save. Launching with `-host` opens the town at once and `-join <address>` starts in someone else's. On a touchscreen (iPad, iPhone) a stick, look-drag and labelled buttons replace the keys, and panel rows and the map take taps.
+
 Nobody dies on screen. A hurt townsperson flashes yellow, then red when badly hurt, falls over at zero health, vanishes after 90 seconds and is replaced out of sight. A knocked-out player wakes at home a few seconds later and pays a hospital fee.
 
 A wrecked vehicle smokes and flashes red for 30 seconds, then explodes, hurting and throwing everything within 10 m. Wrecked traffic is replaced out of sight. `Game.FuseTime`, `VanishAfter` and `RespawnDelay` set these timings.
 
 Deferred ideas live in `TODO.md`.
 
-Not done yet: iOS and tvOS builds, touch controls, Windows build, missions, tools beyond the fishing pole, planes, online multiplayer, music, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
+Not done yet: an iPad build on a real device (it runs in the simulator), tvOS and Windows builds, play over the internet (joining needs the same network or a reachable address), missions, tools beyond the fishing pole, planes, music, real art. Product name, company name and bundle ID are placeholders. Apple Team ID is `YOUR_TEAM_ID`.
 
 ## Only the user can
 

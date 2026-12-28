@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using UnityEngine;
 
 namespace OpenTown
@@ -21,6 +23,13 @@ namespace OpenTown
         const float JumpSpeed = 7, Gravity = 20, TumbleTime = 1.2f, TumbleFriction = 25;
         const float SafeLanding = 12, LandingDamage = 3, NeckHeight = 1.45f, DrownRate = 15;
 
+        /// A copy on a device that isn't running the town: it is told where to be and does nothing of its own.
+        public bool Puppet { get; private set; }
+        /// What the host calls this character when describing it to other devices.
+        public int NetId;
+        /// What the figure was last doing and how fast, for copies of it elsewhere to do the same.
+        public Pose Stance { get; private set; }
+        public float Pace { get; private set; }
         public Seat Sitting { get; private set; }
         public Appearance Look { get; private set; }
         /// What the character has on, which the figure shows.
@@ -32,7 +41,8 @@ namespace OpenTown
         protected Figure figure;
         /// Set for the frame by whoever is climbing, so the figure can show it.
         protected bool climbing;
-        Vector3 lastPlace;
+        Vector3 lastPlace, toldPlace;
+        int toldLook;
         float fallSpeed, tumble, recovery;
         Vector3 momentum, rollDirection = Vector3.forward;
 
@@ -78,6 +88,64 @@ namespace OpenTown
 
         public void Heal() => Health = MaxHealth;
 
+        /// Makes this a copy that only goes where it is told.
+        public void Ghost()
+        {
+            Puppet = true;
+            body.enabled = false;
+            toldPlace = transform.position;
+        }
+
+        /// Moves a copy smoothly toward where the host last said it was.
+        protected void Glide()
+        {
+            var far = Vector3.Distance(transform.position, toldPlace) > 8;
+            transform.position = far ? toldPlace : Vector3.Lerp(transform.position, toldPlace, 1 - Mathf.Exp(-14 * Time.deltaTime));
+        }
+
+        /// Writes what another device needs to draw this character. Mirror reads it back in the same order.
+        public virtual void Describe(BinaryWriter writer)
+        {
+            writer.Put(transform.position);
+            writer.Put(model.localPosition);
+            writer.Put(model.localRotation);
+            writer.Write(model.gameObject.activeSelf);
+            writer.Write((byte)Stance);
+            writer.Write(Pace);
+            writer.Write(Health);
+            writer.Write(Vehicle != null ? Vehicle.NetId : -1);
+            writer.Write(Look.Name ?? "");
+            foreach (var part in new[] { Look.Height, Look.Build, Look.Skin, Look.Hair, Look.Eyes }) writer.Write((byte)part);
+            writer.Write((byte)Worn.Count);
+            foreach (var garment in Worn)
+            {
+                writer.Write((byte)garment.Style);
+                writer.Write((byte)garment.Color);
+            }
+        }
+
+        public virtual void Mirror(BinaryReader reader, System.Func<int, Vehicle> vehicles)
+        {
+            toldPlace = reader.Point();
+            model.SetLocalPositionAndRotation(reader.Point(), reader.Turn());
+            model.gameObject.SetActive(reader.ReadBoolean());
+            (Stance, Pace, Health) = ((Pose)reader.ReadByte(), reader.ReadSingle(), reader.ReadSingle());
+            Vehicle = vehicles(reader.ReadInt32());
+            if (Vehicle != null) Vehicle.Driver = this;
+
+            var look = new Appearance { Name = reader.ReadString(), Height = reader.ReadByte(), Build = reader.ReadByte(), Skin = reader.ReadByte(), Hair = reader.ReadByte(), Eyes = reader.ReadByte() };
+            var worn = Enumerable.Range(0, reader.ReadByte()).Select(_ => new Garment((Style)reader.ReadByte(), reader.ReadByte())).ToList();
+            // Redressing the figure is only worth doing when something about it has changed.
+            var stamp = worn.Aggregate(look.Name.GetHashCode() ^ look.Height ^ look.Build << 3 ^ look.Skin << 6 ^ look.Hair << 9 ^ look.Eyes << 12, (sum, garment) => sum * 31 + (int)garment.Style * 16 + garment.Color);
+            if (stamp == toldLook) return;
+            toldLook = stamp;
+            (Look.Name, Look.Height, Look.Build, Look.Skin, Look.Hair, Look.Eyes) = (look.Name, look.Height, look.Build, look.Skin, look.Hair, look.Eyes);
+            Worn.Clear();
+            Worn.AddRange(worn);
+            Looks.Check(Look, Worn);
+            Show(Look, Worn);
+        }
+
         public void Sit(Seat seat)
         {
             if (Riding || Sitting != null || (seat.Sitter != null && seat.Sitter != this)) return;
@@ -114,13 +182,19 @@ namespace OpenTown
         /// Poses the figure for what the character is doing. Call at the end of every frame.
         protected void Animate()
         {
+            if (Puppet)
+            {
+                figure.Animate(Stance, Pace);
+                return;
+            }
             var moved = Vector3.ProjectOnPlane(transform.position - lastPlace, Vector3.up).magnitude / Mathf.Max(Time.deltaTime, 0.0001f);
             lastPlace = transform.position;
             var pose = Tumbling ? Pose.Tumble : KnockedOut ? Pose.Down : Riding ? Pose.Ride : Sitting != null ? Pose.Sit : climbing ? Pose.Climb : moved > 0.4f ? Pose.Walk : Pose.Stand;
             var steps = figure.Steps;
             figure.Animate(pose, moved);
-            // Only players' own footsteps are heard; a street full of townspeople would drown everything else.
-            if (this is Player && pose == Pose.Walk && figure.Steps != steps) Sound.Play(Sfx.Step, transform.position, 0.5f, 15);
+            (Stance, Pace) = (pose, moved);
+            // Only a player's own footsteps are heard; a street full of townspeople would drown everything else.
+            if (this is Player walker && pose == Pose.Walk && figure.Steps != steps) walker.Step();
             climbing = false;
         }
 

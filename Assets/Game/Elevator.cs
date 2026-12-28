@@ -44,6 +44,23 @@ namespace OpenTown
             return car;
         }
 
+        /// A copy in someone else's game is put where the host says and moves nobody.
+        public bool Puppet;
+
+        public void Describe(System.IO.BinaryWriter writer)
+        {
+            writer.Write(height);
+            writer.Write((byte)target);
+            writer.Write((byte)Floor);
+        }
+
+        public void Mirror(System.IO.BinaryReader reader)
+        {
+            (height, target, Floor) = (reader.ReadSingle(), Mathf.Min(reader.ReadByte(), gates.Length - 1), reader.ReadByte());
+            Puppet = true;
+            transform.position = foot + Vector3.up * height;
+        }
+
         public void Call(int floor) => target = Mathf.Clamp(floor, 0, gates.Length - 1);
 
         public bool Holds(Vector3 point)
@@ -54,6 +71,11 @@ namespace OpenTown
 
         void Update()
         {
+            if (Puppet)
+            {
+                for (var floor = 0; floor < gates.Length; floor++) gates[floor].SetActive(Moving || Floor != floor);
+                return;
+            }
             var next = Mathf.MoveTowards(height, target * Tower.Storey, Speed * Time.deltaTime);
             var rise = next - height;
             if (rise != 0)

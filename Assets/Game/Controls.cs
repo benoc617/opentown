@@ -12,6 +12,12 @@ namespace OpenTown
         public Vector2 MouseLook, Pointer;
         /// Degrees a finger dragged across the screen has turned the view this frame.
         public Vector2 Swipe;
+        /// Opens the game menu.
+        public bool Menu;
+        /// The ground point under the pointer on the map, when a device has worked that out for itself.
+        public Vector3? Aim;
+        /// A panel row that was tapped, and which end of it: -1 left, 1 right.
+        public (int row, int side)? RowTap;
         public bool Click, AltClick;
         /// Jump on foot, brake in a ground vehicle, climb in an aircraft.
         public bool Jump;
@@ -46,6 +52,7 @@ namespace OpenTown
                 controls.UseLeft = pad.leftTrigger.wasPressedThisFrame;
                 controls.UseRight = pad.rightTrigger.wasPressedThisFrame;
                 controls.Inventory = pad.dpad.up.wasPressedThisFrame;
+                controls.Menu = pad.startButton.wasPressedThisFrame;
             }
             if (useKeyboard && Keyboard.current is { } keys)
             {
@@ -60,6 +67,7 @@ namespace OpenTown
                 controls.UseLeft |= keys.qKey.wasPressedThisFrame;
                 controls.UseRight |= keys.rKey.wasPressedThisFrame;
                 controls.Inventory |= keys.iKey.wasPressedThisFrame;
+                controls.Menu |= keys.tabKey.wasPressedThisFrame;
             }
             if (useKeyboard && Mouse.current is { } mouse)
             {
@@ -72,15 +80,16 @@ namespace OpenTown
             {
                 controls.Move += TouchPad.Move;
                 controls.Swipe = TouchPad.Look;
-                controls.Jump |= TouchPad.Held(TouchPad.Button.Space);
-                controls.Descend |= TouchPad.Held(TouchPad.Button.Shift);
-                controls.Next |= TouchPad.Pressed(TouchPad.Button.Space);
-                controls.Previous |= TouchPad.Pressed(TouchPad.Button.Shift);
-                controls.Interact |= TouchPad.Pressed(TouchPad.Button.E);
-                controls.UseLeft |= TouchPad.Pressed(TouchPad.Button.Q);
-                controls.UseRight |= TouchPad.Pressed(TouchPad.Button.R);
-                controls.Inventory |= TouchPad.Pressed(TouchPad.Button.I);
-                controls.Map |= TouchPad.Pressed(TouchPad.Button.M);
+                controls.Jump |= TouchPad.Held(TouchPad.Button.Jump);
+                controls.Descend |= TouchPad.Held(TouchPad.Button.Down);
+                controls.Next |= TouchPad.Pressed(TouchPad.Button.Jump);
+                controls.Previous |= TouchPad.Pressed(TouchPad.Button.Down);
+                controls.Interact |= TouchPad.Pressed(TouchPad.Button.Use);
+                controls.UseLeft |= TouchPad.Pressed(TouchPad.Button.Left);
+                controls.UseRight |= TouchPad.Pressed(TouchPad.Button.Right);
+                controls.Inventory |= TouchPad.Pressed(TouchPad.Button.Bag);
+                controls.Map |= TouchPad.Pressed(TouchPad.Button.Map);
+                controls.Menu |= TouchPad.Pressed(TouchPad.Button.Menu);
                 // A tap stands in for a mouse click, which is how the map takes a destination.
                 if (TouchPad.Tap is { } tap) (controls.Pointer, controls.Click) = (tap, true);
             }

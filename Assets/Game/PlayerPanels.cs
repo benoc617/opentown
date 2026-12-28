@@ -18,6 +18,9 @@ namespace OpenTown
         public bool Typing { get; private set; }
 
         Vector2Int lastPush;
+        System.Func<string> reading;
+        System.Action<string> writing;
+        int typeLimit;
 
         /// Shows a panel, or with null goes back to the game wearing what the player really has on.
         public void Open(Panel panel)
@@ -25,7 +28,8 @@ namespace OpenTown
             StopTyping();
             Panel = panel;
             Refresh();
-            if (panel != null && !Riding) FaceRoom();
+            Local = Puppet && panel != null;
+            if (panel != null && !Riding && !Puppet) FaceRoom();
         }
 
         public void Refresh() => Show(Look, Worn);
@@ -60,15 +64,15 @@ namespace OpenTown
         }
 
         /// Up and down pick a row, left and right change it, Interact selects it.
-        void RunPanel(Controls controls)
+        public void RunPanel(Controls controls)
         {
             Prompt = Tip = null;
             Menu = null;
-            if (!Riding) body.Move(Vector3.up * Fall() * Time.deltaTime);
+            if (!Riding && !Puppet) body.Move(Vector3.up * Fall() * Time.deltaTime);
             ShowHands();
             if (Typing)
             {
-                if (Keyboard.current.backspaceKey.wasPressedThisFrame && Look.Name.Length > 0) Look.Name = Look.Name[..^1];
+                if (Keyboard.current.backspaceKey.wasPressedThisFrame && reading().Length > 0) writing(reading()[..^1]);
                 if (Keyboard.current.enterKey.wasPressedThisFrame) StopTyping();
                 return;
             }
@@ -81,21 +85,14 @@ namespace OpenTown
             }
 
             // On a touchscreen a row is worked by tapping it: either end of one that changes, anywhere on one that selects.
-            if (Index == 0 && TouchPad.Tap is { } tap)
+            if ((controls.RowTap ?? (this == game.Mine ? TapRow(TouchPad.Tap) : null)) is { } tapped && tapped.row >= 0 && tapped.row < Panel.Rows().Count)
             {
-                var view = View.pixelRect;
-                var point = new Vector2(tap.x - view.x, view.yMax - tap.y);
-                var listed = Panel.Rows();
-                for (var index = 0; index < listed.Count; index++)
-                {
-                    var box = PanelRow(index, view.width);
-                    if (!box.Contains(point)) continue;
-                    Panel.Choice = index;
-                    Sound.Play(Sfx.Click);
-                    if (listed[index].Change != null) listed[index].Change(point.x < box.center.x ? -1 : 1);
-                    else listed[index].Pick?.Invoke();
-                    return;
-                }
+                var touched = Panel.Rows()[tapped.row];
+                Panel.Choice = tapped.row;
+                Hear(Sfx.Click);
+                if (touched.Change != null) touched.Change(tapped.side);
+                else touched.Pick?.Invoke();
+                return;
             }
 
             // A held direction counts once, when it is first pushed.
@@ -106,9 +103,23 @@ namespace OpenTown
             var chosen = Panel.Choice;
             Panel.Choice = Mathf.Clamp(Panel.Choice + (controls.Next ? 1 : 0) - (controls.Previous ? 1 : 0) - up, 0, rows.Count - 1);
             var row = rows[Panel.Choice];
-            if (Panel.Choice != chosen || (across != 0 && row.Change != null) || (controls.Interact && row.Pick != null)) Sound.Play(Sfx.Click);
+            if (Panel.Choice != chosen || (across != 0 && row.Change != null) || (controls.Interact && row.Pick != null)) Hear(Sfx.Click);
             if (across != 0) row.Change?.Invoke(across);
             if (controls.Interact) row.Pick?.Invoke();
+        }
+
+        /// Which row of the open panel a tap landed on, and which end of it.
+        public (int row, int side)? TapRow(Vector2? tap)
+        {
+            if (tap is not { } at || Panel == null) return null;
+            var view = View.pixelRect;
+            var point = new Vector2(at.x - view.x, view.yMax - at.y);
+            for (var index = Panel.Rows().Count - 1; index >= 0; index--)
+            {
+                var box = PanelRow(index, view.width);
+                if (box.Contains(point)) return (index, point.x < box.center.x ? -1 : 1);
+            }
+            return null;
         }
 
         /// Where a panel's row is drawn, in the player's own view with Y down. Taps are tested against the same box.
@@ -119,11 +130,13 @@ namespace OpenTown
             return new Rect(viewWidth - width - unit, unit * (5 + index * 1.7f), width, unit * 1.5f);
         }
 
-        /// Typing needs a keyboard, which only the first player has.
-        public void StartTyping()
+        public void StartTyping() => StartTyping(() => Look.Name, name => Look.Name = name, NameLength);
+
+        /// Typing needs a keyboard, which only whoever is playing at this device has.
+        public void StartTyping(System.Func<string> read, System.Action<string> write, int limit)
         {
-            if (Index != 0 || Keyboard.current == null || Typing) return;
-            Typing = true;
+            if (this != game.Mine || Remote != null || Keyboard.current == null || Typing) return;
+            (Typing, reading, writing, typeLimit) = (true, read, write, limit);
             Keyboard.current.onTextInput += Type;
         }
 
@@ -137,7 +150,7 @@ namespace OpenTown
 
         void Type(char letter)
         {
-            if (!char.IsControl(letter) && Look.Name.Length < NameLength) Look.Name += letter;
+            if (!char.IsControl(letter) && reading().Length < typeLimit) writing(reading() + letter);
         }
     }
 }

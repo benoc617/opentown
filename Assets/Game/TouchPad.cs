@@ -7,11 +7,11 @@ using UnityEngine.InputSystem.LowLevel;
 namespace OpenTown
 {
     /// On-screen controls for a touchscreen: a stick wherever the left thumb lands, look by dragging on the
-    /// right, and buttons named after the keys they stand in for.
+    /// right, and buttons named for what they do.
     [AutoStaticsCleanup]
     public static partial class TouchPad
     {
-        public enum Button { Space, Shift, E, Q, R, I, M }
+        public enum Button { Jump, Down, Use, Left, Right, Bag, Map, Menu }
 
         const int Stick = -1, View = -2;
         /// Degrees of look per pixel dragged, scaled to the screen so it feels the same on any device.
@@ -19,6 +19,8 @@ namespace OpenTown
 
         /// True once the screen has been touched; the buttons are drawn from then on.
         public static bool Active { get; private set; }
+        /// Set while a panel is open: its rows take the taps, so the buttons are put away.
+        public static bool Modal;
         public static Vector2 Move { get; private set; }
         /// Degrees to turn the view by this frame.
         public static Vector2 Look { get; private set; }
@@ -28,7 +30,7 @@ namespace OpenTown
         public static Vector2? StickOrigin { get; private set; }
 
         static readonly Dictionary<int, int> roles = new();
-        static readonly bool[] held = new bool[7], pressed = new bool[7];
+        static readonly bool[] held = new bool[8], pressed = new bool[8];
         static int frame = -1;
 
         static float Unit => Mathf.Max(14f, Screen.height / 36f);
@@ -40,15 +42,16 @@ namespace OpenTown
             var unit = Unit;
             var (across, up) = button switch
             {
-                Button.Space => (6f, 5.5f),
-                Button.E => (12, 4),
-                Button.Shift => (3.6f, 11),
-                Button.R => (3.6f, 17),
-                Button.Q => (9.2f, 15),
-                Button.I => (3.6f, 25),
-                _ => (9.2f, 25),
+                Button.Jump => (6f, 5.5f),
+                Button.Use => (12, 4),
+                Button.Down => (3.6f, 11),
+                Button.Right => (3.6f, 17),
+                Button.Left => (9.2f, 15),
+                Button.Bag => (3.6f, 25),
+                Button.Map => (9.2f, 25),
+                _ => (14.8f, 25),
             };
-            var half = unit * (button is Button.Space or Button.E ? 2.6f : 2.1f);
+            var half = unit * (button is Button.Jump or Button.Use ? 2.6f : 2.1f);
             return new Rect(Screen.width - across * unit - half, up * unit - half, half * 2, half * 2);
         }
 
@@ -59,7 +62,7 @@ namespace OpenTown
         public static bool Read()
         {
             var screen = Touchscreen.current;
-            if (screen == null) return false;
+            if (screen == null) return Active = false;
             if (frame == Time.frameCount) return true;
             frame = Time.frameCount;
             (Move, Look, Tap, StickOrigin) = (default, default, null, null);
@@ -91,7 +94,7 @@ namespace OpenTown
 
         static int RoleAt(Vector2 point)
         {
-            for (var button = 0; button < held.Length; button++)
+            for (var button = 0; button < held.Length && !Modal; button++)
                 if (Area((Button)button).Contains(point)) return button;
             return point.x < Screen.width * 0.4f && point.y < Screen.height * 0.75f ? Stick : View;
         }

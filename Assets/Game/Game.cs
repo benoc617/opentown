@@ -5,7 +5,8 @@ using UnityEngine.InputSystem;
 
 namespace OpenTown
 {
-    public class Game : MonoBehaviour
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
+    public partial class Game : MonoBehaviour
     {
         public const int MaxPlayers = 4, Walkers = 60, Drivers = 14, DriverSlots = 24, CashValue = 10;
         public const float BlastRadius = 10, BlastDamage = 120;
@@ -27,6 +28,20 @@ namespace OpenTown
         public readonly List<Character> Characters = new();
         public readonly List<Vehicle> Vehicles = new();
         public readonly List<Transform> Cash = new();
+        /// Which of the town's coins each entry of Cash is, counted from when the town was built.
+        public readonly List<int> CashIds = new();
+        /// This game's connection to other devices.
+        public Session Net { get; private set; }
+        public bool IsClient => Net.Role == NetRole.Client;
+        /// Whoever is playing at this device with the keyboard or the touchscreen.
+        public Player Mine => IsClient ? Net.Mine : Players.Find(player => player.Remote == null);
+        /// The address typed into the game menu for joining a town directly.
+        public string JoinAddress = "";
+        /// Set before a game starts to make it play in the town at that address, as the saved character given.
+        public static (string address, string save)? Joining;
+        /// Something to tell the first player once the next game has started.
+        public static string Notice;
+        static bool hostAtStart;
         public TownLayout Layout { get; private set; }
         /// True while the pointer is captured for looking around, not free to click.
         public bool MouseHeld { get; private set; }
@@ -39,6 +54,11 @@ namespace OpenTown
         static void Launch()
         {
             Saves.Folder = System.IO.Path.Combine(Application.persistentDataPath, "Characters");
+            // "-host" opens the town to other devices from the start; "-join <address>" starts in someone else's.
+            var options = System.Environment.GetCommandLineArgs();
+            hostAtStart = System.Array.IndexOf(options, "-host") >= 0;
+            var join = System.Array.IndexOf(options, "-join");
+            if (join >= 0 && join + 1 < options.Length) Joining = (options[join + 1], "");
             if (FindAnyObjectByType<Game>() == null) new GameObject("Game").AddComponent<Game>();
         }
 
@@ -89,15 +109,120 @@ namespace OpenTown
                 coin.localPosition = spot + Vector3.up;
                 Build.Part(coin, PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.8f, 0.05f, 0.8f), new Color(1, 0.82f, 0.2f))
                     .transform.localRotation = Quaternion.Euler(90, 0, 0);
+                CashIds.Add(Cash.Count);
                 Cash.Add(coin);
             }
 
+            Net = new Session(this, Joining);
+            Joining = null;
+            // A device playing in someone else's town has no people or traffic of its own: the host describes them.
+            if (IsClient)
+            {
+                Layout.Sea.Puppet = true;
+                return;
+            }
             SyncPlayers();
             Populate(Walkers, Drivers);
+            if (Notice != null) Mine.Say(Notice);
+            Notice = null;
+            if (hostAtStart) Net.Host(true);
+            hostAtStart = false;
+        }
+
+        void LateUpdate() => Net.Late();
+
+        void OnDestroy() => Net?.Close();
+
+        /// Leaves this town to play in the one at that address, taking the first player's character along.
+        public void Join(string address)
+        {
+            SaveAll();
+            Restart((address.Trim(), Record(Mine)), null);
+        }
+
+        /// Goes back to playing alone in this device's own town.
+        public void Leave(string notice = null) => Restart(null, notice);
+
+        void Restart((string, string)? joining, string notice)
+        {
+            (Joining, Notice) = (joining, notice);
+            Net.Close();
+            Destroy(gameObject);
+            new GameObject("Game").AddComponent<Game>();
+        }
+
+        /// Adds a player in the first free home: someone at this device, or with a peer, someone on another.
+        public Player AddPlayer(Peer remote)
+        {
+            var home = Layout.Homes.Find(free => Players.All(player => player.Home != free));
+            if (home == null) return null;
+            var player = Player.Spawn(this, home);
+            player.Remote = remote;
+            player.Appear(remote == null);
+            Players.Add(player);
+            Characters.Add(player);
+            Deliver(player, VehicleKind.Bicycle);
+            return player;
+        }
+
+        public void RemovePlayer(Player leaving)
+        {
+            Save(leaving);
+            // A saved character takes everything with them, leaving the home empty for whoever joins next.
+            var packed = leaving.SaveId != null || leaving.Remote != null;
+            foreach (var vehicle in Vehicles.Where(v => v.Owner == leaving && (v.Kind == VehicleKind.Bicycle || packed)).ToList()) Remove(vehicle);
+            if (packed) Furnish(leaving.Home, new List<Upgrade>());
+            Characters.Remove(leaving);
+            Players.Remove(leaving);
+            Destroy(leaving.gameObject);
+        }
+
+        /// On a device in someone else's town: a copy of a player (by home) or of a townsperson (-1).
+        public Character AddGhost(int home)
+        {
+            Character ghost = home >= 0 && home < Layout.Homes.Count ? Player.Spawn(this, Layout.Homes[home]) : Npc.SpawnGhost(this);
+            ghost.Ghost();
+            Characters.Add(ghost);
+            if (ghost is Player player)
+            {
+                player.Appear(false);
+                Players.Add(player);
+            }
+            else Townspeople.Add((Npc)ghost);
+            return ghost;
+        }
+
+        public void Forget(Character ghost)
+        {
+            Characters.Remove(ghost);
+            if (ghost is Player player) Players.Remove(player);
+            else Townspeople.Remove((Npc)ghost);
+            Destroy(ghost.gameObject);
+        }
+
+        public void Forget(Vehicle ghost) => Remove(ghost);
+
+        /// Removes every coin the host no longer has.
+        public void KeepCash(HashSet<int> left)
+        {
+            for (var i = Cash.Count - 1; i >= 0; i--)
+            {
+                if (left.Contains(CashIds[i])) continue;
+                Destroy(Cash[i].gameObject);
+                Cash.RemoveAt(i);
+                CashIds.RemoveAt(i);
+            }
         }
 
         void Update()
         {
+            Net.Tick();
+            if (IsClient)
+            {
+                CaptureMouse();
+                foreach (var coin in Cash) coin.Rotate(0, 120 * Time.deltaTime, 0);
+                return;
+            }
             SyncPlayers();
             if (Time.unscaledTime >= nextSave)
             {
@@ -115,7 +240,7 @@ namespace OpenTown
             if (Mouse.current == null) return;
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) mouseFreed = true;
             else if (Mouse.current.leftButton.wasPressedThisFrame) mouseFreed = false;
-            MouseHeld = !mouseFreed && !Players[0].MapOpen;
+            MouseHeld = !mouseFreed && Mine != null && !Mine.MapOpen;
             Cursor.lockState = MouseHeld ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !MouseHeld;
         }
@@ -171,7 +296,7 @@ namespace OpenTown
         {
             foreach (var home in Layout.Homes)
             {
-                var owner = home.Index < Players.Count ? Players[home.Index] : null;
+                var owner = Players.Find(player => player.Home == home);
                 foreach (var vehicle in Vehicles)
                 {
                     if (vehicle.Driver != null || !home.InGarage(vehicle.transform.position)) continue;
@@ -275,35 +400,29 @@ namespace OpenTown
         }
 
         /// One player per connected gamepad; with none, a single keyboard player. Each gets a home and a bicycle.
+        /// Keeps one player at this device for each gamepad (one for the keyboard when there are none),
+        /// in whatever homes those on other devices have left free.
         void SyncPlayers()
         {
             var pads = Gamepad.all;
-            var wanted = Mathf.Clamp(pads.Count, 1, MaxPlayers);
-            while (Players.Count < wanted)
+            var here = Players.Where(player => player.Remote == null).ToList();
+            var wanted = Mathf.Clamp(pads.Count, 1, Mathf.Max(1, MaxPlayers - (Players.Count - here.Count)));
+            while (here.Count < wanted)
             {
-                var player = Player.Spawn(this, Layout.Homes[Players.Count]);
-                Players.Add(player);
-                Characters.Add(player);
-                Deliver(player, VehicleKind.Bicycle);
+                var player = AddPlayer(null);
+                here.Add(player);
                 // A joining player chooses who to be; with nobody saved yet they go straight to making someone.
                 if (Saves.On) player.Open(Available().Count > 0 ? Panels.Characters(this, player) : Panels.Fresh(this, player));
             }
-            while (Players.Count > wanted)
+            while (here.Count > wanted)
             {
-                var leaving = Players[^1];
-                Save(leaving);
-                // A saved character takes everything with them, leaving the home empty for whoever joins next.
-                var theirs = Vehicles.Where(v => v.Owner == leaving && (v.Kind == VehicleKind.Bicycle || leaving.SaveId != null)).ToList();
-                foreach (var vehicle in theirs) Remove(vehicle);
-                if (leaving.SaveId != null) Furnish(leaving.Home, new List<Upgrade>());
-                Characters.Remove(leaving);
-                Players.RemoveAt(Players.Count - 1);
-                Destroy(leaving.gameObject);
+                RemovePlayer(here[^1]);
+                here.RemoveAt(here.Count - 1);
             }
-            for (var i = 0; i < Players.Count; i++)
+            for (var i = 0; i < here.Count; i++)
             {
-                Players[i].Pad = i < pads.Count ? pads[i] : null;
-                Players[i].View.rect = Viewport(i, Players.Count);
+                here[i].Pad = i < pads.Count ? pads[i] : null;
+                here[i].View.rect = Viewport(i, here.Count);
             }
         }
 
@@ -334,7 +453,7 @@ namespace OpenTown
             foreach (Upgrade upgrade in System.Enum.GetValues(typeof(Upgrade))) home.Install(upgrade, owned.Contains(upgrade));
         }
 
-        string Record(Player player) => JsonUtility.ToJson(new CharacterSave
+        public string Record(Player player) => JsonUtility.ToJson(new CharacterSave
         {
             Id = player.SaveId, Look = player.Look, Closet = player.Closet, Worn = player.Worn, Cash = player.Cash,
             Left = (int?)player.Pack.Left ?? -1, Right = (int?)player.Pack.Right ?? -1,
@@ -346,7 +465,8 @@ namespace OpenTown
         /// Writes a character's file if anything about them has changed. A shift's borrowed goods are never saved.
         void Save(Player player)
         {
-            if (!Saves.On || player.SaveId == null || player.Job != null) return;
+            // Someone on another device keeps their own save file there.
+            if (!Saves.On || player.SaveId == null || player.Job != null || player.Remote != null) return;
             var record = Record(player);
             if (written.TryGetValue(player, out var last) && last == record) return;
             written[player] = record;
@@ -383,6 +503,7 @@ namespace OpenTown
                 if (Vector3.Distance(Cash[i].position, position + Vector3.up) > CashReach) continue;
                 Destroy(Cash[i].gameObject);
                 Cash.RemoveAt(i);
+                CashIds.RemoveAt(i);
                 total += CashValue;
             }
             if (total > 0) Sound.Play(Sfx.Cash, position);

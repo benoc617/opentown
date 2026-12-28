@@ -1,0 +1,177 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+
+namespace OpenTown
+{
+    /// The parts of a player that cross the network: what the host tells a device about its own player,
+    /// and how a device's copy of a player is driven by that.
+    public partial class Player
+    {
+        /// On the host, the device whose controls drive this player; null for someone playing here.
+        public Peer Remote { get; set; }
+        /// True while a panel of this device's own is open on a player the host otherwise controls.
+        public bool Local { get; private set; }
+        public Device Uses => Remote != null ? Remote.Device : this == game.Mine && TouchPad.Active ? Device.Touch : Pad != null ? Device.Pad : Device.Keys;
+        public bool OnShift => Puppet ? shift : Job != null;
+
+        bool shift;
+        Vector3 viewPlace;
+        Quaternion viewTurn = Quaternion.identity;
+
+        /// The wording for whatever this player is playing with.
+        public string Says(string keys, string pad, string touch) => Uses == Device.Pad ? pad : Uses == Device.Touch ? touch : keys;
+
+        public Vector3? MapPoint(Vector2 screen) => map.WorldAt(screen);
+
+        /// Turns this player's cameras on or off. Only whoever is playing on this device needs them.
+        public void Appear(bool shown)
+        {
+            View.enabled = shown;
+            map.Enable(shown);
+            if (shown && View.GetComponent<AudioListener>() == null) View.gameObject.AddComponent<AudioListener>();
+            if (shown) Sound.Ear = View.transform;
+        }
+
+        /// A sound for this player alone.
+        public void Hear(Sfx sound)
+        {
+            if (Remote != null) Remote.Hear(sound);
+            else Sound.Play(sound);
+        }
+
+        /// Footsteps are heard only by whoever is walking.
+        public void Step()
+        {
+            if (Remote != null) Remote.Hear(Sfx.Step);
+            else Sound.Play(Sfx.Step, transform.position, 0.5f, 15, share: false);
+        }
+
+        public override void Describe(BinaryWriter writer)
+        {
+            base.Describe(writer);
+            writer.Write((sbyte)(Pack.Left is { } left ? (int)left : -1));
+            writer.Write((sbyte)(Pack.Right is { } right ? (int)right : -1));
+        }
+
+        public override void Mirror(BinaryReader reader, System.Func<int, Vehicle> vehicles)
+        {
+            base.Mirror(reader, vehicles);
+            Pack.Hold(Held(reader.ReadSByte()), Held(reader.ReadSByte()));
+        }
+
+        /// Everything the on-screen display and the map show for this player.
+        public void DescribeHud(BinaryWriter writer)
+        {
+            writer.Write(Cash);
+            writer.Text(Prompt);
+            writer.Write(PromptActs);
+            writer.Text(Tip);
+            writer.Text(Status);
+            writer.Text(Message);
+            writer.Write((short)(Menu?.Length ?? -1));
+            foreach (var line in Menu ?? new string[0]) writer.Write(line);
+            writer.Write((byte)MenuChoice);
+            writer.Write((short)(Lift != null ? game.Layout.Elevators.IndexOf(Lift) : -1));
+            writer.Write((byte)LiftChoice);
+            writer.Write(MapOpen);
+            writer.Put(MapCursor);
+            writer.Write(Destination != null);
+            writer.Put(Destination ?? default);
+            writer.Write((short)(Route?.Count ?? -1));
+            foreach (var point in Route ?? new List<Vector3>()) writer.Put(point);
+            writer.Write(yaw);
+            writer.Put(View.transform.position);
+            writer.Put(View.transform.rotation);
+            writer.Write(Job != null);
+            var carried = Pack.Contents.ToList();
+            writer.Write((byte)carried.Count);
+            foreach (var (item, count) in carried)
+            {
+                writer.Write((byte)item);
+                writer.Write((byte)count);
+            }
+
+            writer.Write(Panel != null);
+            if (Panel == null) return;
+            var rows = Panel.Rows();
+            writer.Write(Panel.Title);
+            writer.Text(Panel.Note);
+            writer.Write((byte)Panel.Choice);
+            writer.Write((byte)rows.Count);
+            foreach (var row in rows)
+            {
+                writer.Write(row.Label);
+                writer.Text(row.Value);
+                writer.Text(row.Hint);
+                writer.Write(row.Change != null);
+            }
+        }
+
+        public void MirrorHud(BinaryReader reader, Game town)
+        {
+            Cash = reader.ReadInt32();
+            Prompt = reader.Text();
+            PromptActs = reader.ReadBoolean();
+            Tip = reader.Text();
+            Status = reader.Text();
+            (message, messageUntil) = (reader.Text(), Time.time + 1);
+            var lines = reader.ReadInt16();
+            Menu = lines < 0 ? null : Enumerable.Range(0, lines).Select(_ => reader.ReadString()).ToArray();
+            MenuChoice = reader.ReadByte();
+            var lift = reader.ReadInt16();
+            Lift = lift < 0 ? null : town.Layout.Elevators[lift];
+            LiftChoice = reader.ReadByte();
+            MapOpen = reader.ReadBoolean();
+            MapCursor = reader.Point();
+            var going = reader.ReadBoolean();
+            var goal = reader.Point();
+            Destination = going ? goal : null;
+            var legs = reader.ReadInt16();
+            Route = legs < 0 ? null : Enumerable.Range(0, legs).Select(_ => reader.Point()).ToList();
+            yaw = reader.ReadSingle();
+            (viewPlace, viewTurn) = (reader.Point(), reader.Turn());
+            shift = reader.ReadBoolean();
+            var carried = new List<Item>();
+            for (var kinds = reader.ReadByte(); kinds > 0; kinds--)
+            {
+                var item = (Item)reader.ReadByte();
+                carried.AddRange(Enumerable.Repeat(item, reader.ReadByte()));
+            }
+            Pack.Restore(Pack.Left, Pack.Right, carried);
+
+            Panel shown = null;
+            if (reader.ReadBoolean())
+            {
+                shown = new Panel { Title = reader.ReadString(), Note = reader.Text(), Choice = reader.ReadByte() };
+                var rows = new List<Row>();
+                for (var count = reader.ReadByte(); count > 0; count--)
+                {
+                    var row = new Row { Label = reader.ReadString(), Value = reader.Text(), Hint = reader.Text() };
+                    // The row only needs to look changeable here; the host does the changing.
+                    if (reader.ReadBoolean()) row.Change = _ => { };
+                    rows.Add(row);
+                }
+                shown.Rows = () => rows;
+            }
+            if (!Local) Panel = shown;
+        }
+
+        /// A copy of a player on a device that isn't running the town: it goes where the host says.
+        void Shadow()
+        {
+            Glide();
+            ShowHands();
+            Animate();
+        }
+
+        void ShadowView()
+        {
+            if (this != game.Mine) return;
+            var ease = 1 - Mathf.Exp(-14 * Time.deltaTime);
+            View.transform.SetPositionAndRotation(Vector3.Lerp(View.transform.position, viewPlace, ease), Quaternion.Slerp(View.transform.rotation, viewTurn, ease));
+            map.Refresh();
+        }
+    }
+}

@@ -20,6 +20,9 @@ namespace OpenTown
         /// The most recent sounds asked for, heard or not. Tests read this.
         public static readonly List<Sfx> Heard = new();
 
+        /// Raised for every sound that others in the same game should hear too.
+        public static event Action<Sfx, Vector3, float, float> Shared;
+
         static readonly Dictionary<Sfx, AudioClip> clips = new();
         static readonly List<AudioSource> voices = new();
         static AudioClip engine, rotor;
@@ -27,9 +30,10 @@ namespace OpenTown
         static Transform root;
 
         /// Plays a sound at a place in the world. Reach is how far it carries.
-        public static void Play(Sfx sound, Vector3 at, float volume = 1, float reach = Range)
+        public static void Play(Sfx sound, Vector3 at, float volume = 1, float reach = Range, bool share = true)
         {
             Note(sound);
+            if (share) Shared?.Invoke(sound, at, volume, reach);
             if (Ear == null || Vector3.Distance(Ear.position, at) > reach) return;
             var voice = Voice();
             voice.transform.position = at;

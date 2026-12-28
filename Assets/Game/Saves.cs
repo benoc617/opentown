@@ -27,6 +27,23 @@ namespace OpenTown
         /// Version 1 listed owned vehicles by kind alone; version 2 keeps each one's paint and upgrades in Garage.
         public List<VehicleKind> Vehicles = new();
         public List<VehicleSave> Garage = new();
+
+        /// The same save with anything out of range put right, for one that came from another device.
+        public CharacterSave Checked()
+        {
+            Look ??= new Appearance();
+            Looks.Check(Look, Closet);
+            Looks.Check(Look, Worn);
+            Cash = Mathf.Clamp(Cash, 0, 10_000_000);
+            bool Real<T>(T value) => Enum.IsDefined(typeof(T), value);
+            if (Left >= 0 && !Real((Item)Left)) Left = -1;
+            if (Right >= 0 && !Real((Item)Right)) Right = -1;
+            Pack = Pack.Where(Real).Take(Inventory.Capacity).ToList();
+            Upgrades = Upgrades.Where(Real).ToList();
+            Vehicles = Vehicles.Where(Real).Take(4).ToList();
+            Garage = Garage.Where(saved => saved?.Tuning != null && Real(saved.Kind)).Take(4).ToList();
+            return this;
+        }
     }
 
     /// Character files on this device, one JSON file each.

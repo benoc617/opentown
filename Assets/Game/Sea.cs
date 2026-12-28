@@ -56,11 +56,14 @@ namespace OpenTown
             return null;
         }
 
+        /// On a device in someone else's game the host says how many fish are left.
+        public bool Puppet;
+
         void Update()
         {
             foreach (var area in Areas)
             {
-                if (area.Stock == 0 && Time.time >= area.RestockAt) area.Stock = FishingArea.FullStock;
+                if (area.Stock == 0 && Time.time >= area.RestockAt && !Puppet) area.Stock = FishingArea.FullStock;
                 area.Patch.gameObject.SetActive(area.Stock > 0);
                 for (var i = 0; i < area.Fish.Length; i++)
                 {

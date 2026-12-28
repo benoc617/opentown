@@ -11,6 +11,20 @@ public static class Builder
 
     public static void IosDevice() => Ios(iOSSdkVersion.DeviceSDK, "Builds/iOS");
 
+#if UNITY_IOS
+    /// iOS asks the player before an app may find or serve games on the local network, and shows this reason.
+    [UnityEditor.Callbacks.PostProcessBuild]
+    static void DeclareLocalNetwork(BuildTarget target, string folder)
+    {
+        if (target != BuildTarget.iOS) return;
+        var path = System.IO.Path.Combine(folder, "Info.plist");
+        var plist = new UnityEditor.iOS.Xcode.PlistDocument();
+        plist.ReadFromFile(path);
+        plist.root.SetString("NSLocalNetworkUsageDescription", "Lets you play with others on the same network.");
+        plist.WriteToFile(path);
+    }
+#endif
+
     /// Writes an Xcode project for iPad and iPhone, landscape only.
     static void Ios(iOSSdkVersion sdk, string folder)
     {

@@ -9,7 +9,8 @@ namespace OpenTown
 
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint) return;
+            // Nothing is drawn here for someone playing on another device.
+            if (Event.current.type != EventType.Repaint || Remote != null || (Puppet && this != game.Mine)) return;
             var area = View.pixelRect;
             var unit = HudUnit;
             var text = new GUIStyle(GUI.skin.box) { fontSize = (int)unit, alignment = TextAnchor.MiddleCenter };
@@ -28,14 +29,14 @@ namespace OpenTown
 
             Bar(new Rect(unit, unit, unit * 8, unit * 0.8f), Health / MaxHealth);
             GUI.Box(new Rect(unit * 9.5f, unit * 0.6f, unit * 4.5f, unit * 1.6f), $"${Cash}", text);
-            var key = !PromptActs || Riding ? "" : Pad != null ? "Y   " : "E   ";
-            if (Prompt != null) Caption(Riding ? $"{(Pad != null ? "Y" : "E")}   {Prompt}" : key + Prompt, area.height - unit * 3.5f, area.width, text);
+            var key = !PromptActs ? "" : Says("E   ", "Y   ", "Use:   ");
+            if (Prompt != null) Caption(key + Prompt, area.height - unit * 3.5f, area.width, text);
             if (Tip != null) Caption(Tip, area.height - unit * 5.8f, area.width, text);
 
             if (Status != null) Caption(Status, unit * 0.6f, area.width, text);
             if (Message != null) Caption(Message, unit * 3, area.width, text);
             // The open map's key guide sits where the inventory panel goes.
-            if (Index == 0 && TouchPad.Active) DrawTouchPad(unit);
+            if (Uses == Device.Touch) DrawTouchPad(unit);
             if (Panel != null) DrawPanel(area, unit);
             else if (!MapOpen) DrawInventory(area, unit);
             if (Lift != null) DrawFloors(area, unit, text);
@@ -52,12 +53,16 @@ namespace OpenTown
             var contents = string.Join(", ", System.Linq.Enumerable.Select(Pack.Contents, entry => $"{Items.Name(entry.item)} x{entry.count}"));
             var lines = new[]
             {
-                Hand(Pad != null ? "LT" : "Q", Pack.Left), Hand(Pad != null ? "RT" : "R", Pack.Right),
-                $" {(Job != null ? "Shut" : Pad != null ? "D-pad up" : "I")}  Backpack {Pack.Packed}/{Inventory.Capacity}{(contents == "" ? "" : ": " + contents)}",
+                Hand(Says("Q", "LT", "Left"), Pack.Left), Hand(Says("R", "RT", "Right"), Pack.Right),
+                $" {(OnShift ? "Shut" : Says("I", "D-pad up", "Bag"))}  Backpack {Pack.Packed}/{Inventory.Capacity}{(contents == "" ? "" : ": " + contents)}",
             };
             var width = unit * 13;
             for (var i = 0; i < lines.Length; i++)
-                GUI.Box(new Rect(area.width - width - unit, area.height - unit * (1 + (lines.Length - i) * 1.4f), width, unit * 1.3f), lines[i], small);
+            {
+                // On a touchscreen the bottom corner belongs to the buttons, so this moves to the top.
+                var down = Uses == Device.Touch ? unit * (0.6f + i * 1.4f) : area.height - unit * (1 + (lines.Length - i) * 1.4f);
+                GUI.Box(new Rect(area.width - width - unit, down, width, unit * 1.3f), lines[i], small);
+            }
         }
 
         /// The touch buttons, each labelled with the key it stands in for, and the stick while a thumb is on it.
@@ -65,8 +70,10 @@ namespace OpenTown
         {
             var label = new GUIStyle(GUI.skin.box) { fontSize = (int)(unit * 0.8f), alignment = TextAnchor.MiddleCenter };
             Rect Flip(Rect box) => new(box.x, Screen.height - box.yMax, box.width, box.height);
+            TouchPad.Modal = Panel != null;
             foreach (TouchPad.Button button in System.Enum.GetValues(typeof(TouchPad.Button)))
             {
+                if (TouchPad.Modal) break;
                 GUI.color = TouchPad.Held(button) ? Color.yellow : new Color(1, 1, 1, 0.75f);
                 GUI.Box(Flip(TouchPad.Area(button)), button.ToString(), label);
             }
@@ -101,7 +108,8 @@ namespace OpenTown
             // Changing is only mentioned where some row can be changed.
             var dials = rows.Exists(entry => entry.Change != null);
             var keys = Typing ? "Type a name.   Enter: done"
-                : Pad != null ? $"Stick: choose{(dials ? " and change" : "")}   Y: select" : $"W / S: choose{(dials ? "   A / D: change" : "")}   E: select";
+                : Says($"W / S: choose{(dials ? "   A / D: change" : "")}   E: select", $"Stick: choose{(dials ? " and change" : "")}   Y: select",
+                    dials ? "Tap a row to choose it, or either end of one to change it" : "Tap a row to choose it");
             var words = rows[Mathf.Min(Panel.Choice, rows.Count - 1)].Hint ?? Panel.Note;
             GUI.Box(new Rect(left, unit * (5.3f + rows.Count * 1.7f), width, unit * (words == null ? 1.4f : words.Length > 90 ? 5 : 3.4f)), words != null ? $"{words}\n{keys}" : keys, note);
         }
@@ -164,8 +172,8 @@ namespace OpenTown
                 GUI.DrawTexture(new Rect(row.x + unit * 0.3f, row.y + unit * 0.25f, unit * 0.8f, unit * 0.8f), Texture2D.whiteTexture);
                 GUI.color = Color.white;
             }
-            var keys = Pad != null ? "Stick: move   A: next place   Y: go there   B: clear   Select: close"
-                : "Mouse or WASD: move   Space: next place   Click or E: go there   Right-click or Shift: clear   M: close";
+            var keys = Says("Mouse or WASD: move   Space: next place   Click or E: go there   Right-click or Shift: clear   M: close",
+                "Stick: move   A: next place   Y: go there   B: clear   Select: close", "Tap: go there   Jump: next place   Down: clear   Map: close");
             Caption(keys, frame.yMax + unit * 0.3f, area.width, text);
         }
 

@@ -81,6 +81,14 @@ namespace OpenTown
             return npc;
         }
 
+        /// A copy of a townsperson on a device that is playing in someone else's game.
+        public static Npc SpawnGhost(Game game)
+        {
+            var npc = Create(game, 0);
+            npc.Ghost();
+            return npc;
+        }
+
         static Npc Create(Game game, int index)
         {
             var npc = Build.Group(game.transform, "Townsperson", Build.ActorLayer).gameObject.AddComponent<Npc>();
@@ -100,6 +108,12 @@ namespace OpenTown
             if (Warning is { } warning) Build.Tint(paintwork, warning, Mathf.PingPong(Time.time * 3, 1) * 0.8f);
             else if (tinted) Build.Tint(paintwork, Color.clear, 0);
             tinted = Warning != null;
+            if (Puppet)
+            {
+                Glide();
+                Animate();
+                return;
+            }
             Soak();
 
             // Off a vehicle for any reason, a townsperson carries on along the nearest sidewalk.

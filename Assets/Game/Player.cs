@@ -102,7 +102,7 @@ namespace OpenTown
             player.View.cullingMask = ~MapView.AllLayers;
             player.map = new MapView(game, player);
             // One pair of ears: in split screen everyone hears from the first player's camera.
-            if (home.Index == 0) Sound.Ear = player.View.gameObject.AddComponent<AudioListener>().transform;
+            player.Appear(home.Index == 0);
             player.Teleport(home.Spawn, home.Yaw);
             return player;
         }
@@ -132,11 +132,11 @@ namespace OpenTown
         {
             if (!Fishing) return;
             var biting = Time.time >= biteAt;
-            var key = Pack.Left == Item.FishingPole ? Pad != null ? "LT" : "Q" : Pad != null ? "RT" : "R";
+            var key = Pack.Left == Item.FishingPole ? Says("Press Q", "Press LT", "Tap Left") : Says("Press R", "Press RT", "Tap Right");
             if (!Pack.Holding(Item.FishingPole) || Vector3.Distance(transform.position, castFrom) > 1) StopFishing();
             else if (biting && Time.time > biteAt + BiteWindow) StopFishing("It got away");
             else if (fishingIn.Stock == 0) StopFishing("The fish here are gone");
-            else Tip = biting ? $"Bite! Press {key}" : "Waiting for a bite...";
+            else Tip = biting ? $"Bite! {key}" : "Waiting for a bite...";
             if (Fishing && biting && !biteHeard) Sound.Play(Sfx.Bite, transform.position);
             biteHeard = Fishing && biting;
         }
@@ -232,7 +232,13 @@ namespace OpenTown
 
         void Update()
         {
-            var controls = Controls.Read(Pad, Index == 0);
+            if (Puppet)
+            {
+                Shadow();
+                return;
+            }
+            var controls = Remote != null ? Remote.Take() : Controls.Read(Pad, this == game.Mine);
+            if (controls.Menu && Panel == null && Remote == null) Open(Panels.Network(game, this));
             Soak();
             if (Panel != null)
             {
@@ -254,7 +260,7 @@ namespace OpenTown
                 controls = default;
             }
 
-            if (!game.MouseHeld) controls.MouseLook = default;
+            if (!game.MouseHeld || Remote != null) controls.MouseLook = default;
             yaw += controls.Look.x * 120 * Time.deltaTime + controls.MouseLook.x + controls.Swipe.x;
             pitch = Mathf.Clamp(pitch - controls.Look.y * 90 * Time.deltaTime - controls.MouseLook.y - controls.Swipe.y, MinPitch, MaxPitch);
             if (Riding) Ride(controls);
@@ -276,7 +282,8 @@ namespace OpenTown
                 landmark++;
             }
             // Moving the mouse over the map takes the cursor with it; a click there counts as choosing.
-            var pointed = map.WorldAt(controls.Pointer);
+            // Someone on another device can't be pointing at this one's screen; they say where they mean.
+            var pointed = Remote != null ? controls.Aim : map.WorldAt(controls.Pointer);
             if (pointed is { } under && controls.Pointer != lastPointer) cursor = under;
             lastPointer = controls.Pointer;
             MapCursor = new Vector3(Mathf.Clamp(cursor.x, Town.WestEdge, Town.HalfSize), 0, Mathf.Clamp(cursor.z, -Town.HalfSize, Town.North));
@@ -349,7 +356,7 @@ namespace OpenTown
             ShowHands();
             WatchLine();
 
-            var hint = Pad != null ? "A / B: choose" : "Space / Shift: choose";
+            var hint = Says("Space / Shift: choose", "A / B: choose", "Jump / Down: choose");
             if (lift != null)
             {
                 LiftChoice = Mathf.Clamp(LiftChoice + step, 0, lift.Floors - 1);
@@ -395,7 +402,7 @@ namespace OpenTown
             if (desk != null)
             {
                 Menu = options.Select(option => option.row).Append("Stand up").ToArray();
-                Tip = Pad != null ? "A / B: choose" : "Space / Shift: choose";
+                Tip = Says("Space / Shift: choose", "A / B: choose", "Jump / Down: choose");
             }
             if (!controls.Interact) return;
             if (rising) Stand();
@@ -412,7 +419,7 @@ namespace OpenTown
             // At the foot you only start climbing by walking at the wall; pulling back there just walks away.
             if (height < 0.3f && (push < 0.1f || Vector3.Dot(direction, ladder.Outward) > -0.5f)) return false;
 
-            Tip = Pad != null ? "Stick: up / down" : "W up   S down";
+            Tip = Says("W up   S down", "Stick: up / down", "Stick: up / down");
             climbing = true;
             var overTop = height > ladder.Height + 0.1f;
             Vector3 sideways;
@@ -429,17 +436,18 @@ namespace OpenTown
         void Ride(Controls controls)
         {
             Vehicle.Input = controls;
+            PromptActs = true;
             RideAlong();
             yaw = Mathf.LerpAngle(yaw, Vehicle.transform.eulerAngles.y, 3 * Time.deltaTime);
             var bailing = Vehicle.Airborne || Vehicle.Velocity.magnitude > BailSpeed;
             Prompt = bailing ? "Bail out" : $"Exit {Called(Vehicle)}";
-            Tip = !Vehicle.Flies ? null : Pad != null ? "A up   B down" : "Space up   Shift down";
+            Tip = !Vehicle.Flies ? null : Says("Space up   Shift down", "A up   B down", "Jump: up   Down: down");
             // Stopped in the auto shop in a vehicle of their own, the inventory button opens its menu.
             var inShop = game.Layout.AutoShop.Zone.Contains(Vehicle.transform.position);
             if (inShop && Vehicle.Owner != this) Tip = "The auto shop only works on vehicles you own";
             else if (inShop && Vehicle.Operable && !Vehicle.Airborne && Mathf.Abs(Vehicle.Speed) < 1)
             {
-                Tip = Pad != null ? "D-pad up: Auto shop" : "I: Auto shop";
+                Tip = Says("I: Auto shop", "D-pad up: Auto shop", "Bag: Auto shop");
                 if (controls.Inventory)
                 {
                     Open(Panels.AutoShop(this, Vehicle));
@@ -454,6 +462,11 @@ namespace OpenTown
 
         void LateUpdate()
         {
+            if (Puppet)
+            {
+                ShadowView();
+                return;
+            }
             // A panel turns the camera round to look at the character from the front.
             var target = transform.position + Vector3.up * (Panel != null ? 1.05f : 1.6f);
             var front = Riding ? Vehicle.transform.forward + Vehicle.transform.right * 0.9f + Vector3.up * 0.4f : model.forward + Vector3.up * 0.12f;
@@ -463,7 +476,7 @@ namespace OpenTown
                 distance = hit.distance;
             View.transform.position = target + back * distance;
             View.transform.LookAt(target);
-            map.Refresh();
+            if (Remote == null) map.Refresh();
         }
 
         void OnDestroy()

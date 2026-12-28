@@ -129,6 +129,9 @@ namespace OpenTown
         public Vector2 ScreenAt(Vector3 world) => camera.WorldToScreenPoint(world);
 
         /// Call once a frame after the player has moved.
+        /// Turns the map's own camera on or off.
+        public void Enable(bool on) => camera.enabled = on;
+
         public void Refresh()
         {
             var full = player.MapOpen;
@@ -151,10 +154,12 @@ namespace OpenTown
                 if (facing.sqrMagnitude > 0.01f) arrows[i].rotation = Quaternion.LookRotation(facing);
             }
 
-            // Icons turn with the map so their pictures stay upright; plain shops are drawn smaller.
+            // Icons turn with the map so their pictures stay upright; plain shops are drawn as small dots.
             foreach (var (icon, at, kind) in icons)
             {
-                Put(icon, at, 0, Vector3.one * (mark * (kind == MapIcon.Shop ? 0.9f : 1.6f)));
+                // Small enough that neighbours don't cover each other: about a building's width on the full map.
+                var size = span * (full ? 0.03f : 0.075f);
+                Put(icon, at, 0, Vector3.one * (kind == MapIcon.Shop ? size * 0.5f : size));
                 icon.rotation = Quaternion.Euler(0, player.Yaw, 0);
             }
 

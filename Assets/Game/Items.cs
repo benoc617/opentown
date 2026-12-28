@@ -91,6 +91,9 @@ namespace OpenTown
         public bool Has(Item item) => Holding(item) || Count(item) > 0;
         public IEnumerable<(Item item, int count)> Contents => pack.Select(entry => (entry.Key, entry.Value));
 
+        /// Sets what is in each hand, for a copy of a player on another device.
+        public void Hold(Item? left, Item? right) => (Left, Right) = (left, right);
+
         /// Replaces everything carried, for loading a saved character.
         public void Restore(Item? left, Item? right, List<Item> packed)
         {

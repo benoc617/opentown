@@ -71,6 +71,8 @@ namespace OpenTown
             public Transform Wanted;
             public Item Order;
             public float NextAt, LeaveBy, GoneAt;
+            /// Which customer this is since the job opened, which fixes how they look.
+            public int Number;
             public List<(Renderer part, Color paint)> Paintwork;
             public bool Leaving => GoneAt > 0;
         }
@@ -229,11 +231,42 @@ namespace OpenTown
                 else if (Time.time >= seat.NextAt)
                 {
                     seat.Order = goods[orders++ % goods.Length];
-                    seat.Customer = Figure.Create(transform, Looks.RandomLook(orders * 13), Looks.RandomOutfit(orders * 13)).Root.gameObject;
-                    seat.Customer.transform.SetPositionAndRotation(seat.Stand, Quaternion.Euler(0, 180, 0));
-                    seat.Paintwork = Build.Paintwork(seat.Customer.transform);
+                    Arrive(seat, orders);
                     seat.LeaveBy = Time.time + game.CustomerPatience;
                 }
+            }
+        }
+
+        void Arrive(Seat seat, int number)
+        {
+            seat.Number = number;
+            seat.Customer = Figure.Create(transform, Looks.RandomLook(number * 13), Looks.RandomOutfit(number * 13)).Root.gameObject;
+            seat.Customer.transform.SetPositionAndRotation(seat.Stand, Quaternion.Euler(0, 180, 0));
+            seat.Paintwork = Build.Paintwork(seat.Customer.transform);
+        }
+
+        /// Who is at the counter, for a device in someone else's game: nobody, waiting, ordered or walking out.
+        public void Describe(System.IO.BinaryWriter writer)
+        {
+            foreach (var seat in seats)
+            {
+                writer.Write((byte)(seat.Customer == null ? 0 : seat.Leaving ? 3 : seat.Wanted != null ? 2 : 1));
+                writer.Write(seat.Number);
+                writer.Write((byte)seat.Order);
+            }
+        }
+
+        public void Mirror(System.IO.BinaryReader reader)
+        {
+            foreach (var seat in seats)
+            {
+                var (state, number, order) = (reader.ReadByte(), reader.ReadInt32(), (Item)reader.ReadByte());
+                if (seat.Customer != null && (state == 0 || number != seat.Number)) Clear(seat);
+                if (state == 0) continue;
+                if (seat.Customer == null) Arrive(seat, number);
+                seat.Order = System.Array.IndexOf(goods, order) >= 0 ? order : goods[0];
+                if (state >= 2) TakeOrder(seat);
+                Build.Tint(seat.Paintwork, Color.red, state == 3 ? Mathf.PingPong(Time.time * 6, 1) : 0);
             }
         }
 

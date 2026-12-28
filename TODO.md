@@ -13,8 +13,10 @@ Ideas parked for later, roughly in the order they came up.
 8. Missions.
 9. Tools and weapons of the cartoon kind, such as zappers and foam bats.
 10. Planes.
-11. iPhone, Apple TV and Windows builds, plus touch controls for iPhone.
-12. Online multiplayer.
+11. iPad on a real device (needs a bundle ID and signing; it runs in the simulator), Apple TV and Windows builds.
+12. Online play, further: play over the internet through a relay; smoother motion on slow links (the joining
+    device shows what the host sent with no prediction); other players' fishing lines and wreck smoke; typing
+    names and addresses on a touchscreen.
 13. Music, and more sounds (horns, ambience, voices). Effects are synthesised in `Sound.cs`.
 14. Real art in place of the block models.
 15. A day and night cycle, and a clock.
@@ -26,6 +28,8 @@ Ideas parked for later, roughly in the order they came up.
 
 ## Done
 
+- Online play on a local network: one device hosts, up to three more join with their own characters.
+- Touch controls and an iOS build that runs in the iPad simulator.
 - Old Town: a roundabout with a monument at the plaza, four buildings to go inside, and a café to work in.
 - A world 60% larger: a river with three bridges and a district on the far bank.
 - Sound effects: footsteps, engines and rotors, crashes, explosions, doors, elevators, cash, fishing, menus.

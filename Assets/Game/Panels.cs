@@ -64,7 +64,7 @@ namespace OpenTown
                     Dial("Eyes", eyes[look.Eyes], by => look.Eyes = Turn(look.Eyes, by, eyes.Length, true)),
                     new() { Label = done, Pick = finish },
                 },
-                Note = player.Pad == null ? "Select Name to type one." : null,
+                Note = player.Uses == Device.Keys ? "Select Name to type one." : null,
             };
         }
 
@@ -199,6 +199,47 @@ namespace OpenTown
                     },
                     Upgrade(Tune.Engine), Upgrade(Tune.Transmission), Upgrade(Tune.Brakes), Upgrade(Tune.Steering),
                     new() { Label = "Done", Pick = () => player.Open(null) },
+                },
+            };
+        }
+
+        /// The game menu: letting other devices join this town, or leaving it to play in someone else's.
+        public static Panel Network(Game game, Player player)
+        {
+            if (game.IsClient)
+                return new Panel
+                {
+                    Title = "Playing in someone else's town",
+                    Rows = () => new List<Row>
+                    {
+                        new() { Label = "Keep playing", Pick = () => player.Open(null) },
+                        new() { Label = "Leave this game", Hint = "Go back to your own town", Pick = () => game.Leave() },
+                    },
+                };
+            game.Net.Listen();
+            return new Panel
+            {
+                Title = "Play together",
+                Note = "Others on the same network can join by picking this town from their own menu.",
+                Rows = () =>
+                {
+                    var rows = new List<Row>
+                    {
+                        new()
+                        {
+                            Label = "Let others join", Value = game.Net.Role == NetRole.Host ? $"On    {Session.Address()}" : "Off",
+                            Change = _ => game.Net.Host(game.Net.Role != NetRole.Host),
+                        },
+                    };
+                    rows.AddRange(game.Net.Found.Select(found => new Row { Label = $"Join {found.Value}", Value = found.Key, Pick = () => game.Join(found.Key) }));
+                    rows.Add(new Row
+                    {
+                        Label = "Address", Value = (game.JoinAddress.Length > 0 ? game.JoinAddress : "none") + (player.Typing ? "_" : ""),
+                        Hint = "Select to type the address of a town to join", Pick = () => player.StartTyping(() => game.JoinAddress, typed => game.JoinAddress = typed, 40),
+                    });
+                    if (game.JoinAddress.Length > 0) rows.Add(new Row { Label = $"Join {game.JoinAddress}", Pick = () => game.Join(game.JoinAddress) });
+                    rows.Add(new Row { Label = "Close", Pick = () => player.Open(null) });
+                    return rows;
                 },
             };
         }
