@@ -343,6 +343,17 @@ What went in, and where it departs from sections 6 and 7:
 
 Western Avenue and River Street have their bridges and a road on the far bank; Inman, Norfolk, Washington and Cherry Streets and the western part of Bishop Allen Drive are one-way. Walls of towers, homes and Old Town's halls, and the roads, sidewalks and grass, are textured. Population raised to 110 walkers and 26 drivers. Still open: Hampshire Street and beyond; the other one-way streets (Pleasant, Essex, Temple, Pine, School); narrow shop interiors; a venue job; a train to see.
 
+### Joined up, and a note on scale (29 December 2026)
+
+Harvard Street and Broadway now run on north to the grid's south side, and Essex Street is in. 610 of 657 outlines stand: the importer now tries a building at 85%, 72% and 60% of its size before dropping it, which brought back 51, among them the corner blocks at Columbia and Broadway.
+
+**Why buildings were being lost.** A game street is 19 m from wall to wall. The real ones here are 12 to 14 m, which at two-thirds scale is about 9 m. Every street therefore takes 10 m more than it should from the blocks beside it, and every extra cross street (Temple, Pearl, Douglass, Pleasant, Brookline are still missing) takes another 19 m from a block that may only be 50 m long.
+
+**What would fix it properly**, in order of preference:
+1. Narrow streets: a one-way residential street needs one lane and two sidewalks, about 11 m. This needs per-road widths in the road network, drawing and traffic (stage 2 of `docs/world-model.md`).
+2. Full scale for this district: blocks and buildings at real size. The district grows by half in each direction (Mass Ave would run to about Z = -1,250 and Market Street to about X = 560), and walking it takes half as long again.
+3. Both.
+
 ---
 
 ## Sources

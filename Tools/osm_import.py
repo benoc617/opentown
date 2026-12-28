@@ -207,23 +207,42 @@ kept, dropped = [], 0
 reserved = [[(t["x"] + dx, t["z"] + dz) for dx, dz in ((-9.6, -9.6), (9.6, -9.6), (9.6, 9.6), (-9.6, 9.6))] for t in towers]
 reserved += [[(t["x"] + dx, t["z"] + dz) for dx, dz in ((-5, -5), (5, -5), (5, 5), (-5, 5))] for t in stations]
 reserved += [[(t["x"] + dx * t["width"] / 2, t["z"] + dz * t["depth"] / 2) for dx, dz in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for t in parks]
-for building in sorted(found, key=lambda b: (not b["name"], -b["area"])):
+def settle(building, ring):
+    """Moves a building clear of the streets. Returns where it ends up, or why it can't stay."""
     x, z, moved = building["x"], building["z"], 0
     for _ in range(8):
         for segment in segments:
-            deep, q = intrusion([(x + px, z + pz) for px, pz in building["ring"]], segment)
+            deep, q = intrusion([(x + px, z + pz) for px, pz in ring], segment)
             if deep <= 0:
                 continue
             away = (x - q[0], z - q[1])
             size = math.hypot(*away) or 1
             x, z, moved = x + away[0] / size * (deep + 0.05), z + away[1] / size * (deep + 0.05), moved + deep
-    world = [(x + px, z + pz) for px, pz in building["ring"]]
-    if moved > 14 or any(intrusion(world, segment)[0] > 0.3 for segment in segments) or any(overlaps(world, other) for other in reserved + [k["world"] for k in kept]):
+    world = [(x + px, z + pz) for px, pz in ring]
+    if moved > 14:
+        return None, "moved"
+    if any(intrusion(world, segment)[0] > 0.3 for segment in segments):
+        return None, "road"
+    if any(overlaps(world, other) for other in reserved + [k["world"] for k in kept]):
+        return None, "overlap"
+    return (x, z, world), ""
+
+
+shrunk = 0
+for building in sorted(found, key=lambda b: (not b["name"], -b["area"])):
+    # The game's streets are wider than the real ones, so a building squeezed out by one is tried a little
+    # smaller before it is given up: better a slimmer corner block than a gap.
+    for scale in (1, 0.85, 0.72, 0.6):
+        ring = [(px * scale, pz * scale) for px, pz in building["ring"]]
+        placed, why = settle(building, ring)
+        if placed:
+            break
+    if not placed:
         dropped += 1
-        why = "moved" if moved > 14 else "road" if any(intrusion(world, segment)[0] > 0.3 for segment in segments) else "overlap"
-        print(f"  dropped {building['id']} {building['name'] or '(unnamed)'}: {why}, {building['area']:.0f} m2 at ({x:.0f}, {z:.0f})")
+        print(f"  dropped {building['id']} {building['name'] or '(unnamed)'}: {why}, {building['area']:.0f} m2 at ({building['x']:.0f}, {building['z']:.0f})")
         continue
-    building.update(x=x, z=z, world=world)
+    shrunk += scale < 1
+    building.update(x=placed[0], z=placed[1], world=placed[2], ring=ring)
     kept.append(building)
 
 # Named places: buildings by their own name, businesses by the point OpenStreetMap gives them, set on the frontage.
@@ -274,4 +293,4 @@ for t in towers:
 for p in places:
     svg.append(f'<text x="{p["x"]}" y="{-p["z"]}" font-size="2.6" fill="#fff">{p["text"].replace("&", "&amp;").replace("<", "&lt;")}</text>')
 open(base + ".svg", "w", encoding="utf-8").write("\n".join(svg) + "</svg>")
-print(f"{len(kept)} buildings kept, {dropped} dropped of {len(found)} in the area; {len(places)} named places; {len(nodes)} junctions, {len(roads)} roads")
+print(f"{len(kept)} buildings kept ({shrunk} of them shrunk to fit), {dropped} dropped of {len(found)} in the area; {len(places)} named places; {len(nodes)} junctions, {len(roads)} roads")

@@ -1729,7 +1729,7 @@ namespace OpenTown.Tests
             yield return null;
             // Every junction can be reached and left, so traffic never meets a dead end.
             var stuck = district.Node.Where(node => roads.Links[node].Count == 0 || !roads.Links.Any(links => links.Contains(node)));
-            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 564, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
+            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 610, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
 
             // Western Avenue runs out to the river and River Street runs back: the way between them goes round, not against the flow.
             Vector3 fork = roads.Nodes[district.Node[9]], bank = roads.Nodes[district.Node[10]], back = roads.Nodes[district.Node[11]];
@@ -1737,6 +1737,11 @@ namespace OpenTown.Tests
             Assert.That(way.Any(point => Vector3.Distance(point, back) < 1), "the way from halfway along Western Avenue back to the square goes on round by River Street");
             Assert.That(way.Min(point => point.x), Is.LessThan(West.RiverWest), "which means crossing to the far bank and back");
             Assert.That((roads.Links[district.Node[10]].Count, roads.Links[district.Node[10]].Contains(district.Node[9])), Is.EqualTo((1, false)));
+
+            // Harvard Street and Broadway run on north into the grid, so the district is joined to it at three places.
+            int Grid(int column) => column * Town.RoadLines.Length;
+            Assert.That(new[] { 0, 3, 4 }.Select(column => roads.Links[Grid(column)].Count(node => roads.Nodes[node].z < -125)), Is.EqualTo(new[] { 1, 1, 1 }));
+            Assert.That(game.Layout.Names.Any(name => name.text == "Massachusetts Avenue & Essex Street"));
 
             // City Hall stands beside the avenue with a notice board on its lawn, and the alley is a way through on foot.
             var hall = district.Map.buildings.Single(building => building.kind == "cityhall");
@@ -1759,7 +1764,7 @@ namespace OpenTown.Tests
             // A quad bike is built for rough ground.
             var quad = Parked(VehicleKind.Quad);
             yield return Board(quad);
-            quad.Place(new Vector3(90, 0, -150), 180);
+            quad.Place(new Vector3(30, 0, -150), 180);
             yield return new WaitForSeconds(0.3f);
             Assert.That(quad.Grip, Is.EqualTo(1));
             yield return Tap(keys.enterKey);
@@ -1771,14 +1776,14 @@ namespace OpenTown.Tests
             var grips = new List<float>();
             foreach (var across in new[] { 0, RoadGraph.Kerb, 30 })
             {
-                car.Place(new Vector3(60 + across, 0, -140), 180);
+                car.Place(new Vector3(across, 0, -140), 180);
                 yield return new WaitForSeconds(0.3f);
                 grips.Add(car.Grip);
             }
             Assert.That(grips, Is.EqualTo(new[] { 1, 0.5f, 0 }), "on the road, astride the sidewalk's edge, on the grass");
 
             // On grass it tops out at half speed, and the dashboard shows what it is doing.
-            car.Place(new Vector3(108, 0, -140), 270);
+            car.Place(new Vector3(46, 0, -146), 270);
             yield return Hold(keys.wKey, 2.6f);
             Assert.That(car.Speed, Is.InRange(car.TopSpeed * Vehicle.RoughSpeed - 2.5f, car.TopSpeed * Vehicle.RoughSpeed + 0.5f));
             Assert.That((player.Dash?.speed, player.Dash?.soundness), Is.EqualTo(((float?)Mathf.Abs(car.Speed), (float?)1)).Within(0.5f));

@@ -17,6 +17,10 @@
     "real": 7.5
    },
    {
+    "at": 49,
+    "real": 5.5
+   },
+   {
     "at": 119,
     "real": 2,
     "game": 2.8
@@ -281,6 +285,38 @@
     -300,
     -120
    ]
+  },
+  "grid_harvard": {
+   "existing": 15,
+   "xz": [
+    60,
+    -120
+   ]
+  },
+  "grid_broadway": {
+   "existing": 20,
+   "xz": [
+    120,
+    -120
+   ]
+  },
+  "essex": {
+   "ul": [
+    49,
+    0
+   ]
+  },
+  "ba_essex": {
+   "ul": [
+    52,
+    110
+   ]
+  },
+  "harvard_essex": {
+   "ul": [
+    5,
+    371
+   ]
   }
  },
  "roads": [
@@ -296,6 +332,11 @@
   ],
   [
    "prospect",
+   "essex",
+   "Massachusetts Avenue"
+  ],
+  [
+   "essex",
    "modica",
    "Massachusetts Avenue"
   ],
@@ -311,6 +352,11 @@
   ],
   [
    "ba_prospect",
+   "ba_essex",
+   "Bishop Allen Drive"
+  ],
+  [
+   "ba_essex",
    "ba_modica",
    "Bishop Allen Drive"
   ],
@@ -346,6 +392,11 @@
   ],
   [
    "harvard_prospect",
+   "harvard_essex",
+   "Harvard Street"
+  ],
+  [
+   "harvard_essex",
    "harvard_norfolk",
    "Harvard Street"
   ],
@@ -599,6 +650,28 @@
    "cherry_harvard",
    "Cherry Street",
    "oneway"
+  ],
+  [
+   "essex",
+   "ba_essex",
+   "Essex Street",
+   "oneway"
+  ],
+  [
+   "ba_essex",
+   "harvard_essex",
+   "Essex Street",
+   "oneway"
+  ],
+  [
+   "grid_harvard",
+   "harvard_inman",
+   "Harvard Street"
+  ],
+  [
+   "grid_broadway",
+   "broadway_inman",
+   "Broadway"
   ]
  ],
  "alley": {
