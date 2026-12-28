@@ -102,6 +102,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - A parked vehicle's origin rests about 5 cm below the ground, so a zone that vehicles are tested against must start below y = 0 (`AutoShop.Zone`).
 - Anything a player sees that the host decides must be written in a `Describe` and read in the matching `Mirror`, in the same order, or a joined device shows stale or garbled state. New HUD state goes in `Player.DescribeHud`.
 - Hints are worded per device with `Player.Says(keys, pad, touch)`; never name a key in a string a touch or gamepad player will read.
+- Nothing solid may have an edge or face exactly at road level where vehicles drive: a fast vehicle's underside catches it and is wrecked. Bridge decks slope away under the ground at each end and the riverbanks sit 6 cm low for this. `Vehicle.LastCrash` says what was hit.
 - A crash is judged by the speed into the surface hit (`Vehicle.OnCollisionEnter`), so driving onto a new collider at the same height is not one.
 - `Players[i]` is not the player in home `i`: homes are found by `player.Home`, since players on other devices take whichever is free.
 - Tests call `game.Populate(0, 0)` first so townspeople and traffic can't wander into them.

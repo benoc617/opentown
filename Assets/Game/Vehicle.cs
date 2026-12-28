@@ -90,6 +90,8 @@ namespace OpenTown
         public VehicleSpec Spec { get; private set; }
         /// What the host calls this vehicle when describing it to other devices.
         public int NetId;
+        /// What the last crash was against and how hard, for working out why one happened.
+        public string LastCrash { get; private set; }
         /// A copy on a device that isn't running the town.
         public bool Puppet { get; private set; }
         public string Name => Spec.Name;
@@ -258,6 +260,7 @@ namespace OpenTown
             // Only the speed going into the surface counts: rolling onto a bridge deck or a kerb is no crash.
             var impact = collision.contactCount == 0 ? 0 : Mathf.Abs(Vector3.Dot(collision.relativeVelocity, collision.GetContact(0).normal));
             if (collision.collider is CharacterController || impact <= CrashSpeed) return;
+            LastCrash = $"{collision.collider.name} at {collision.GetContact(0).point:0.0}, normal {collision.GetContact(0).normal:0.00}, {impact:0} m/s";
             Sound.Play(Sfx.Crash, transform.position, impact / 20);
             // Nothing protects someone on a bicycle or motorcycle: a crash pitches them over the handlebars.
             if (ShowsRider && Driver != null)

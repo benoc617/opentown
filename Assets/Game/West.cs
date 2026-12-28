@@ -46,7 +46,8 @@ namespace OpenTown
             {
                 var bank = Build.Part(town, PrimitiveType.Cube, Vector3.zero, new Vector3(Mathf.Sqrt(BankWidth * BankWidth + RiverDepth * RiverDepth), 1, length), mud, solid: true).transform;
                 bank.localRotation = Quaternion.Euler(0, 0, side * slope);
-                bank.localPosition = new Vector3(across + side * (flat + BankWidth) / 2, -RiverDepth / 2, middle) - bank.up * 0.5f;
+                // Set a little below the grass, so its top edge is never at road level where a bridge deck ends.
+                bank.localPosition = new Vector3(across + side * (flat + BankWidth) / 2, -RiverDepth / 2 - 0.06f, middle) - bank.up * 0.5f;
             }
             Build.Part(town, PrimitiveType.Plane, new Vector3(across, Town.WaterLevel, middle), new Vector3((RiverEast - RiverWest) / 10, 1, length / 10), water);
 
@@ -67,7 +68,13 @@ namespace OpenTown
         {
             const float Half = 9.5f, Reach = 2;
             float from = RiverWest - Reach, to = RiverEast + Reach, across = (from + to) / 2, span = to - from;
-            Build.Part(town, PrimitiveType.Cube, new Vector3(across, -0.45f, z), new Vector3(span, 0.9f, Half * 2), stone, solid: true);
+            // The deck's ends slope away under the ground. A square end would sit exactly at road level, and the
+            // front of a fast vehicle catches on that as if it were a wall.
+            // The prism is built upright and laid on its side, so its outline is given about its own middle
+            // with "down" as the positive direction, and one end is left open and closed off with a plate.
+            var profile = new[] { new Vector2(-span / 2 - 6, 0.6f), new Vector2(-span / 2, -0.6f), new Vector2(span / 2, -0.6f), new Vector2(span / 2 + 6, 0.6f) };
+            Build.Prism(town, new Vector3(across, -0.6f, z - Half), profile, Half * 2, stone, solid: true).transform.localRotation = Quaternion.Euler(90, 0, 0);
+            Build.Part(town, PrimitiveType.Cube, new Vector3(across, -0.6f, z - Half), new Vector3(span, 1.2f, 0.05f), stone);
             foreach (var x in new[] { RiverWest + 12, across, RiverEast - 12 })
                 Build.Part(town, PrimitiveType.Cube, new Vector3(x, -1.6f, z), new Vector3(2.4f, 2.4f, Half * 2 - 2), stone, solid: true);
             foreach (var side in new[] { -1f, 1f })

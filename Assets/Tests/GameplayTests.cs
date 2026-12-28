@@ -1352,5 +1352,26 @@ namespace OpenTown.Tests
             yield return new WaitForSeconds(0.5f);
             Assert.That((game.Players.Count, Object.FindObjectsByType<Game>().Count(town => town.IsClient)), Is.EqualTo((1, 0)));
         }
+
+        [UnityTest]
+        public IEnumerator CarsCrossEveryBridgeAtSpeedBothWays()
+        {
+            var car = Parked(VehicleKind.SportsCar);
+            var trips = new List<string>();
+            foreach (var z in West.Bridges)
+            foreach (var westward in new[] { true, false })
+            {
+                car.Repair();
+                // The right-hand lane, starting far enough back to be at full speed on the deck.
+                car.Place(new Vector3(westward ? West.RiverEast + 60 : West.RiverWest - 45, 0, z + (westward ? 2.5f : -2.5f)), westward ? 270 : 90);
+                yield return Board(car);
+                yield return Hold(keys.wKey, 4.5f);
+                var across = westward ? car.transform.position.x < West.RiverWest - 10 : car.transform.position.x > West.RiverEast + 10;
+                if (!across || car.Health < car.MaxHealth || car.Speed < 25) trips.Add($"z={z} {(westward ? "west" : "east")}: x={car.transform.position.x:0} hp={car.Health:0} v={car.Speed:0} {car.LastCrash}");
+                yield return Hold(keys.spaceKey, 2.5f);
+                yield return Tap(keys.eKey);
+            }
+            Assert.That(trips, Is.Empty);
+        }
     }
 }
