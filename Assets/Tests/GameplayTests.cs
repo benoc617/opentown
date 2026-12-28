@@ -1450,6 +1450,12 @@ namespace OpenTown.Tests
             Assert.That(player.Panel?.Title, Is.EqualTo("Play together"));
             yield return Click(mouse, Player.RowOnScreen(rows.Count - 1));
             Assert.That(player.Panel, Is.Null);
+
+            // Save and quit is the row above Close.
+            yield return Tap(keys.tabKey);
+            Assert.That((rows[^2], game.Closing), Is.EqualTo(("Save and quit", false)));
+            player.Panel.Rows()[^2].Pick();
+            Assert.That(game.Closing);
         }
 
         [UnityTest]
@@ -1729,7 +1735,7 @@ namespace OpenTown.Tests
             yield return null;
             // Every junction can be reached and left, so traffic never meets a dead end.
             var stuck = district.Node.Where(node => roads.Links[node].Count == 0 || !roads.Links.Any(links => links.Contains(node)));
-            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 610, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
+            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 613, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
 
             // Western Avenue runs out to the river and River Street runs back: the way between them goes round, not against the flow.
             Vector3 fork = roads.Nodes[district.Node[9]], bank = roads.Nodes[district.Node[10]], back = roads.Nodes[district.Node[11]];
@@ -1742,6 +1748,13 @@ namespace OpenTown.Tests
             int Grid(int column) => column * Town.RoadLines.Length;
             Assert.That(new[] { 0, 3, 4 }.Select(column => roads.Links[Grid(column)].Count(node => roads.Nodes[node].z < -125)), Is.EqualTo(new[] { 1, 1, 1 }));
             Assert.That(game.Layout.Names.Any(name => name.text == "Massachusetts Avenue & Essex Street"));
+
+            // A one-way residential street is narrow: one lane down the middle, and sidewalks closer in.
+            var essex = Enumerable.Range(0, roads.Edges.Count).First(edge => roads.NarrowEdges.Contains(edge) && roads.OneWayEdges.Contains(edge));
+            var (from, to) = roads.Edges[essex];
+            Assert.That((roads.Width(essex).half, roads.LaneOn(from, to), roads.LaneOn(0, 1)), Is.EqualTo((RoadGraph.NarrowHalf, 0f, RoadGraph.Lane)));
+            var beside = (roads.Nodes[from] + roads.Nodes[to]) / 2 + Vector3.Cross(Vector3.up, (roads.Nodes[to] - roads.Nodes[from]).normalized) * RoadGraph.NarrowWalk;
+            Assert.That(Vector3.Distance(roads.Walk[roads.NearestWalk(beside)].At, beside), Is.LessThan(Vector3.Distance(roads.Nodes[from], roads.Nodes[to]) / 2));
 
             // City Hall stands beside the avenue with a notice board on its lawn, and the alley is a way through on foot.
             var hall = district.Map.buildings.Single(building => building.kind == "cityhall");

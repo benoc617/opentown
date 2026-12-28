@@ -51,7 +51,7 @@ namespace OpenTown
         {
             var (from, to) = DriverRoad(game, slot);
             Vector3 a = game.Layout.Roads.Nodes[from], b = game.Layout.Roads.Nodes[to];
-            return (a + b) / 2 + Vector3.Cross(Vector3.up, (b - a).normalized) * RoadGraph.Lane;
+            return (a + b) / 2 + Vector3.Cross(Vector3.up, (b - a).normalized) * game.Layout.Roads.LaneOn(from, to);
         }
 
         public static Npc SpawnWalker(Game game, int index)
@@ -89,7 +89,7 @@ namespace OpenTown
             var npc = Create(game, from + to);
             (npc.previous, npc.node) = (from, to);
             Vector3 a = game.Layout.Roads.Nodes[from], b = game.Layout.Roads.Nodes[to];
-            var start = (a + b) / 2 + Vector3.Cross(Vector3.up, (b - a).normalized) * RoadGraph.Lane;
+            var start = (a + b) / 2 + Vector3.Cross(Vector3.up, (b - a).normalized) * game.Layout.Roads.LaneOn(from, to);
             npc.Board(Vehicle.Spawn(game, kind, start, Mathf.Atan2(b.x - a.x, b.z - a.z) * Mathf.Rad2Deg));
             return npc;
         }
@@ -233,7 +233,7 @@ namespace OpenTown
                 return;
             }
 
-            var aim = from + Vector3.Cross(Vector3.up, along) * RoadGraph.Lane + along * Mathf.Min(travelled + LookAhead, length);
+            var aim = from + Vector3.Cross(Vector3.up, along) * Roads.LaneOn(previous, node) + along * Mathf.Min(travelled + LookAhead, length);
             var angle = Vector3.SignedAngle(Vehicle.transform.forward, aim - position, Vector3.up);
             var cornering = Mathf.Abs(angle) > 20 || (Roads.Busy[previous] && travelled < 12) || (Roads.Busy[node] && travelled > length - 18);
             var limit = cornering ? CornerSpeed : CruiseSpeed;

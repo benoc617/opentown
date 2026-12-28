@@ -23,6 +23,7 @@ if missing:
     sys.exit(f"{base}.patch.json has no {', '.join(missing)}")
 S, X0, Z0 = patch["scale"], patch["origin"]["x"], patch["origin"]["z"]
 CLEAR = 9.4  # road centre to the nearest wall: lane, kerb, sidewalk and street furniture
+NARROW = 6.6  # the same for a one-lane street with slimmer sidewalks
 
 
 def metres(lat, lon):
@@ -88,8 +89,8 @@ for key, node in patch["nodes"].items():
     x, z = node["xz"] if "xz" in node else place(*node["ul"])
     ax, az = node.get("axis", [0, 1])
     nodes.append({"existing": -1, "x": round(x, 2), "z": round(z, 2), "signal": node.get("signal", False), "ax": ax, "az": az})
-roads = [{"a": index[a], "b": index[b], "name": street, "oneWay": bool(rest)} for a, b, street, *rest in patch["roads"]]
-segments = [((nodes[r["a"]]["x"], nodes[r["a"]]["z"]), (nodes[r["b"]]["x"], nodes[r["b"]]["z"]), CLEAR) for r in roads]
+roads = [{"a": index[a], "b": index[b], "name": street, "oneWay": "oneway" in rest, "narrow": "narrow" in rest} for a, b, street, *rest in patch["roads"]]
+segments = [((nodes[r["a"]]["x"], nodes[r["a"]]["z"]), (nodes[r["b"]]["x"], nodes[r["b"]]["z"]), NARROW if r["narrow"] else CLEAR) for r in roads]
 alley = patch["alley"]
 alley_ends = [(nodes[index[alley[k]]]["x"], nodes[index[alley[k]]]["z"]) for k in ("from", "to")]
 segments.append((alley_ends[0], alley_ends[1], 2.6))
@@ -282,9 +283,9 @@ zs = [p[1] for b in kept for p in b["world"]] + [n["z"] for n in nodes]
 left, right, bottom, top = min(xs) - 15, max(xs) + 15, min(zs) - 15, max(zs) + 15
 svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{left} {-top} {right - left} {top - bottom}" width="{(right - left) * 4}" height="{(top - bottom) * 4}"><rect x="{left}" y="{-top}" width="100%" height="100%" fill="#6a9"/>']
 for a, b, clear in segments:
-    svg.append(f'<line x1="{a[0]}" y1="{-a[1]}" x2="{b[0]}" y2="{-b[1]}" stroke="{"#bbb" if clear > 5 else "#e9c"}" stroke-width="{16.5 if clear > 5 else 5}" stroke-linecap="round"/>')
+    svg.append(f'<line x1="{a[0]}" y1="{-a[1]}" x2="{b[0]}" y2="{-b[1]}" stroke="{"#bbb" if clear > 5 else "#e9c"}" stroke-width="{16.5 if clear > 8 else 11.4 if clear > 5 else 5}" stroke-linecap="round"/>')
 for a, b, clear in segments[:-1]:
-    svg.append(f'<line x1="{a[0]}" y1="{-a[1]}" x2="{b[0]}" y2="{-b[1]}" stroke="#444" stroke-width="10" stroke-linecap="round"/>')
+    svg.append(f'<line x1="{a[0]}" y1="{-a[1]}" x2="{b[0]}" y2="{-b[1]}" stroke="#444" stroke-width="{10 if clear > 8 else 6}" stroke-linecap="round"/>')
 for b in kept:
     fill = "#%02x%02x%02x" % tuple(int(c * 255) for c in b["color"])
     svg.append(f'<polygon points="{" ".join(f"{x:.1f},{-z:.1f}" for x, z in b["world"])}" fill="{fill}" stroke="#222" stroke-width="0.3"/>')

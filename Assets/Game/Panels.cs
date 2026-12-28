@@ -280,6 +280,7 @@ namespace OpenTown
                         new() { Label = "About and credits", Hint = "Who and what this game is built on, and where its source is", Pick = () => player.Open(Credits(game, player)) },
                         new() { Label = "Display", Value = $"{UnityEngine.Mathf.RoundToInt(game.HudOpacity * 100)}% solid", Hint = "How see-through the health, map, prompts and buttons are drawn", Change = by => game.HudOpacity += by * 0.1f },
                         new() { Label = "Leave this game", Hint = "Go back to your own town", Pick = () => game.Leave() },
+                        new() { Label = "Save and quit", Hint = "Save your character and close the game", Pick = () => game.Quit() },
                     },
                 };
             game.Net.Listen();
@@ -322,6 +323,7 @@ namespace OpenTown
                     rows.Add(new Row { Label = "Display", Value = $"{UnityEngine.Mathf.RoundToInt(game.HudOpacity * 100)}% solid", Hint = "How see-through the health, map, prompts and buttons are drawn", Change = by => game.HudOpacity += by * 0.1f });
                     if (Saves.On) rows.Add(new Row { Label = "Switch character", Hint = "Put this character away and choose or make another", Pick = () => game.Switch(player) });
                     rows.Add(new Row { Label = "About and credits", Hint = "Who and what this game is built on, and where its source is", Pick = () => player.Open(Credits(game, player)) });
+                    rows.Add(new Row { Label = "Save and quit", Hint = "Save your character and close the game", Pick = () => game.Quit() });
                     rows.Add(new Row { Label = "Close", Pick = () => player.Open(null) });
                     return rows;
                 },

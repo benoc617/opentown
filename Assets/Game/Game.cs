@@ -603,6 +603,17 @@ namespace OpenTown
 
         void OnApplicationQuit() => SaveAll();
 
+        /// True once someone has chosen to quit from the menu.
+        public bool Closing { get; private set; }
+
+        /// Saves every character here and closes the game.
+        public void Quit()
+        {
+            SaveAll();
+            Closing = true;
+            Application.Quit();
+        }
+
         public static Rect Viewport(int index, int count) => count switch
         {
             1 => new Rect(0, 0, 1, 1),

@@ -1,5 +1,5 @@
 {
- "about": "Hand choices for Central Square and The Port as far as Broadway and Lafayette Square. Positions are (u, l): metres along Massachusetts Avenue heading south-east from the import origin, and metres to its north-east side. Building entries are keyed by name.",
+ "about": "Hand choices for Central Square and The Port as far as Broadway and Lafayette Square. Positions are (u, l): metres along Massachusetts Avenue heading south-east from the import origin, and metres to its north-east side. Building entries are keyed by name. A road marked narrow is a one-lane street with slimmer sidewalks.",
  "scale": 0.67,
  "origin": {
   "x": -120,
@@ -10,7 +10,13 @@
   "along": [
    {
     "at": -218,
-    "real": 7.5
+    "real": 7.5,
+    "game": 6.6
+   },
+   {
+    "at": -110,
+    "real": 6,
+    "game": 6.6
    },
    {
     "at": -39,
@@ -18,7 +24,8 @@
    },
    {
     "at": 49,
-    "real": 5.5
+    "real": 5.5,
+    "game": 6.6
    },
    {
     "at": 119,
@@ -27,10 +34,21 @@
    },
    {
     "at": 165,
-    "real": 6
+    "real": 6,
+    "game": 6.6
+   },
+   {
+    "at": 249,
+    "real": 5,
+    "game": 6.6
    }
   ],
   "across": [
+   {
+    "at": -80,
+    "real": 6,
+    "game": 6.6
+   },
    {
     "at": 0,
     "real": 14
@@ -317,6 +335,48 @@
     5,
     371
    ]
+  },
+  "temple": {
+   "ul": [
+    -110,
+    0
+   ]
+  },
+  "ba_temple": {
+   "ul": [
+    -108,
+    110
+   ]
+  },
+  "brookline": {
+   "ul": [
+    249,
+    0
+   ]
+  },
+  "ba_douglass": {
+   "ul": [
+    258,
+    111
+   ]
+  },
+  "green_sidney": {
+   "ul": [
+    419,
+    -80
+   ]
+  },
+  "brookline_green": {
+   "ul": [
+    244,
+    -80
+   ]
+  },
+  "pearl_green": {
+   "ul": [
+    112,
+    -80
+   ]
   }
  },
  "roads": [
@@ -327,6 +387,11 @@
   ],
   [
    "inman",
+   "temple",
+   "Massachusetts Avenue"
+  ],
+  [
+   "temple",
    "prospect",
    "Massachusetts Avenue"
   ],
@@ -372,6 +437,11 @@
   ],
   [
    "ba_norfolk",
+   "ba_douglass",
+   "Bishop Allen Drive"
+  ],
+  [
+   "ba_douglass",
    "ba_columbia",
    "Bishop Allen Drive"
   ],
@@ -402,6 +472,11 @@
   ],
   [
    "norfolk",
+   "brookline",
+   "Massachusetts Avenue"
+  ],
+  [
+   "brookline",
    "sidney",
    "Massachusetts Avenue"
   ],
@@ -583,46 +658,59 @@
    "broadway_inman",
    "harvard_inman",
    "Inman Street",
-   "oneway"
+   "oneway",
+   "narrow"
   ],
   [
    "harvard_inman",
    "ba_inman",
    "Inman Street",
-   "oneway"
+   "oneway",
+   "narrow"
   ],
   [
    "ba_inman",
    "inman",
    "Inman Street",
-   "oneway"
+   "oneway",
+   "narrow"
   ],
   [
    "broadway_norfolk",
    "harvard_norfolk",
    "Norfolk Street",
-   "oneway"
+   "oneway",
+   "narrow"
   ],
   [
    "harvard_norfolk",
    "norfolk_washington",
    "Norfolk Street",
-   "oneway"
+   "oneway",
+   "narrow"
   ],
   [
    "norfolk_washington",
    "ba_norfolk",
    "Norfolk Street",
-   "oneway"
+   "oneway",
+   "narrow"
   ],
   [
    "ba_norfolk",
    "norfolk",
    "Norfolk Street",
-   "oneway"
+   "oneway",
+   "narrow"
   ],
   [
    "ba_prospect",
+   "ba_temple",
+   "Bishop Allen Drive",
+   "oneway"
+  ],
+  [
+   "ba_temple",
    "ba_inman",
    "Bishop Allen Drive",
    "oneway"
@@ -631,37 +719,43 @@
    "cherry_washington",
    "columbia_washington",
    "Washington Street",
-   "oneway"
+   "oneway",
+   "narrow"
   ],
   [
    "columbia_washington",
    "norfolk_washington",
    "Washington Street",
-   "oneway"
+   "oneway",
+   "narrow"
   ],
   [
    "cherry_main",
    "cherry_washington",
    "Cherry Street",
-   "oneway"
+   "oneway",
+   "narrow"
   ],
   [
    "cherry_washington",
    "cherry_harvard",
    "Cherry Street",
-   "oneway"
+   "oneway",
+   "narrow"
   ],
   [
    "essex",
    "ba_essex",
    "Essex Street",
-   "oneway"
+   "oneway",
+   "narrow"
   ],
   [
    "ba_essex",
    "harvard_essex",
    "Essex Street",
-   "oneway"
+   "oneway",
+   "narrow"
   ],
   [
    "grid_harvard",
@@ -672,6 +766,67 @@
    "grid_broadway",
    "broadway_inman",
    "Broadway"
+  ],
+  [
+   "temple",
+   "ba_temple",
+   "Temple Street",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "brookline",
+   "ba_douglass",
+   "Douglass Street",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "brookline_green",
+   "brookline",
+   "Brookline Street",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "modica",
+   "pearl_green",
+   "Pearl Street",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "inman",
+   "western_bank",
+   "Pleasant Street",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "green_sidney",
+   "brookline_green",
+   "Green Street",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "brookline_green",
+   "pearl_green",
+   "Green Street",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "pearl_green",
+   "fork",
+   "Green Street",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "sidney",
+   "green_sidney",
+   "Sidney Street"
   ]
  ],
  "alley": {

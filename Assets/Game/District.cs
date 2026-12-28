@@ -22,7 +22,7 @@ namespace OpenTown
 
         /// A junction; one with `existing` at zero or above is a junction the town already has.
         [Serializable] public class Junction { public int existing; public float x, z, ax, az; public bool signal; }
-        [Serializable] public class Road { public int a, b; public string name; public bool oneWay; }
+        [Serializable] public class Road { public int a, b; public string name; public bool oneWay, narrow; }
         /// A solid building: corners as X and Z offsets from its own point, in pairs.
         [Serializable] public class Outline { public long id; public string name, kind, use, style; public float x, z, height, r, g, b; public float[] outline; }
         [Serializable] public class Green { public string name; public float x, z, width, depth; public bool court; }
@@ -53,7 +53,7 @@ namespace OpenTown
             Node = Map.nodes.Select(node => node.existing >= 0 ? node.existing : node.existing == -2 ? -2 : roads.Add(new Vector3(node.x, 0, node.z), node.signal, new Vector3(node.ax, 0, node.az))).ToArray();
             for (var node = 0; node < Node.Length; node++)
                 if (Node[node] == -2) Node[node] = Enumerable.Range(0, before).OrderBy(old => Vector3.Distance(roads.Nodes[old], new Vector3(Map.nodes[node].x, 0, Map.nodes[node].z))).First();
-            foreach (var road in Map.roads) roads.Link(Node[road.a], Node[road.b], road.oneWay);
+            foreach (var road in Map.roads) roads.Link(Node[road.a], Node[road.b], road.oneWay, road.narrow);
         }
 
         /// Puts up the buildings and street furniture. The roads must be in the network and finished.

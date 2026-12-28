@@ -354,6 +354,10 @@ Harvard Street and Broadway now run on north to the grid's south side, and Essex
 2. Full scale for this district: blocks and buildings at real size. The district grows by half in each direction (Mass Ave would run to about Z = -1,250 and Market Street to about X = 560), and walking it takes half as long again.
 3. Both.
 
+### Narrow streets (29 December 2026)
+
+Each road now has its own width. The one-way residential streets (Inman, Temple, Essex, Norfolk, Douglass, Washington, Cherry, Pleasant, Pearl, Brookline, Green) are 6 m of asphalt with one lane down the middle and 2.2 m sidewalks: 13 m from wall to wall where a main street takes 19. With that room, the five missing cross streets are in, Green Street runs behind the avenue on the river side, and 613 of 658 outlines stand. Pearl Street leaves from the alley's junction and Pleasant from Inman's, where the real ones are a few metres off; Douglass and Brookline share a junction for the same reason.
+
 ---
 
 ## Sources

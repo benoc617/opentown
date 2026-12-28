@@ -61,21 +61,22 @@ namespace OpenTown
         {
             var roads = layout.Roads;
             // A stretch of level road from one point to another, with its centre line stopping short of each end by a gap.
-            void Lay(Vector3 a, Vector3 b, float near, float far)
+            void Lay(Vector3 a, Vector3 b, float near, float far, int edge)
             {
+                var (half, walk, wide) = roads.Width(edge);
                 var turn = Quaternion.LookRotation(b - a);
-                var aside = turn * Vector3.right * RoadGraph.WalkOffset;
+                var aside = turn * Vector3.right * walk;
                 var length = Vector3.Distance(a, b);
                 void Strip(Vector3 offset, float height, float width, Color color) =>
                     Build.Surface(Build.Part(town, PrimitiveType.Cube, (a + b) / 2 + offset + Vector3.up * height, new Vector3(width, 0.04f, length), color),
                         color == asphalt ? Walls.Surface.Asphalt : Walls.Surface.Paving, color).transform.localRotation = turn;
-                Strip(Vector3.zero, Town.RoadHeight, RoadGraph.HalfWidth * 2, asphalt);
+                Strip(Vector3.zero, Town.RoadHeight, half * 2, asphalt);
                 if (length > near + far + 2)
                     foreach (var side in new[] { -0.17f, 0.17f })
                         Build.Part(town, PrimitiveType.Cube, a + turn * new Vector3(side, Town.MarkingHeight, (near + length - far) / 2),
                             new Vector3(0.14f, 0.04f, length - near - far), Town.CenterLine).transform.localRotation = turn;
-                Strip(aside, Town.PavingHeight, 2.5f, paving);
-                Strip(-aside, Town.PavingHeight, 2.5f, paving);
+                Strip(aside, Town.PavingHeight, wide, paving);
+                Strip(-aside, Town.PavingHeight, wide, paving);
             }
             for (var edge = firstEdge; edge < roads.Edges.Count; edge++)
             {
@@ -83,22 +84,23 @@ namespace OpenTown
                 if (!West.Crosses(a, b))
                 {
                     // A one-way street has no centre line.
-                    Lay(a, b, roads.OneWayEdges.Contains(edge) ? float.MaxValue : Town.CenterLineGap, Town.CenterLineGap);
+                    Lay(a, b, roads.OneWayEdges.Contains(edge) ? float.MaxValue : Town.CenterLineGap, Town.CenterLineGap, edge);
                     continue;
                 }
                 // Over the river the road is the bridge's own; the level part stops where each approach rises out of the ground.
                 var (eastEnd, westEnd) = a.x > b.x ? (a, b) : (b, a);
                 var gap = roads.OneWayEdges.Contains(edge) ? float.MaxValue : Town.CenterLineGap;
-                Lay(eastEnd, new Vector3(West.RiverEast - West.Setback + West.Approach - West.RampFoot, 0, eastEnd.z), gap, 0);
-                Lay(new Vector3(West.RiverWest + West.Setback - West.Approach + West.RampFoot, 0, westEnd.z), westEnd, 0, gap);
+                Lay(eastEnd, new Vector3(West.RiverEast - West.Setback + West.Approach - West.RampFoot, 0, eastEnd.z), gap, 0, edge);
+                Lay(new Vector3(West.RiverWest + West.Setback - West.Approach + West.RampFoot, 0, westEnd.z), westEnd, 0, gap, edge);
             }
             // Asphalt lies over paving, so a sidewalk never shows on top of a street it meets. At each junction
             // a disc of paving rounds off the sidewalk corners and a disc of asphalt fills the middle.
-            var kerb = RoadGraph.Kerb;
             for (var node = Town.RoadLines.Length * Town.RoadLines.Length; node < roads.Nodes.Count; node++)
             {
+                var (half, walk, wide) = roads.Widest(node);
+                var kerb = walk + wide / 2;
                 Build.Part(town, PrimitiveType.Cylinder, roads.Nodes[node] + Vector3.up * Town.PavingHeight, new Vector3(kerb * 2, 0.02f, kerb * 2), paving);
-                Build.Part(town, PrimitiveType.Cylinder, roads.Nodes[node] + Vector3.up * Town.RoadHeight, new Vector3(RoadGraph.HalfWidth * 2, 0.02f, RoadGraph.HalfWidth * 2), asphalt);
+                Build.Part(town, PrimitiveType.Cylinder, roads.Nodes[node] + Vector3.up * Town.RoadHeight, new Vector3(half * 2, 0.02f, half * 2), asphalt);
             }
             Roundabouts(town, layout);
             // The roundabout has no sidewalks of its own, so a path on the paving joins each avenue's to the next.

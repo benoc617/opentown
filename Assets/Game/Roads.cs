@@ -50,13 +50,36 @@ namespace OpenTown
 
         /// One-way streets, by their place in Edges.
         public readonly HashSet<int> OneWayEdges = new();
+        /// Streets with a single lane and slimmer sidewalks: the one-way residential kind.
+        public readonly HashSet<int> NarrowEdges = new();
+        public const float NarrowHalf = 3, NarrowWalk = 4.6f, NarrowPaving = 2.2f, Paving = 2.5f;
+        readonly Dictionary<(int, int), int> edgeOf = new();
+
+        /// Half the width of a street's asphalt, how far its sidewalks' middles are from its centre, and how wide they are.
+        public (float half, float walk, float paving) Width(int edge) => NarrowEdges.Contains(edge) ? (NarrowHalf, NarrowWalk, NarrowPaving) : (HalfWidth, WalkOffset, Paving);
+
+        /// The widest street meeting at a junction, which sets the size of its middle and its corners.
+        public (float half, float walk, float paving) Widest(int node)
+        {
+            var best = (half: 0f, walk: 0f, paving: 0f);
+            for (var edge = 0; edge < Edges.Count; edge++)
+                if ((Edges[edge].a == node || Edges[edge].b == node) && Width(edge).half > best.half) best = Width(edge);
+            return best.half > 0 ? best : (HalfWidth, WalkOffset, Paving);
+        }
+
+        /// How far right of the centre line traffic keeps going from one junction to the next: a lane's width,
+        /// or nothing on a street with only one lane.
+        public float LaneOn(int from, int to) => edgeOf.TryGetValue((Mathf.Min(from, to), Mathf.Max(from, to)), out var edge) && NarrowEdges.Contains(edge) ? 0 : Lane;
 
         /// A street between two junctions, with a surface and sidewalks. One way, traffic may only go from a to b.
-        public void Link(int a, int b, bool oneWay = false)
+        /// Narrow, it has a single lane.
+        public void Link(int a, int b, bool oneWay = false, bool narrow = false)
         {
             Links[a].Add(b);
             if (oneWay) OneWayEdges.Add(Edges.Count);
             else Links[b].Add(a);
+            if (narrow) NarrowEdges.Add(Edges.Count);
+            edgeOf[(Mathf.Min(a, b), Mathf.Max(a, b))] = Edges.Count;
             Edges.Add((a, b));
         }
 
@@ -77,10 +100,12 @@ namespace OpenTown
             // Each road gets a sidewalk either side, stopping short of the junction at each end.
             var atJunction = new List<List<int>>();
             foreach (var _ in Nodes) atJunction.Add(new List<int>());
-            foreach (var (a, b) in Edges)
+            for (var edge = 0; edge < Edges.Count; edge++)
             {
+                var (a, b) = Edges[edge];
                 var along = (Nodes[b] - Nodes[a]).normalized;
-                var aside = Vector3.Cross(Vector3.up, along) * WalkOffset;
+                // Sidewalks stop the same distance short of a junction whatever the street's width, so corners meet.
+                var aside = Vector3.Cross(Vector3.up, along) * Width(edge).walk;
                 foreach (var side in new[] { -1, 1 })
                 {
                     Walk.Add(new WalkNode { At = Nodes[a] + along * WalkOffset + aside * side });
