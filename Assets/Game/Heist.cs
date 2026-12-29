@@ -63,8 +63,11 @@ namespace OpenTown
             // The manhole, and the den under it: a desk, a wall of screens, and a ladder back up.
             Vector3 den = heist.Den, up = heist.Manhole + Vector3.back * 2;
             Build.Part(town, PrimitiveType.Cylinder, heist.Manhole + Vector3.up * 0.05f, new Vector3(1.1f, 0.01f, 1.1f), dark);
-            Spot(heist.Manhole, _ => "Open the manhole and climb down", player =>
+            // Just a cover in the sidewalk to anyone the notice board hasn't sent, or who hasn't been down before.
+            bool Sent(Player player) => player.Finished.Contains("manhole") || heist.game.Missions.Current(player)?.Id == "manhole";
+            Spot(heist.Manhole, player => Sent(player) ? "Open the manhole and climb down" : null, player =>
             {
+                if (!Sent(player)) return;
                 heist.Staff();
                 player.Teleport(den + new Vector3(4.5f, 0, 2.5f), 270);
             });

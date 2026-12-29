@@ -2419,6 +2419,12 @@ namespace OpenTown.Tests
             }
             var desk = heist.Desk + Vector3.forward * 1.2f;
 
+            // To someone the notice board hasn't sent, the manhole is only a cover in the sidewalk.
+            player.Teleport(heist.Manhole, 0);
+            yield return null;
+            yield return Tap(keys.enterKey);
+            Assert.That((player.Prompt, heist.InDen(player.transform.position)), Is.EqualTo(((string)null, false)));
+
             // The board's lead goes down the manhole to the den, where the Chief has two jobs, one locked behind the other.
             missions.Take(player, missions.All.Single(mission => mission.Id == "manhole"));
             yield return Use(heist.Manhole, "Open the manhole and climb down");
