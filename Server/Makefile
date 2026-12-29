@@ -8,6 +8,8 @@ REGISTRY = $(ACCOUNT).dkr.ecr.$(REGION).amazonaws.com
 PYTHON ?= python3
 # linux/arm64 (Graviton, Apple Silicon; the game from Builder.LinuxServerArm) or linux/amd64 (Builder.LinuxServer).
 PLATFORM ?= linux/arm64
+# What the stack must be told, so the task runs on the kind of machine the image was built for.
+ARCHITECTURE = $(if $(findstring arm64,$(PLATFORM)),ARM64,X86_64)
 
 .PHONY: test lint build build-real run stop run-local ecr-commands deploy-commands on-demand-commands wake-commands
 
@@ -45,11 +47,11 @@ ecr-commands:
 	@echo 'docker push $(REGISTRY)/$(IMAGE):$(VERSION)'
 
 deploy-commands:
-	@echo 'aws cloudformation deploy --region $(REGION) --stack-name $(STACK) --template-file deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides VpcId=<VPC_ID> PublicSubnetA=<SUBNET_A> PublicSubnetB=<SUBNET_B> Repository=$(IMAGE) Image=$(REGISTRY)/$(IMAGE):$(VERSION)'
+	@echo 'aws cloudformation deploy --region $(REGION) --stack-name $(STACK) --template-file deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides VpcId=<VPC_ID> PublicSubnetA=<SUBNET_A> PublicSubnetB=<SUBNET_B> Architecture=$(ARCHITECTURE) Repository=$(IMAGE) Image=$(REGISTRY)/$(IMAGE):$(VERSION)'
 	@echo 'aws cloudformation describe-stacks --region $(REGION) --stack-name $(STACK) --query "Stacks[0].Outputs" --output table'
 
 on-demand-commands:
-	@echo 'aws cloudformation deploy --region $(REGION) --stack-name $(STACK) --template-file deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides Mode=on-demand VpcId=<VPC_ID> PublicSubnetA=<SUBNET_A> PublicSubnetB=<SUBNET_B> Repository=$(IMAGE) Image=$(REGISTRY)/$(IMAGE):$(VERSION)'
+	@echo 'aws cloudformation deploy --region $(REGION) --stack-name $(STACK) --template-file deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides Mode=on-demand VpcId=<VPC_ID> PublicSubnetA=<SUBNET_A> PublicSubnetB=<SUBNET_B> Architecture=$(ARCHITECTURE) Repository=$(IMAGE) Image=$(REGISTRY)/$(IMAGE):$(VERSION)'
 	@echo 'aws cloudformation describe-stacks --region $(REGION) --stack-name $(STACK) --query "Stacks[0].Outputs" --output table'
 
 # Starts a sleeping world, or says how far it has got; repeat until "ready".
