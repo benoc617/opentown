@@ -77,20 +77,40 @@ make -C Server run-local GAME=/PATH/TO/OpenTown.app/Contents/MacOS/OpenTown
 
 ## 2. Build the game server program
 
-**[unverified]** **[owner]** It needs the `Builder.LinuxServer` method (`docs/vworld.md`, change 1).
+**[verified]** for ARM64 on an Apple Silicon Mac: the image ran the real game, hardened as in
+`compose.yaml`, and the Mac build claimed the world over TLS and played in it. The x86-64 build is made
+the same way but has **not been run**: under emulation on an ARM Mac its Mono runtime aborts at start,
+which says nothing about a real x86-64 machine.
 
 1. In Unity Hub: Installs → 6000.7.1f1 → Add modules → **Linux Dedicated Server Build Support**.
 2. Close the Unity editor on this project.
-3. Build:
+3. Build for the machine the image will run on. ARM64 (AWS Graviton, cheaper on Fargate; Docker on an
+   Apple Silicon Mac), which takes about four minutes:
+
+```bash
+unity build . --target StandaloneLinux64 --execute-method Builder.LinuxServerArm
+```
+
+   Or x86-64, about a minute:
 
 ```bash
 unity build . --target StandaloneLinux64 --execute-method Builder.LinuxServer
 ```
 
-The `--target` name is a guess; `unity build --help` lists the real ones.
+`Server/gameserver/` then holds `OpenTownServer.arm64` or `OpenTownServer.x86_64`, `UnityPlayer.so`,
+`OpenTownServer_Data/` and `GameAssembly.so` (ARM64) or `MonoBleedingEdge/` (x86-64). It is ignored by
+git, and so is the large `…_BackUpThisFolder…` folder beside it, which the image leaves out. Clear the
+folder before building for the other kind of machine.
 
-`Server/gameserver/` should then hold `OpenTownServer.x86_64`, `UnityPlayer.so`,
-`OpenTownServer_Data/` and, for a Mono build, `MonoBleedingEdge/`. It is ignored by git.
+4. Build the image for the same kind of machine (`PLATFORM=linux/amd64` for x86-64), and on AWS give
+   the stack `Architecture=ARM64` to match:
+
+```bash
+make -C Server build-real PLATFORM=linux/arm64
+```
+
+Measured on the Mac: the container was ready 7 seconds after starting, and used about 300 MB of memory
+and a fifth of one core with one player.
 
 The server and the players' apps must be built from the same commit.
 
@@ -114,7 +134,7 @@ aws ecr get-login-password --region REGION | docker login --username AWS --passw
 Build with the real game (needs step 2):
 
 ```bash
-docker build --platform linux/amd64 --target unity -t ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION Server
+docker build --platform linux/arm64 --target unity -t ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION Server
 ```
 
 Or with the stand-in, to try the infrastructure:
@@ -764,8 +784,8 @@ kubectl -n opentown logs -f vworld-0
 | Pages say "Not allowed" | Load balancer identity refused | Check `AdminUsers`, and the `ui_identity_refused` log line |
 | `Another server is already using /data` | Two tasks or pods on one world | Keep one; let the old one stop |
 | `... belongs to another user` at start | `VWORLD_RUN_DIR` is someone else's | Point it at a folder of its own |
-| Build fails at `test -x /opt/game/OpenTownServer.x86_64` | No game build in `Server/gameserver/` | Section 2 |
-| `game_exited` at once, with the real game | Missing system library, read-only path, or wrong CPU type | Build with `--platform linux/amd64`; read `game_output` |
+| Build fails at `test -x "$game"` | No game build in `Server/gameserver/`, or one for the other kind of machine | Section 2 |
+| `game_exited` at once, with the real game | Missing system library, read-only path, or wrong CPU type | Build the game and the image for the same machine (section 2); an x86-64 game under emulation on an ARM Mac aborts in Mono; read `game_output` |
 | Pod `Pending` | No node with room, or no EBS CSI driver | `kubectl -n opentown describe pod vworld-0` |
 | Service stuck with no `EXTERNAL-IP` | Load Balancer Controller missing or lacks permission | `kubectl -n opentown describe service vworld` |
 

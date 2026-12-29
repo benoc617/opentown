@@ -6,6 +6,8 @@ REGION ?= <REGION>
 STACK ?= opentown-world
 REGISTRY = $(ACCOUNT).dkr.ecr.$(REGION).amazonaws.com
 PYTHON ?= python3
+# linux/arm64 (Graviton, Apple Silicon; the game from Builder.LinuxServerArm) or linux/amd64 (Builder.LinuxServer).
+PLATFORM ?= linux/arm64
 
 .PHONY: test lint build build-real run stop run-local ecr-commands deploy-commands on-demand-commands wake-commands
 
@@ -22,7 +24,7 @@ build:
 
 # Needs the Linux server build in gameserver/.
 build-real:
-	docker build --platform linux/amd64 --target unity -t $(IMAGE):$(VERSION) .
+	docker build --platform $(PLATFORM) --target unity -t $(IMAGE):$(VERSION) .
 
 run:
 	docker compose up -d --build
@@ -39,7 +41,7 @@ run-local:
 ecr-commands:
 	@echo 'aws ecr create-repository --repository-name $(IMAGE) --region $(REGION) --image-scanning-configuration scanOnPush=true --image-tag-mutability IMMUTABLE'
 	@echo 'aws ecr get-login-password --region $(REGION) | docker login --username AWS --password-stdin $(REGISTRY)'
-	@echo 'docker build --platform linux/amd64 --target unity -t $(REGISTRY)/$(IMAGE):$(VERSION) .'
+	@echo 'docker build --platform $(PLATFORM) --target unity -t $(REGISTRY)/$(IMAGE):$(VERSION) .'
 	@echo 'docker push $(REGISTRY)/$(IMAGE):$(VERSION)'
 
 deploy-commands:

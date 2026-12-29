@@ -11,16 +11,25 @@ public static class Builder
 
     public static void IosDevice() => Ios(iOSSdkVersion.DeviceSDK, "Builds/iOS");
 
-    /// The headless Linux game a world server's image runs. Needs Unity's Linux Dedicated Server build support.
-    public static void LinuxServer()
+    /// The headless Linux game a world server's image runs, for x86-64 machines (Mono).
+    /// Needs Unity's Linux Dedicated Server build support.
+    public static void LinuxServer() => Linux("x64", ScriptingImplementation.Mono2x);
+
+    /// The same for ARM64 (AWS Graviton, or Docker on an Apple Silicon Mac), which Unity only builds with IL2CPP.
+    public static void LinuxServerArm() => Linux("ARM64", ScriptingImplementation.IL2CPP);
+
+    static void Linux(string architecture, ScriptingImplementation backend)
     {
+        PlayerSettings.SetScriptingBackend(NamedBuildTarget.Server, backend);
+        foreach (var platform in new[] { "Linux64", "LinuxStandalone", "LinuxServer" })
+            EditorUserBuildSettings.SetPlatformSettings("Standalone", platform, "Architecture", architecture);
         var scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray();
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
-            scenes = scenes, locationPathName = "Server/gameserver/OpenTownServer.x86_64",
+            scenes = scenes, locationPathName = $"Server/gameserver/OpenTownServer.{(architecture == "x64" ? "x86_64" : "arm64")}",
             target = BuildTarget.StandaloneLinux64, subtarget = (int)StandaloneBuildSubtarget.Server,
         });
-        Debug.Log($"Linux server build: {report.summary.result}, {report.summary.totalErrors} errors");
+        Debug.Log($"Linux server build ({architecture}): {report.summary.result}, {report.summary.totalErrors} errors");
         if (Application.isBatchMode) EditorApplication.Exit(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded ? 0 : 1);
     }
 

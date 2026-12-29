@@ -34,9 +34,14 @@ ENTRYPOINT ["vworld"]
 CMD ["serve"]
 
 FROM runtime AS unity
+ARG TARGETARCH
 COPY --chmod=755 gameserver/ /opt/game/
-RUN test -x /opt/game/OpenTownServer.x86_64
-ENV VWORLD_GAME_BINARY=/opt/game/OpenTownServer.x86_64
+# The game build must be for the machine the image is for: Builder.LinuxServer (amd64) or LinuxServerArm (arm64).
+USER root
+RUN game=/opt/game/OpenTownServer.$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x86_64) \
+    && test -x "$game" && ln -s "$game" /opt/game/OpenTownServer
+USER 10001:10001
+ENV VWORLD_GAME_BINARY=/opt/game/OpenTownServer
 
 # Last, so it is what a plain build makes.
 FROM runtime AS standin

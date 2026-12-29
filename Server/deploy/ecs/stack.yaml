@@ -4,6 +4,7 @@ Description: One OpenTown world on Fargate, its data on EFS; always on behind a 
 Metadata: { cfn-lint: { config: { ignore_checks: [W1030] } } }
 
 Parameters:
+  Architecture: { Type: String, Default: X86_64, AllowedValues: [X86_64, ARM64], Description: "Must match the image: ARM64 for one built with PLATFORM=linux/arm64 (cheaper on Fargate)" }
   Mode:
     Type: String
     Default: always-on
@@ -401,7 +402,7 @@ Resources:
       NetworkMode: awsvpc
       Cpu: !Ref Cpu
       Memory: !Ref Memory
-      RuntimePlatform: { CpuArchitecture: X86_64, OperatingSystemFamily: LINUX }
+      RuntimePlatform: { CpuArchitecture: !Ref Architecture, OperatingSystemFamily: LINUX }
       ExecutionRoleArn: !GetAtt ExecutionRole.Arn
       TaskRoleArn: !GetAtt TaskRole.Arn
       Volumes:
