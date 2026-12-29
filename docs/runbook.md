@@ -123,3 +123,20 @@ out body geom;
 ```
 
 Buildings mapped as relations are not fetched or read yet.
+
+Two more inputs sit beside the extract. Both are optional: without them the importer falls back on
+OpenStreetMap's tags and then on rules.
+
+The city's building records (not kept in the repository). This asks for building characteristics
+only, never owners:
+
+```bash
+curl -s -G "https://data.cambridgema.gov/resource/waa7-ibdu.json" --data-urlencode '$select=address,latitude,longitude,exterior_style,exterior_walltype,exterior_rooftype,exterior_roofmaterial,exterior_numstories,exterior_wallheight,condition_yearbuilt' --data-urlencode '$where=latitude > 42.3575 AND latitude < 42.3725 AND longitude > -71.1100 AND longitude < -71.0905 AND exterior_walltype IS NOT NULL' --data-urlencode '$limit=50000' -o MapData/cambridge/assessing-fy2026.json
+```
+
+Roof colours from the state's aerial imagery (kept, as `roof-colours.json`). The second argument is
+a folder outside the repository for the tiles it downloads, about 5 MB:
+
+```bash
+python3 Tools/roof_colours.py MapData/cambridge/central-slice /tmp/opentown-aerial
+```

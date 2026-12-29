@@ -175,6 +175,63 @@ def overlaps(one, other):
 PALETTE = [(0.62, 0.33, 0.27), (0.7, 0.42, 0.32), (0.55, 0.3, 0.28), (0.78, 0.72, 0.62), (0.66, 0.64, 0.6),
            (0.74, 0.55, 0.42), (0.52, 0.44, 0.4), (0.82, 0.78, 0.7)]
 special = patch["buildings"]["by_name"]
+
+# The city's own record of each building's outside: wall, roof, storeys and age. Optional; without it the
+# importer falls back on OpenStreetMap's tags and then on a rule.
+WALLS = (("frame-clap", "siding"), ("alum", "siding"), ("vinyl", "siding"), ("brick", "brick"), ("wood sh", "shingle"), ("wood-sh", "shingle"),
+         ("asb", "shingle"), ("ashalt", "shingle"), ("asphalt", "shingle"), ("stucco", "stucco"), ("concr", "stone"), ("stone", "stone"),
+         ("precast", "stone"), ("metal-glass", "glass"), ("glass", "glass"))
+ROOFS = (("gable", "gable"), ("gambrel", "gable"), ("hip", "hip"), ("mansard", "mansard"), ("flat", "flat"), ("shed", "flat"))
+ROOFING = (("slate", "slate"), ("asp", "asphalt"), ("tar", "membrane"), ("rubber", "membrane"), ("roll", "membrane"), ("metal", "metal"), ("tile", "tile"))
+
+
+def match(table, value):
+    value = (value or "").lower()
+    return next((kind for prefix, kind in table if value.startswith(prefix)), None)
+
+
+records = []
+try:
+    for record in json.load(open(base.rsplit("/", 1)[0] + "/" + patch.get("assessing", "assessing-fy2026.json"), encoding="utf-8")):
+        records.append((along_across(float(record["latitude"]), float(record["longitude"])), record))
+except OSError:
+    print("No assessing records beside the extract: wall and roof kinds will come from a rule")
+
+
+# Roof colours read off the state's aerial photograph by Tools/roof_colours.py, keyed by way id. Optional.
+try:
+    tones = json.load(open(base.rsplit("/", 1)[0] + "/roof-colours.json", encoding="utf-8"))["colours"]
+except OSError:
+    tones = {}
+
+
+def assessed(points, middle):
+    """What the city records for the building on this outline: the commonest answer among its records."""
+    mine = [record for at, record in records if inside(at, points)]
+    if not mine:
+        near = min(records, key=lambda entry: math.hypot(entry[0][0] - middle[0], entry[0][1] - middle[1]), default=None)
+        mine = [near[1]] if near and math.hypot(near[0][0] - middle[0], near[0][1] - middle[1]) < 12 else []
+
+    def commonest(values):
+        values = [value for value in values if value]
+        return max(set(values), key=values.count) if values else None
+
+    def number(key):
+        values = [float(record[key]) for record in mine if record.get(key, "").replace(".", "").isdigit()]
+        return max(values) if values else None
+    return {"wall": commonest(match(WALLS, record.get("exterior_walltype")) for record in mine),
+            "roof": commonest(match(ROOFS, record.get("exterior_rooftype")) for record in mine),
+            "roofing": commonest(match(ROOFING, record.get("exterior_roofmaterial")) for record in mine),
+            "storeys": number("exterior_numstories"), "year": number("condition_yearbuilt")} if mine else {}
+
+
+TINTS = {"brick": [(0.62, 0.33, 0.27), (0.7, 0.42, 0.32), (0.55, 0.3, 0.28), (0.74, 0.55, 0.42), (0.52, 0.34, 0.3), (0.66, 0.36, 0.26)],
+         "siding": [(0.9, 0.88, 0.8), (0.72, 0.78, 0.82), (0.74, 0.8, 0.7), (0.92, 0.86, 0.62), (0.94, 0.94, 0.92), (0.62, 0.66, 0.74), (0.82, 0.7, 0.62), (0.58, 0.64, 0.58)],
+         "shingle": [(0.45, 0.36, 0.28), (0.55, 0.5, 0.42), (0.35, 0.4, 0.36), (0.6, 0.56, 0.5), (0.5, 0.3, 0.25), (0.4, 0.44, 0.5)],
+         "stucco": [(0.88, 0.84, 0.74), (0.8, 0.76, 0.7), (0.9, 0.88, 0.82)],
+         "stone": [(0.78, 0.72, 0.62), (0.66, 0.64, 0.6), (0.82, 0.78, 0.7), (0.6, 0.6, 0.62)],
+         "glass": [(0.5, 0.6, 0.65), (0.42, 0.5, 0.56)]}
+SHAPES = {"gabled": "gable", "gambrel": "gable", "hipped": "hip", "mansard": "mansard", "flat": "flat"}
 HOMES = ("house", "residential", "detached", "apartments", "semidetached_house", "terrace", "dormitory")
 SIDING = [(0.9, 0.88, 0.8), (0.72, 0.78, 0.82), (0.74, 0.8, 0.7), (0.92, 0.86, 0.62), (0.94, 0.94, 0.92), (0.62, 0.66, 0.74), (0.82, 0.7, 0.62)]
 found = []
@@ -196,13 +253,19 @@ for way in ways:
     levels = tags.get("building:levels")
     seed = zlib.crc32(str(way["id"]).encode())
     home = tags["building"] in HOMES or (tags["building"] == "yes" and abs(lc) > 45 and area(ring) < 260)
-    height = float(levels) * 3.6 if levels and levels.replace(".", "").isdigit() else (10.8 if home else (7.2, 10.8, 14.4)[seed % 3])
+    city = assessed(points, (uc, vc))
+    storeys = city.get("storeys") or (float(levels) if levels and levels.replace(".", "").isdigit() else None)
+    height = min(storeys, 14) * 3.6 if storeys else (10.8 if home else (7.2, 10.8, 14.4)[seed % 3])
     choice = special.get(tags.get("name"), {})
     use = "home" if home else "shop" if abs(lc) < 45 else "work"
-    style = "stone" if choice else "siding" if home and seed % 4 else "brick" if seed // 3 % len(PALETTE) in (0, 1, 2, 5, 6) or home else "stone"
-    tint = SIDING[seed // 5 % len(SIDING)] if style == "siding" else PALETTE[seed // 3 % len(PALETTE)]
+    style = "stone" if choice else city.get("wall") or ("siding" if home and seed % 4 else "brick" if seed // 3 % len(PALETTE) in (0, 1, 2, 5, 6) or home else "stone")
+    tint = TINTS[style][seed // 5 % len(TINTS[style])]
+    roof = city.get("roof") or SHAPES.get(tags.get("roof:shape"), "flat")
+    year = city.get("year") or 0
+    era = "old" if 0 < year < 1930 else "new" if year > 1985 else "mid"
     found.append({"id": way["id"], "name": choice.get("label", tags.get("name", "")), "kind": choice.get("kind", ""), "x": x, "z": z, "ring": ring, "height": height,
-                  "color": choice.get("color", tint), "area": area(ring), "use": use, "style": style})
+                  "color": choice.get("color", tint), "area": area(ring), "use": use, "style": style,
+                  "roof": roof, "roofing": city.get("roofing") or ("membrane" if roof == "flat" else "asphalt"), "era": era, "sourced": bool(city), "tone": tones.get(str(way["id"]), [-1, -1, -1])})
 
 kept, dropped = [], 0
 reserved = [[(t["x"] + dx, t["z"] + dz) for dx, dz in ((-9.6, -9.6), (9.6, -9.6), (9.6, 9.6), (-9.6, 9.6))] for t in towers]
@@ -246,6 +309,33 @@ for building in sorted(found, key=lambda b: (not b["name"], -b["area"])):
     building.update(x=placed[0], z=placed[1], world=placed[2], ring=ring)
     kept.append(building)
 
+def box(ring):
+    """The tightest rectangle round an outline: its middle, half its length and width, and the long side's bearing."""
+    best = None
+    for (ax, az), (bx, bz) in zip(ring, ring[1:] + ring[:1]):
+        length = math.hypot(bx - ax, bz - az)
+        if length < 0.5:
+            continue
+        dx, dz = (bx - ax) / length, (bz - az) / length
+        along = [px * dx + pz * dz for px, pz in ring]
+        across = [-px * dz + pz * dx for px, pz in ring]
+        size = (max(along) - min(along)) * (max(across) - min(across))
+        if best is None or size < best[0]:
+            best = (size, dx, dz, (max(along) + min(along)) / 2, (max(across) + min(across)) / 2, (max(along) - min(along)) / 2, (max(across) - min(across)) / 2)
+    size, dx, dz, mid, side, half, wide = best
+    if wide > half:
+        dx, dz, mid, side, half, wide = -dz, dx, side, -mid, wide, half
+    return size, [round(mid * dx - side * dz, 2), round(mid * dz + side * dx, 2), round(half, 2), round(wide, 2), round(math.degrees(math.atan2(dz, dx)), 1)]
+
+
+# A pitched roof is only built on an outline that is nearly a rectangle; anything more crooked stays flat.
+pitched = 0
+for building in kept:
+    size, building["box"] = box(building["ring"])
+    if building["roof"] != "flat" and (area(building["ring"]) / size < 0.72 or building["box"][3] < 2.5):
+        building["roof"] = "flat"
+    pitched += building["roof"] != "flat"
+
 # Named places: buildings by their own name, businesses by the point OpenStreetMap gives them, set on the frontage.
 places = [{"x": round(b["x"], 1), "z": round(b["z"], 1), "y": round(b["height"] + 1.5, 1), "text": b["name"]} for b in kept if b["name"]]
 docks = []
@@ -271,7 +361,7 @@ out = {
     "credit": "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License",
     "nodes": nodes, "roads": roads, "towers": towers, "places": places, "docks": docks, "stops": stops, "stations": stations, "parks": parks,
     "alley": {"name": alley["name"], "a": index[alley["from"]], "b": index[alley["to"]]},
-    "buildings": [{"id": b["id"], "name": b["name"], "kind": b["kind"], "x": round(b["x"], 2), "z": round(b["z"], 2), "height": b["height"], "use": b["use"], "style": b["style"],
+    "buildings": [{"id": b["id"], "name": b["name"], "kind": b["kind"], "x": round(b["x"], 2), "z": round(b["z"], 2), "height": b["height"], "use": b["use"], "style": b["style"], "era": b["era"], "roof": b["roof"], "roofing": b["roofing"], "box": b["box"], "tr": b["tone"][0], "tg": b["tone"][1], "tb": b["tone"][2],
                    "r": b["color"][0], "g": b["color"][1], "b": b["color"][2],
                    "outline": [round(c, 2) for p in b["ring"] for c in p]} for b in kept],
 }
@@ -294,4 +384,5 @@ for t in towers:
 for p in places:
     svg.append(f'<text x="{p["x"]}" y="{-p["z"]}" font-size="2.6" fill="#fff">{p["text"].replace("&", "&amp;").replace("<", "&lt;")}</text>')
 open(base + ".svg", "w", encoding="utf-8").write("\n".join(svg) + "</svg>")
+print(f"{sum(b['sourced'] for b in kept)} buildings matched to a city record; {pitched} with pitched roofs")
 print(f"{len(kept)} buildings kept ({shrunk} of them shrunk to fit), {dropped} dropped of {len(found)} in the area; {len(places)} named places; {len(nodes)} junctions, {len(roads)} roads")

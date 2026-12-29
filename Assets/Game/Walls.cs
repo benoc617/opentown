@@ -8,13 +8,14 @@ namespace OpenTown
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public static partial class Walls
     {
-        public enum Style { Brick, Siding, Stone }
-        /// What is drawn on the wall: an upper-floor window, a ground-floor shopfront, or nothing but the wall.
-        public enum Face { Windows, Shop, Plain }
+        public enum Style { Brick, Siding, Stone, Shingle, Stucco, Glass }
+        /// What is drawn on the wall: a window (plain, old with small panes, or modern and wide), a ground-floor
+        /// shopfront, or nothing but the wall.
+        public enum Face { Windows, Shop, Plain, Old, Modern }
         public enum Surface { Grass, Asphalt, Paving }
 
         public const float Bay = 3, Storey = 3.6f;
-        const int Size = 128;
+        const int Size = 256;
         /// Where a roof points its UVs: a corner of the tile that is always plain.
         public static readonly Vector2 Plain = Vector2.one * (0.5f / Size);
         public static readonly Color Roofing = new(0.27f, 0.27f, 0.29f);
@@ -72,49 +73,99 @@ namespace OpenTown
 
         static Texture2D Tile(Color wall, Style style, Face face)
         {
-            Color mortar = Color.Lerp(wall, new Color(0.78f, 0.76f, 0.72f), 0.55f), trim = Trim(wall), metal = new(0.2f, 0.2f, 0.22f);
+            Color mortar = Color.Lerp(wall, new Color(0.8f, 0.78f, 0.74f), 0.6f), trim = Trim(wall), metal = new(0.18f, 0.19f, 0.21f),
+                shutter = new(0.13f, 0.2f, 0.16f), blind = new(0.84f, 0.82f, 0.76f);
             static float Rough(int a, int b) => Mathf.Abs(Mathf.Sin(a * 12.9898f + b * 78.233f) * 43758.5453f) % 1;
-            static Color Glass(int x, int y)
+            // Sizes are given in metres and turned into pixels, so the tile can be made at any resolution.
+            static int U(float metres) => Mathf.RoundToInt(metres / Bay * Size);
+            static int V(float metres) => Mathf.RoundToInt(metres / Storey * Size);
+            static Color Pane(int x, int y)
             {
-                // Darker toward the bottom left, as a pane reflecting the sky.
+                // Darker toward the bottom left, as glass reflecting the sky.
                 var sky = Mathf.Clamp01((x + y * 1.3f) / (Size * 2.3f));
-                return Color.Lerp(new Color(0.13f, 0.18f, 0.25f), new Color(0.45f, 0.58f, 0.7f), sky * sky);
+                return Color.Lerp(new Color(0.11f, 0.15f, 0.21f), new Color(0.46f, 0.6f, 0.73f), sky * sky);
             }
+            Color Wall(int x, int y)
+            {
+                switch (style)
+                {
+                    case Style.Brick:
+                    {
+                        // Running bond: each course set half a brick along, a few bricks burnt darker.
+                        int tall = V(0.075f), wide = U(0.22f), row = y / tall, along = x + row % 2 * (wide / 2);
+                        if (y % tall == 0 || along % wide == 0) return mortar;
+                        return wall * ((0.82f + 0.26f * Rough(along / wide, row)) * (Rough(along / wide * 7, row * 3) > 0.93f ? 0.72f : 1));
+                    }
+                    case Style.Siding:
+                    {
+                        // Clapboards: a shadow under each board's lower edge, lightening up its face.
+                        int board = V(0.11f), within = y % board;
+                        return wall * (within == 0 ? 0.62f : 0.92f + 0.1f * within / board + 0.03f * Rough(y / board, x / 40));
+                    }
+                    case Style.Shingle:
+                    {
+                        int tall = V(0.14f), wide = U(0.16f), row = y / tall, along = x + (int)(Rough(row, 1) * wide);
+                        return wall * (along % wide == 0 ? 0.68f : (0.82f + 0.22f * Rough(along / wide, row)) * (y % tall == 0 ? 0.6f : 1));
+                    }
+                    case Style.Stucco:
+                        return wall * (0.95f + 0.07f * Rough(x / 2, y / 2) + 0.03f * Rough(x, y));
+                    case Style.Glass:
+                    {
+                        // A curtain wall: panes in a metal grid, with a solid band at each floor.
+                        int wide = U(1.5f), tall = V(1.8f);
+                        return x % wide < 3 || y % tall < 3 ? metal : y % tall > tall - V(0.5f) ? wall * 0.8f : Pane(x, y);
+                    }
+                    default:
+                    {
+                        int tall = V(0.3f), wide = U(0.6f), row = y / tall, along = x + row % 2 * (wide / 2);
+                        return y % tall <= 1 || along % wide <= 1 ? mortar : wall * (0.9f + 0.14f * Rough(along / wide, row));
+                    }
+                }
+            }
+            // An older window is tall with small panes; a newer one is wide with one upright bar.
+            var (width, height, foot) = face == Face.Old ? (0.95f, 1.9f, 0.85f) : face == Face.Modern ? (1.6f, 1.5f, 1) : (1.1f, 1.7f, 0.9f);
+            int left = U((Bay - width) / 2), right = left + U(width), sill = V(foot), head = sill + V(height), middle = (sill + head) / 2, centre = (left + right) / 2;
+            var shuttered = face == Face.Old && style is Style.Siding or Style.Shingle;
 
-            var pixels = new Color[Size * Size];
+            var pixels = new Color32[Size * Size];
             for (var y = 0; y < Size; y++)
             for (var x = 0; x < Size; x++)
             {
-                Color colour;
-                if (style == Style.Siding) colour = y % 6 == 0 ? wall * 0.72f : wall * (0.94f + 0.08f * Rough(y / 6, 3));
-                else
-                {
-                    // Courses of brick or block, each row set half a unit along from the one below.
-                    var (tall, wide) = style == Style.Brick ? (4, 10) : (12, 20);
-                    var along = x + y / tall % 2 * (wide / 2);
-                    colour = y % tall == 0 || along % wide == 0 ? mortar : wall * (0.86f + 0.2f * Rough(along / wide, y / tall));
-                }
-                if (x == 0 || y == 0) colour = style == Style.Siding ? wall * 0.85f : mortar;
-
+                var colour = x < 2 && y < 2 ? (style is Style.Siding or Style.Shingle or Style.Stucco ? wall * 0.85f : mortar) : Wall(x, y);
                 if (face == Face.Shop)
                 {
-                    if (y < 10) colour = wall * 0.6f;
-                    else if (y >= 100 && y < 120) colour = wall * 0.45f;
-                    else if (y < 96 && x >= 6 && x < 122) colour = x < 9 || x >= 119 || y < 13 || y >= 93 || (x >= 62 && x < 66) ? metal : Glass(x, y);
+                    if (y < V(0.35f)) colour = wall * 0.55f;
+                    else if (y >= V(2.75f) && y < V(3.3f))
+                        // A sign band, with pale blocks where the lettering would be.
+                        colour = y > V(2.9f) && y < V(3.15f) && x > U(0.5f) && x < U(2.5f) && Rough(x / 7, 5) > 0.42f ? trim * 0.92f : wall * 0.4f;
+                    else if (y < V(2.6f) && x >= U(0.15f) && x < U(2.85f))
+                    {
+                        var bar = x < U(0.15f) + 4 || x >= U(2.85f) - 4 || y < V(0.35f) + 4 || y >= V(2.6f) - 4 || Mathf.Abs(x - Size / 2) < 2 || Mathf.Abs(y - V(2.15f)) < 2;
+                        colour = bar ? metal : Color.Lerp(Pane(x, y), new Color(0.78f, 0.7f, 0.52f), y < V(2.15f) ? 0.22f : 0.05f);
+                    }
                 }
-                else if (face == Face.Windows)
+                else if (face != Face.Plain && style != Style.Glass)
                 {
-                    const int left = 40, right = 88, sill = 34, head = 100;
-                    if (y >= sill - 4 && y < sill && x >= left - 4 && x < right + 4) colour = trim * 0.85f;
-                    else if (y >= head && y < head + 5 && x >= left - 2 && x < right + 2) colour = style == Style.Brick ? wall * 0.7f : trim;
+                    var beside = y >= sill && y < head && ((x >= left - U(0.4f) && x < left - U(0.05f)) || (x >= right + U(0.05f) && x < right + U(0.4f)));
+                    if (shuttered && beside) colour = shutter * (y % V(0.07f) == 0 ? 0.6f : 1);
+                    else if (y >= sill - V(0.14f) && y < sill - V(0.07f) && x >= left - U(0.08f) && x < right + U(0.08f)) colour *= 0.7f;
+                    else if (y >= sill - V(0.07f) && y < sill && x >= left - U(0.08f) && x < right + U(0.08f)) colour = trim * 0.9f;
+                    else if (y >= head && y < head + V(0.1f) && x >= left - U(0.06f) && x < right + U(0.06f)) colour = style == Style.Brick ? wall * 0.66f : trim;
                     else if (x >= left && x < right && y >= sill && y < head)
-                        colour = x < left + 3 || x >= right - 3 || y < sill + 3 || y >= head - 3 || (y >= 66 && y < 69) ? trim : Glass(x, y);
+                    {
+                        var edge = U(0.06f);
+                        var bar = x < left + edge || x >= right - edge || y < sill + edge || y >= head - edge;
+                        if (face == Face.Modern) bar |= Mathf.Abs(x - centre) < 2;
+                        else bar |= Mathf.Abs(y - middle) < V(0.03f) || (face == Face.Old && (Mathf.Abs(x - centre) < 1 || Mathf.Abs(y - (sill + middle) / 2) < 1 || Mathf.Abs(y - (middle + head) / 2) < 1));
+                        // A blind half down behind the top sash, and the head's shadow across the glass under it.
+                        colour = bar ? trim : face == Face.Windows && y > middle + (head - middle) * 0.45f ? blind : Pane(x, y) * (head - y < V(0.14f) ? 0.7f : 1);
+                    }
                 }
                 colour.a = 1;
                 pixels[y * Size + x] = colour;
             }
-            var tile = new Texture2D(Size, Size, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear, anisoLevel = 4 };
-            tile.SetPixels(pixels);
+            var tile = new Texture2D(Size, Size, TextureFormat.RGB24, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
+            tile.SetPixels32(pixels);
             tile.Apply(true);
             return tile;
         }

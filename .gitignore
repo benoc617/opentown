@@ -34,3 +34,6 @@ crashlytics-build.properties
 test-results.xml
 
 .DS_Store
+
+# The city's property records are fetched, not kept: see docs/runbook.md.
+/MapData/cambridge/assessing-fy*.json

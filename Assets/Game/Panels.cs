@@ -339,6 +339,7 @@ namespace OpenTown
             {
                 new() { Label = "OpenTown", Value = "MIT licence", Hint = "The game's own code is free to use, change and share under the MIT licence" },
                 new() { Label = "Map data", Value = "(c) OpenStreetMap contributors", Hint = game.Layout.District.Map.credit + ": openstreetmap.org/copyright" },
+                new() { Label = "Building details", Value = "City of Cambridge", Hint = "Wall materials, roofs, storeys and ages: Cambridge Assessing Department open data. Roof colours: MassGIS 2025 aerial imagery" },
                 new() { Label = "Made with", Value = "Unity", Hint = "Unity is a trademark of Unity Technologies. OpenTown is not sponsored by or affiliated with Unity Technologies." },
                 new() { Label = "Places", Value = "Cambridge, Massachusetts", Hint = "Central Square's streets, buildings and names are real; the game is not endorsed by anyone named in it" },
                 new() { Label = "Written with", Value = "Claude Code", Hint = "Much of the code was written with Anthropic's Claude Code" },

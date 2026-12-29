@@ -358,6 +358,10 @@ Harvard Street and Broadway now run on north to the grid's south side, and Essex
 
 Each road now has its own width. The one-way residential streets (Inman, Temple, Essex, Norfolk, Douglass, Washington, Cherry, Pleasant, Pearl, Brookline, Green) are 6 m of asphalt with one lane down the middle and 2.2 m sidewalks: 13 m from wall to wall where a main street takes 19. With that room, the five missing cross streets are in, Green Street runs behind the avenue on the river side, and 613 of 658 outlines stand. Pearl Street leaves from the alley's junction and Pleasant from Inman's, where the real ones are a few metres off; Douglass and Brookline share a junction for the same reason.
 
+### Real appearance (29 December 2026)
+
+460 of the 613 buildings are now matched to the city's property record, which sets their wall material (344 clapboard or vinyl, 143 brick, 92 shingle, the rest stone or stucco), storeys, roof type and era. 164 have pitched roofs; the rest are flat, either truly or because their outline is too crooked to carry one. Every roof takes its colour from the state's 2025 aerial photograph. Wall colour is still a rule: no source gives it that can be shipped. See `docs/texture-sources.md`.
+
 ---
 
 ## Sources

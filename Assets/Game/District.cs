@@ -24,7 +24,19 @@ namespace OpenTown
         [Serializable] public class Junction { public int existing; public float x, z, ax, az; public bool signal; }
         [Serializable] public class Road { public int a, b; public string name; public bool oneWay, narrow; }
         /// A solid building: corners as X and Z offsets from its own point, in pairs.
-        [Serializable] public class Outline { public long id; public string name, kind, use, style; public float x, z, height, r, g, b; public float[] outline; }
+        [Serializable] public class Outline
+        {
+            public long id;
+            public string name, kind, use, style;
+            /// When it was built (old, mid or new), its roof (flat, gable, hip or mansard) and what covers that.
+            public string era, roof, roofing;
+            public float x, z, height, r, g, b;
+            /// The roof's colour as seen from the air, or below zero where it wasn't read.
+            public float tr, tg, tb;
+            public float[] outline;
+            /// The tightest rectangle round the outline: middle X and Z, half length, half width, bearing in degrees.
+            public float[] box;
+        }
         [Serializable] public class Green { public string name; public float x, z, width, depth; public bool court; }
         [Serializable] public class Site { public string name; public float x, z, r, g, b; public int floors; }
         [Serializable] public class Named { public float x, y, z; public string text; }
@@ -65,20 +77,31 @@ namespace OpenTown
                 var at = new Vector3(building.x, 0, building.z);
                 var corners = Enumerable.Range(0, building.outline.Length / 2).Select(i => new Vector2(building.outline[i * 2], building.outline[i * 2 + 1])).ToArray();
                 var (paint, shop) = (new Color(building.r, building.g, building.b), building.use == "shop");
-                var style = building.style == "siding" ? Walls.Style.Siding : building.style == "stone" ? Walls.Style.Stone : Walls.Style.Brick;
+                var style = building.style switch
+                {
+                    "siding" => Walls.Style.Siding, "stone" => Walls.Style.Stone, "shingle" => Walls.Style.Shingle, "stucco" => Walls.Style.Stucco, "glass" => Walls.Style.Glass, _ => Walls.Style.Brick,
+                };
+                var windows = building.era == "old" ? Walls.Face.Old : building.era == "new" ? Walls.Face.Modern : Walls.Face.Windows;
                 // A whole number of storeys, and a parapet's worth of plain wall above the top windows.
                 var storeys = Mathf.Max(1, Mathf.RoundToInt(building.height / Walls.Storey));
                 var top = storeys * Walls.Storey + 0.45f;
                 if (shop && storeys > 1)
                 {
                     Build.Block(town, at, corners, Walls.Storey, Walls.Of(paint, style, Walls.Face.Shop), solid: true, roof: false);
-                    Build.Block(town, at + Vector3.up * Walls.Storey, corners, top - Walls.Storey, Walls.Of(paint, style), solid: true);
+                    Build.Block(town, at + Vector3.up * Walls.Storey, corners, top - Walls.Storey, Walls.Of(paint, style, windows), solid: true);
                 }
-                else Build.Block(town, at, corners, top, Walls.Of(paint, style, shop ? Walls.Face.Shop : Walls.Face.Windows), solid: true);
+                else Build.Block(town, at, corners, top, Walls.Of(paint, style, shop ? Walls.Face.Shop : windows), solid: true);
                 // A cornice standing just proud of the wall, and dark roofing over the top.
                 var proud = corners.Select(corner => corner * 1.02f).ToArray();
                 Build.Block(town, at + Vector3.up * (top - 0.35f), proud, 0.35f, Walls.Trim(paint), solid: false, roof: false);
-                Build.Block(town, at + Vector3.up * top, proud, 0.08f, Walls.Roofing, solid: false);
+                // The roof the building really has: pitched where its outline is square enough to carry one, else flat.
+                var roofing = building.tr >= 0 ? new Color(building.tr, building.tg, building.tb) * 0.85f : building.roofing switch
+                {
+                    "slate" => new Color(0.33f, 0.36f, 0.4f), "asphalt" => new Color(0.3f, 0.27f, 0.25f), "metal" => new Color(0.5f, 0.55f, 0.55f), "tile" => new Color(0.6f, 0.3f, 0.2f), _ => Walls.Roofing,
+                };
+                if (building.roof is "gable" or "hip" or "mansard" && building.box is { Length: 5 } box)
+                    Build.Roof(town, at + new Vector3(box[0], top, box[1]), new Vector2(box[2], box[3]), box[4], building.roof, roofing, Color.Lerp(paint, Color.black, 0.08f));
+                else Build.Block(town, at + Vector3.up * top, proud, 0.08f, roofing, solid: false);
                 if (building.kind == "cityhall") CityHall(town, layout, at, corners, top);
             }
             foreach (var site in Map.towers)

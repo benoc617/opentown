@@ -41,6 +41,11 @@ open -n Builds/Mac/OpenTown.app
 [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/). The extract was fetched
 through the [Overpass API](https://overpass-api.de/). See `MapData/LICENSE.md`.
 
+**Building details.** For most of the real buildings, the wall material, roof type, number of storeys
+and age are from the City of Cambridge Assessing Department's open property data, and roof colours
+were read from the MassGIS 2025 aerial imagery. Wall colours and textures are drawn by the game, not
+photographed. `docs/texture-sources.md` explains what was considered and why.
+
 **Engine and tools.** Made with [Unity](https://unity.com/) 6, its Universal Render Pipeline, Input
 System and Test Framework. Unity is a trademark of Unity Technologies; OpenTown is not sponsored by
 or affiliated with Unity Technologies. The relay and the map importer are plain Python 3.

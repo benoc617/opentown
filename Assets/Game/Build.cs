@@ -177,6 +177,73 @@ namespace OpenTown
             Piece(reached, length, bottom, top, thickness, color);
         }
 
+        /// A pitched roof over a rectangle given by its middle, half its length and width, and the bearing of its
+        /// long side: a gable with its two end walls, a hip, or a mansard with a flat top. Nothing here is solid.
+        public static void Roof(Transform parent, Vector3 at, Vector2 half, float degrees, string kind, Color roofing, Color wall)
+        {
+            var radians = degrees * Mathf.Deg2Rad;
+            var turn = Quaternion.FromToRotation(Vector3.right, new Vector3(Mathf.Cos(radians), 0, Mathf.Sin(radians)));
+            GameObject Shell(Color color, System.Action<System.Action<Vector3[], Vector3>> faces)
+            {
+                var corners = new List<Vector3>();
+                var triangles = new List<int>();
+                faces((face, outward) =>
+                {
+                    // Each face is a fan from its first corner, wound to look the way it is told to.
+                    for (var i = 1; i + 1 < face.Length; i++)
+                    {
+                        Vector3 a = face[0], b = face[i], c = face[i + 1];
+                        if (Vector3.Dot(Vector3.Cross(b - a, c - a), outward) < 0) (b, c) = (c, b);
+                        foreach (var corner in new[] { a, b, c })
+                        {
+                            triangles.Add(corners.Count);
+                            corners.Add(corner);
+                        }
+                    }
+                });
+                var mesh = new Mesh { vertices = corners.ToArray(), triangles = triangles.ToArray() };
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                var shell = Group(parent, "Roof", parent.gameObject.layer).gameObject;
+                shell.transform.SetLocalPositionAndRotation(at, turn);
+                shell.AddComponent<MeshFilter>().sharedMesh = mesh;
+                shell.AddComponent<MeshRenderer>().sharedMaterial = Paint(color);
+                return shell;
+            }
+
+            // Eaves overhang the walls a little; the ridge runs the long way.
+            float length = half.x + 0.3f, width = half.y + 0.3f, rise = Mathf.Clamp(half.y * 0.75f, 1.2f, 4.2f);
+            Vector3 P(float x, float y, float z) => new(x, y, z);
+            if (kind == "mansard")
+            {
+                const float lean = 1, tall = 2.4f;
+                Shell(roofing, face =>
+                {
+                    foreach (var side in new[] { -1, 1 })
+                    {
+                        face(new[] { P(-length, 0, side * width), P(length, 0, side * width), P(length - lean, tall, side * (width - lean)), P(-length + lean, tall, side * (width - lean)) }, P(0, 0.4f, side));
+                        face(new[] { P(side * length, 0, -width), P(side * length, 0, width), P(side * (length - lean), tall, width - lean), P(side * (length - lean), tall, -width + lean) }, P(side, 0.4f, 0));
+                    }
+                });
+                Shell(Walls.Roofing, face => face(new[] { P(-length + lean, tall, -width + lean), P(length - lean, tall, -width + lean), P(length - lean, tall, width - lean), P(-length + lean, tall, width - lean) }, Vector3.up));
+                return;
+            }
+            var ridge = kind == "hip" ? Mathf.Max(0, length - width) : length;
+            Shell(roofing, face =>
+            {
+                foreach (var side in new[] { -1, 1 })
+                {
+                    face(new[] { P(-length, 0, side * width), P(length, 0, side * width), P(ridge, rise, 0), P(-ridge, rise, 0) }, P(0, 1, side));
+                    if (kind == "hip") face(new[] { P(side * length, 0, -width), P(side * length, 0, width), P(side * ridge, rise, 0) }, P(side, 1, 0));
+                }
+            });
+            if (kind != "hip")
+                Shell(wall, face =>
+                {
+                    foreach (var side in new[] { -1, 1 }) face(new[] { P(side * half.x, 0, -half.y), P(side * half.x, 0, half.y), P(side * half.x, rise * half.y / width, 0) }, P(side, 0, 0));
+                });
+        }
+
         /// Dresses a flat slab or plane as grass, asphalt or paving, tiled to its size.
         public static GameObject Surface(GameObject part, Walls.Surface surface, Color color)
         {
