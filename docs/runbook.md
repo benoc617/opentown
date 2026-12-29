@@ -5,14 +5,29 @@ cask `unity-cli`) needs the editor closed on this project for `test` and `build`
 
 ## Test
 
+While working, the quick ones (68 tests, about two minutes):
+
 ```bash
-unity test . --mode PlayMode --non-interactive --no-color -o /tmp/opentown-tests.xml
+unity test . --mode PlayMode --non-interactive --no-color -- -testCategory '!Slow'
 ```
 
-About six minutes for the 77 tests. Sound is muted in batch mode. The exit code is 0 when all pass; failures are the
+Before a commit, all of them (84 tests, about three and a half minutes):
+
+```bash
+unity test . --mode PlayMode --non-interactive --no-color
+```
+
+Results go to `test-results.xml` in the project, which git ignores; a temporary folder can be cleaned
+mid-run and lose them. Sound is muted in batch mode. The exit code is 0 when all pass; failures are the
 `result="Failed"` test cases in the XML. A compile error shows up as no results at all: look for
-`error CS` in `Logs/Editor.log`. A test run that is interrupted can leave `Assets/InitTestScene*.unity`
-behind; delete it.
+`error CS` in `Logs/Editor.log`.
+
+Tests that only wait on the simulation (driving, traffic, a shift) run at four times speed: they are
+named in `Brisk` at the top of `GameplayTests.cs`. The sixteen that still take four seconds or more
+carry `[Category("Slow")]`. A test that waits for a connection uses `Arrive`, which gives up after
+fifteen seconds, so a join that never comes fails its test and does not hang the run.
+
+The server's own tests are separate and take about twenty seconds: `make -C Server test`.
 
 ## Mac
 

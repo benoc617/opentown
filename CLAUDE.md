@@ -19,7 +19,8 @@ Use the `unity` CLI (Homebrew cask `unity-cli`). Batch commands need the editor 
 
 ```bash
 unity build . --target iOS --execute-method Builder.IosSimulator   # Xcode project in Builds/iOS-Simulator (IosDevice for a real iPad)
-unity test . --mode PlayMode   # all gameplay tests, about six minutes; writes test-results.xml (ignored)
+unity test . --mode PlayMode   # all gameplay tests, about three and a half minutes; writes test-results.xml (ignored)
+unity test . --mode PlayMode -- -testCategory '!Slow'   # the quick ones, about two minutes, while working
 unity build . --target StandaloneOSX -o "$PWD/Builds/Mac/OpenTown.app"
 ```
 
@@ -150,7 +151,9 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - A crash is judged by the speed into the surface hit (`Vehicle.OnCollisionEnter`), so driving onto a new collider at the same height is not one.
 - `Players[i]` is not the player in home `i`: homes are found by `player.Home`, since players on other devices take whichever is free.
 - Signals no longer assume a grid: each signalled junction has a main street (`RoadGraph.Axis`) and `RoadGraph.Main(node, direction)` says which phase a direction is in.
-- Tests call `game.Populate(0, 0)` first so townspeople and traffic can't wander into them.
+- Tests set `Game.Deserted` so a town starts with nobody in it, and call `game.Populate(n, m)` for the ones about townspeople.
+- A new test that mostly waits on the simulation goes in `Brisk` (four times speed); one that still takes four seconds gets `[Category("Slow")]`. Network, wake and Game Center tests stay at real speed: they run on unscaled time.
+- A test must never block the main thread waiting on a socket: use `Arrive(gate, …)` and sockets with a `ReceiveTimeout`, or a missing message hangs the whole run.
 - In tests, queue one input event per frame (`Hold` and `Tap` do this). Two in one frame overwrite each other's key state.
 - Unity 6.7 warns on static state (UAL0010/UAL0013). Mark such types `[AutoStaticsCleanup]` and `partial`.
 

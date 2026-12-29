@@ -17,6 +17,17 @@ namespace OpenTown.Tests
         Game game;
         Keyboard keys;
 
+        static readonly HashSet<string> Brisk = new()
+        {
+            nameof(CarsCrossEveryBridgeAtSpeedBothWays), nameof(BridgesCarryTheRoadsOverTheRiver), nameof(TheSportModelsOutrunTheRegularOnes),
+            nameof(TrafficWaitsAtRedLights), nameof(TrafficKeepsToTheRoads), nameof(PedestriansCrossOnlyOnAWalkSign),
+            nameof(AShiftPaysForOrdersServedAtTheDinerTheGroceryAndTheCafe), nameof(BoatsKeepToTheWaterAndAreBoardedFromDocks),
+            nameof(TrafficGoesRoundThePlazaNotAcrossIt), nameof(FlyingAHelicopterAndBailingOutMidAir), nameof(ElevatorsGoToTheChosenFloorAndCanBeCalled),
+            nameof(TownspeopleRestOnBenchesThenMoveOn), nameof(ToysFromTheToyShopKnockPeopleAbout), nameof(OldTownsHallsCanBeWalkedInto),
+            nameof(HomesHaveStairsAndAMattressAndBoughtFridgeThatHeal), nameof(KnockedOutPlayersWakeAtHomeAndPayAHospitalFee),
+            nameof(LaddersClimbToTheRoofAndBackDown), nameof(BailingOutAtSpeedTumblesThePlayerAndLetsTheCarRollOn),
+        };
+
         public override void Setup()
         {
             base.Setup();
@@ -29,6 +40,9 @@ namespace OpenTown.Tests
             // Saving is off unless a test asks for it, so nothing here touches real characters.
             Saves.Folder = null;
             foreach (var old in Object.FindObjectsByType<Game>()) Object.DestroyImmediate(old.gameObject);
+            Game.Deserted = true;
+            // Tests that only wait on the simulation (driving, traffic, a shift) run it faster than life.
+            Time.timeScale = Brisk.Contains(TestContext.CurrentContext.Test.MethodName) ? 4 : 1;
             game = new GameObject("Game").AddComponent<Game>();
             // Most tests want empty streets; the ones about townspeople add their own.
             game.Populate(0, 0);
@@ -44,6 +58,7 @@ namespace OpenTown.Tests
             foreach (var other in Object.FindObjectsByType<Game>()) Object.DestroyImmediate(other.gameObject);
             if (Saves.Folder != null && System.IO.Directory.Exists(Saves.Folder)) System.IO.Directory.Delete(Saves.Folder, true);
             (Saves.Folder, Game.Server, GameCenter.Fake, Waker.Ask, Waker.Patience) = (null, null, null, asked, 300);
+            (Game.Deserted, Time.timeScale) = (false, 1);
             base.TearDown();
         }
 
@@ -83,7 +98,7 @@ namespace OpenTown.Tests
             Assert.That(new Vector2(position.x, position.z), Is.EqualTo(new Vector2(18, 8.6f)).Using(new Vector2EqualityComparer(0.15f)));
         }
 
-        [UnityTest]
+        [UnityTest, Category("Slow")]
         public IEnumerator LookingTurnsAndTiltsTheCameraWithinLimits()
         {
             var view = game.Players[0].View.transform;
@@ -115,7 +130,7 @@ namespace OpenTown.Tests
             Assert.That(Mathf.DeltaAngle(before.x, view.eulerAngles.x), Is.EqualTo(-15).Within(2));
         }
 
-        [UnityTest]
+        [UnityTest, Category("Slow")]
         public IEnumerator DrivingACarFromEntryToExit()
         {
             var player = game.Players[0];
@@ -412,7 +427,7 @@ namespace OpenTown.Tests
             Assert.That(player.transform.position, Is.EqualTo(player.Home.Spawn).Using(new Vector3EqualityComparer(0.5f)));
         }
 
-        [UnityTest]
+        [UnityTest, Category("Slow")]
         public IEnumerator HurtTownspeopleFlashThenFallThenVanishAndAreReplaced()
         {
             game.VanishAfter = 1;
@@ -562,7 +577,7 @@ namespace OpenTown.Tests
             Assert.That(player.Health, Is.InRange(60, 90), "thrown and hurt, the bicycle unharmed");
         }
 
-        [UnityTest]
+        [UnityTest, Category("Slow")]
         public IEnumerator GaragesClaimRepairAndReturnOneVehicle()
         {
             game.FuseTime = game.RespawnDelay = 0.5f;
@@ -682,7 +697,7 @@ namespace OpenTown.Tests
             Assert.That((Vector3.Distance(near, openRoad + new Vector3(30, 0, 40)) < 1, Mathf.Round(Mathf.Max(Mathf.Abs(rim.x), Mathf.Abs(rim.z))), Vector3.Angle(rim, toFriend) < 1), Is.EqualTo((true, 76f, true)));
         }
 
-        [UnityTest]
+        [UnityTest, Category("Slow")]
         public IEnumerator HomeDoorsOpenOnlyForTheirOwner()
         {
             InputSystem.AddDevice<Gamepad>();
@@ -803,7 +818,7 @@ namespace OpenTown.Tests
             Assert.That(player.Panel, Is.Null);
         }
 
-        [UnityTest]
+        [UnityTest, Category("Slow")]
         public IEnumerator FishingFromTheShoreCatchesFish()
         {
             game.BiteWait = Vector2.one * 0.4f;
@@ -872,7 +887,7 @@ namespace OpenTown.Tests
             yield return Tap(key);
         }
 
-        [UnityTest]
+        [UnityTest, Category("Slow")]
         public IEnumerator AShiftPaysForOrdersServedAtTheDinerTheGroceryAndTheCafe()
         {
             game.ShiftLength = 6;
@@ -907,7 +922,7 @@ namespace OpenTown.Tests
             }
         }
 
-        [UnityTest]
+        [UnityTest, Category("Slow")]
         public IEnumerator LettingCustomersDownHalvesTheShift()
         {
             game.ShiftLength = 40;
@@ -1216,7 +1231,7 @@ namespace OpenTown.Tests
             Assert.That(Vector3.Distance(walker.transform.position, bench.StandAt), Is.GreaterThan(1.5f), "they walk on afterwards");
         }
 
-        [UnityTest]
+        [UnityTest, Category("Slow")]
         public IEnumerator TheSportModelsOutrunTheRegularOnes()
         {
             var reached = new Dictionary<VehicleKind, float>();
@@ -1285,7 +1300,7 @@ namespace OpenTown.Tests
             Assert.That(Sound.Heard, Is.SupersetOf(new[] { Sfx.Explosion, Sfx.Thump }));
         }
 
-        [UnityTest]
+        [UnityTest, Category("Slow")]
         public IEnumerator BridgesCarryTheRoadsOverTheRiver()
         {
             var player = game.Players[0];
@@ -1313,7 +1328,7 @@ namespace OpenTown.Tests
             Assert.That((player.transform.position.y < -1.5f, player.Health < Character.MaxHealth), Is.EqualTo((true, true)));
         }
 
-        [UnityTest]
+        [UnityTest, Category("Slow")]
         public IEnumerator TrafficGoesRoundThePlazaNotAcrossIt()
         {
             var roads = game.Layout.Roads;
@@ -1393,7 +1408,7 @@ namespace OpenTown.Tests
             Assert.That((player.Uses, player.Says("keys", "pad", "touch")), Is.EqualTo((Device.Keys, "keys")));
         }
 
-        [UnityTest]
+        [UnityTest, Category("Slow")]
         public IEnumerator AnotherDeviceJoinsAndPlaysInTheSameTown()
         {
             var car = Parked(VehicleKind.Car);
@@ -1430,7 +1445,7 @@ namespace OpenTown.Tests
             Assert.That((game.Players.Count, Object.FindObjectsByType<Game>().Count(town => town.IsClient)), Is.EqualTo((1, 0)));
         }
 
-        [UnityTest]
+        [UnityTest, Category("Slow")]
         public IEnumerator CarsCrossEveryBridgeAtSpeedBothWays()
         {
             var car = Parked(VehicleKind.SportsCar);
@@ -1495,7 +1510,7 @@ namespace OpenTown.Tests
             Assert.That(game.Closing);
         }
 
-        [UnityTest]
+        [UnityTest, Category("Slow")]
         public IEnumerator BoatsKeepToTheWaterAndAreBoardedFromDocks()
         {
             var player = game.Players[0];
@@ -1622,8 +1637,8 @@ namespace OpenTown.Tests
 
             yield return new WaitForSeconds(1.3f);
             var device = Object.FindObjectsByType<Game>(FindObjectsSortMode.None).Single(found => found.IsClient);
-            var outside = gate.AcceptTcpClient();
-            while (outside.Available == 0) yield return null;
+            System.Net.Sockets.TcpClient outside = null;
+            yield return Arrive(gate, arrived => outside = arrived);
             try
             {
                 var enter = new System.IO.BinaryReader(outside.GetStream());
@@ -1688,7 +1703,7 @@ namespace OpenTown.Tests
         /// A device that joins this town speaking the protocol by hand, as an ill-meaning one could.
         System.Net.Sockets.TcpClient Dial(bool joins = true)
         {
-            var device = new System.Net.Sockets.TcpClient("127.0.0.1", Session.Port);
+            var device = new System.Net.Sockets.TcpClient("127.0.0.1", Session.Port) { ReceiveTimeout = 5000 };
             if (joins)
                 device.GetStream().Write(Frame(Session.Hello, writer =>
                 {
@@ -1696,6 +1711,26 @@ namespace OpenTown.Tests
                     writer.Write("");
                 }));
             return device;
+        }
+
+        /// Waits for a device to connect and say something, but not for ever: a join that never comes must
+        /// fail its test, not hang the run. Reads from it then give up after five seconds for the same reason.
+        static IEnumerator Arrive(System.Net.Sockets.TcpListener gate, System.Action<System.Net.Sockets.TcpClient> got)
+        {
+            var until = Time.realtimeSinceStartup + 15;
+            while (!gate.Pending())
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "nothing connected");
+                yield return null;
+            }
+            var device = gate.AcceptTcpClient();
+            device.ReceiveTimeout = 5000;
+            got(device);
+            while (device.Available == 0)
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "the device connected and said nothing");
+                yield return null;
+            }
         }
 
         static bool Gone(System.Net.Sockets.TcpClient device)
@@ -1791,8 +1826,8 @@ namespace OpenTown.Tests
             game.JoinWorld(Worlds.Link($"127.0.0.1:{door}", tls: false));
             for (var frame = 0; frame < 6; frame++) yield return null;
             var device = Object.FindObjectsByType<Game>(FindObjectsSortMode.None).Single(found => found.IsClient);
-            var outside = gate.AcceptTcpClient();
-            while (outside.Available == 0) yield return null;
+            System.Net.Sockets.TcpClient outside = null;
+            yield return Arrive(gate, arrived => outside = arrived);
             try
             {
                 var sent = new System.IO.BinaryReader(outside.GetStream());
@@ -1853,7 +1888,7 @@ namespace OpenTown.Tests
             }
         }
 
-        [UnityTest]
+        [UnityTest, Category("Slow")]
         public IEnumerator AWorldServersTownAdmitsWhoTheServerSendsIn()
         {
             Assert.That(new[] { Worlds.Parse("Play.Example.com"), Worlds.Parse("opentown://play.example.com:4000/?fp=AB12&invite=ABCDE-FGHJK&tls=off"), Worlds.Parse("not a host!") },
@@ -1879,9 +1914,9 @@ namespace OpenTown.Tests
             var folder = Saves.Folder = System.IO.Path.Combine(Application.temporaryCachePath, "Saves-" + System.Guid.NewGuid().ToString("N"));
             var device = new GameObject("Device").AddComponent<Game>();
             yield return null;
-            var outside = gate.AcceptTcpClient();
-            while (outside.Available == 0) yield return null;
-            var inside = new System.Net.Sockets.TcpClient("127.0.0.1", Session.Port);
+            System.Net.Sockets.TcpClient outside = null;
+            yield return Arrive(gate, arrived => outside = arrived);
+            var inside = new System.Net.Sockets.TcpClient("127.0.0.1", Session.Port) { ReceiveTimeout = 5000 };
             try
             {
                 byte[] Frame(byte kind, System.Action<System.IO.BinaryWriter> fields)
@@ -2122,7 +2157,7 @@ namespace OpenTown.Tests
             Assert.That(Physics.CheckSphere(alley + Vector3.up * 1.5f, 1), Is.False, "nothing stands in the alley");
         }
 
-        [UnityTest]
+        [UnityTest, Category("Slow")]
         public IEnumerator WheelsOffThePavementSlowAVehicleInProportion()
         {
             game.RoughGround = true;

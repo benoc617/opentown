@@ -53,6 +53,8 @@ namespace OpenTown
         /// An invite code typed into the game menu, used once to get into a world server.
         public string InviteCode = "";
 
+        /// Starts towns with nobody in them. Tests set it: most want empty streets, and filling them only to clear them is slow.
+        public static bool Deserted;
         /// Set when the game was started by a world server to be its town: nobody plays at this machine.
         public static ServerConfig Server;
         /// True for a world server's town. A device playing in one is not that, whatever else is set.
@@ -197,7 +199,7 @@ namespace OpenTown
             // A world server's town has nobody at this machine, and is as busy as the server asks.
             if (!Dedicated) SyncPlayers();
             if (Dedicated) Populate(Server.walkers, Server.drivers);
-            else Populate(Walkers, Drivers);
+            else if (!Deserted) Populate(Walkers, Drivers);
             // A rowboat anyone may take waits at each river dock and on the lake.
             foreach (var mooring in Layout.Moorings) Vehicle.Spawn(this, VehicleKind.Rowboat, mooring, 0);
             if (Notice != null && Mine != null) Mine.Say(Notice);
