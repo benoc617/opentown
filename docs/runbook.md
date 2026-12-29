@@ -59,16 +59,31 @@ neither is checked in. Set them once in your shell profile:
 export OPENTOWN_BUNDLE_ID=<your.bundle.id> OPENTOWN_APPLE_TEAM=<your team ID>
 ```
 
-On each device: turn on Developer Mode (Settings, Privacy & Security, Developer Mode; it restarts),
-plug it into the Mac and tap Trust. It needs iOS or iPadOS 16 or later. Then export, and build with
-automatic signing, which registers the connected devices with your account:
+Prepare each device, in this order: the Developer Mode switch does not exist until the device has
+been paired with a Mac that has Xcode.
+
+1. Plug it into the Mac, unlock it and tap Trust.
+2. Check the Mac sees it as paired (`xcrun devicectl list devices`). If it shows as unpaired, pair it
+   and tap Trust again on the device:
+
+```bash
+xcrun devicectl manage pair --device <identifier>
+```
+
+3. On the device: Settings, Privacy & Security, scroll to the bottom, Developer Mode, on. It restarts;
+   unlock it and confirm. Close and reopen Settings if the row isn't there.
+
+It needs iOS or iPadOS 16 or later. Which Apple ID the device is signed in with doesn't matter. Then
+export, and build with automatic signing, which registers the device with your account. Build once
+per new device (`-destination 'id=<identifier>'`) so each is added to the profile; later builds don't
+recompile:
 
 ```bash
 unity build . --target iOS --execute-method Builder.IosDevice
 ```
 
 ```bash
-xcodebuild -project Builds/iOS/Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release -destination 'generic/platform=iOS' -derivedDataPath /tmp/opentown-ios-device -allowProvisioningUpdates build
+xcodebuild -project Builds/iOS/Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release -destination 'id=<identifier>' -derivedDataPath /tmp/opentown-ios-device -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
 ```
 
 List the connected devices, then install on each by its identifier:
@@ -79,6 +94,10 @@ xcrun devicectl list devices
 
 ```bash
 xcrun devicectl device install app --device <identifier> /tmp/opentown-ios-device/Build/Products/Release-iphoneos/OpenTown.app
+```
+
+```bash
+xcrun devicectl device process launch --device <identifier> <your.bundle.id>
 ```
 
 Unity writes the bundle ID and team ID into `ProjectSettings/ProjectSettings.asset` whenever it
