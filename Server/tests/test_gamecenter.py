@@ -58,10 +58,12 @@ class Signing(Running):
     async def admitted(self, player, name="Sam"):
         """Playing: the device, and what its Credential said."""
         device = await self.sign_in(player, name)
-        credential = await device.read(wire.CREDENTIAL)
-        _, _, device.player, device.role, device.token = (credential.text() for _ in range(5))
+        await device.credential()
         await device.read(wire.WELCOME)
         return device
+
+    async def with_code(self, player, code, name="Sam"):
+        return await self.knock(wire.GAME_CENTER, player, f"{self.proof(player)}\n{code}", name=name)
 
     def member(self, player, name, role="member"):
         self.app.world.ask(player, name, "198.51.100.1")
@@ -107,6 +109,8 @@ class SignIn(Signing):
             "lookalike": self.proof("T:new", url="https://apple.com.example.com/key.cer"),
             "userinfo": self.proof("T:new", url="https://example.com\\@static.gc.apple.com/key.cer"),
             "not https": self.proof("T:new", url="http://static.gc.apple.com/key.cer"),
+            "a query": self.proof("T:new", url=URL + "?1"),
+            "a fragment": self.proof("T:new", url=URL + "#1"),
             "not four parts": "nonsense",
         }
         refused = {why: await self.refusal(await self.sign_in("T:new", secret=secret)) for why, secret in cases.items()}
@@ -127,7 +131,7 @@ class SignIn(Signing):
 class Requests(Signing):
     async def test_the_admin_can_approve_decline_block_and_link(self):
         await self.invite("Cy")
-        self.app.world.members["c" * 32] = {"id": "c" * 32, "name": "Cy", "role": "member", "home": None, "banned": False, "token": ""}
+        self.app.world.members["c" * 32] = {"id": "c" * 32, "name": "Cy", "role": "member", "home": None, "banned": False, "tokens": []}
         numbers = {}
         for index, name in enumerate(("Ada", "Bea", "Mal", "Cy")):
             self.app.world.ask(f"T:{name}", name, f"198.51.100.{index}")
@@ -156,6 +160,7 @@ class Requests(Signing):
     async def test_owners_are_told_who_is_waiting_and_can_decide_from_the_game(self):
         self.member("T:owner", "Olu", "owner")
         self.member("T:plain", "Pat")
+        code, _ = self.app.world.invite(member="Olu")
         to_game, connect = [], asyncio.open_connection
 
         async def tapped(host=None, port=None, **options):
@@ -166,7 +171,7 @@ class Requests(Signing):
             return reader, writer
 
         with mock.patch("asyncio.open_connection", tapped):
-            owner = await self.sign_in("T:owner")
+            owner = await self.with_code("T:owner", code)
             self.assertEqual(await self.pending(owner), [])
             await owner.read(wire.WELCOME)
             plain = await self.admitted("T:plain")
@@ -181,7 +186,8 @@ class Requests(Signing):
         self.assertEqual((self.waiting(), wire.PENDING in plain.seen), ([("T:bea", "Bea")], False))
 
         owner.writer.write(wire.decide("nothing", True) + wire.decide(bea, True))
-        self.assertEqual(await self.pending(owner), [])
+        # The one for nobody is answered with the list as it stands.
+        self.assertEqual([await self.pending(owner), await self.pending(owner)], [[(bea, "Bea")], []])
         made = self.app.world.game_center_member("T:bea")
         self.assertEqual((made["role"], made["home"]), ("member", None))
         self.assertIn(("game Olu", f"POST /v1/requests/{bea}/approve"), [(e["who"], e["action"]) for e in self.app.audit.tail()])
@@ -217,9 +223,17 @@ class Pages(test_ui.Pages):
 
         await self.do(browser, "approve", id=numbers["T:0"], role="admin", home="3")
         await self.do(browser, "block", id=numbers["T:2"])
+        self.assertIn('<option value="" selected>choose a member</option>', (await self.web(browser, "GET", "/players"))[2])
         member = world.game_center_member("T:0")
         self.assertEqual((member["role"], member["home"]), ("admin", 2))
-        page = await self.do(browser, "link", id=numbers["T:1"], member=member["id"])
+        self.assertIn("Choose a member", await self.do(browser, "link", id=numbers["T:1"], member=""))
+        status, _, asked = await self.web(browser, "POST", "/do/link",
+                                          {"csrf": browser.csrf, "id": numbers["T:1"], "member": member["id"]})
+        self.assertEqual((status, member["game_center"], len(world.requests())), (200, "T:0", 1))
+        self.assertIn("asking as Bea", asked)
+        self.assertIn("&lt;script&gt;x()", asked)
+        self.assertNotIn("<script>x()", asked)
+        page = await self.do(browser, "link", id=numbers["T:1"], member=member["id"], confirm="yes")
         self.assertIn("Blocked Game Center players", page)
         self.assertNotIn("<script>x()", page)
         self.assertIn("&lt;script&gt;x()", page)

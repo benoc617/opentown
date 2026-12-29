@@ -123,8 +123,8 @@ def admit(version, home, save):
     return frame(ADMIT, struct.pack("<ib", version, home) + text(save))
 
 
-def credential(world_id, world_name, player_id, role, token):
-    return frame(CREDENTIAL, b"".join(map(text, (world_id, world_name, player_id, role, token))))
+def credential(world_id, world_name, player_id, role, token, characters):
+    return frame(CREDENTIAL, b"".join(map(text, (world_id, world_name, player_id, role, token, characters))))
 
 
 def pending(requests):

@@ -39,7 +39,7 @@ def parser():
     add("unblock", "let a blocked Game Center player ask again", arg("game_center", help="as `status` lists it"))
     add("invite", "make an invite code", arg("name", nargs="?", default=""), arg("--role", choices=ROLES, default="member"),
         arg("--home", type=int, help="1 to 4"), arg("--uses", type=int, default=1), arg("--hours", type=float, default=168),
-        arg("--for", dest="member", help="give this existing member a new code, for a new or lost device"))
+        arg("--for", dest="member", help="give this existing member a code for another device"))
     add("claim", "print the link that makes its first user the owner, while there is none")
     add("invites", "invite codes not yet used up")
     add("revoke", "cancel an invite", arg("invite"))
@@ -48,6 +48,8 @@ def parser():
     add("kick", "disconnect a player", player, arg("--reason", default=""))
     add("ban", "ban a member", player)
     add("unban", "lift a member's ban", player)
+    add("unlink", "forget a member's Game Center sign-in", player)
+    add("signout", "cancel a member's device tokens and disconnect them", player)
     add("ban-address", "ban an IP address or range", arg("address"))
     add("unban-address", "lift an address ban", arg("address"))
     add("remove", "delete a member and their character", player, arg("--yes", action="store_true", help="confirm"))
@@ -80,7 +82,7 @@ def request(args):
         return "POST", "/v1/invites", {k: getattr(args, k) for k in ("name", "role", "home", "uses", "hours", "member")}
     if name == "revoke":
         return "DELETE", f"/v1/invites/{quote(args.invite)}", None
-    if name in ("role", "home", "kick", "ban", "unban"):
+    if name in ("role", "home", "kick", "ban", "unban", "unlink", "signout"):
         body = {k: v for k, v in vars(args).items() if k in ("role", "home", "reason")}
         return "POST", f"/v1/members/{quote(args.player)}/{name}", body
     if name == "remove":

@@ -26,12 +26,14 @@ class Playing(Signing):
         super().adjust(settings)
         settings["limits"].update(joins_per_minute=200, idle_seconds=60)
 
-    async def with_code(self, player, code, name="Sam"):
-        return await self.knock(wire.GAME_CENTER, player, f"{self.proof(player)}\n{code}", name=name)
+    async def device_of(self, player):
+        """A member's Game Center device that also brings a device code, so it may run the world."""
+        code, _ = self.app.world.invite(member=self.app.world.game_center_member(player)["id"])
+        return await self.with_code(player, code)
 
-    async def credential(self, device):
-        reader = await device.read(wire.CREDENTIAL)
-        _, _, device.player, device.role, device.token = (reader.text() for _ in range(5))
+    async def admitted(self, player, name="Sam"):
+        device = await (await self.device_of(player)).credential()
+        await device.read(wire.WELCOME)
         return device
 
     async def told(self, device, action, target="", value=""):
@@ -61,8 +63,8 @@ class Linking(Playing):
         world = self.app.world
         code = await self.invite("Ada", role="admin", home=2)
         await self.refusal(await self.sign_in("T:ada", "Ada"))
-        ada = await self.credential(await self.with_code("T:ada", code))
-        self.assertEqual((ada.role, ada.token, (await ada.read(wire.WELCOME)).byte()), ("admin", "", 1))
+        ada = await (await self.with_code("T:ada", code)).credential()
+        self.assertEqual((ada.role, bool(ada.token), (await ada.read(wire.WELCOME)).byte()), ("admin", True, 1))
         self.assertEqual(world.game_center_member("T:ada")["id"], ada.player)
         # The invite is spent, and the request made before it is not left to be approved twice.
         self.assertEqual((world.data["invites"], world.requests()), ({}, []))
@@ -71,19 +73,20 @@ class Linking(Playing):
         old.close()
         await self.gone(old)
         again = (await self.api("POST", "/v1/invites", {"member": "Cy"}))[1]["code"]
-        cy = await self.credential(await self.with_code("T:cy", again))
-        self.assertEqual((cy.player, cy.token), (old.player, ""))
-        self.assertIsNone(world.authenticate(old.player, old.token))
+        cy = await (await self.with_code("T:cy", again)).credential()
+        self.assertEqual(cy.player, old.player)
+        # A second device, not a replacement.
+        self.assertTrue(world.authenticate(old.player, old.token) and world.authenticate(cy.player, cy.token))
 
         spare = await self.invite("Spare")
         ada.close()
         await self.gone(ada)
-        self.assertEqual((await self.credential(await self.with_code("T:ada", spare))).player, ada.player)
+        self.assertEqual((await (await self.with_code("T:ada", spare)).credential()).player, ada.player)
         self.assertTrue(world.find_invite(spare))
 
     async def test_a_wrong_or_used_code_is_refused_and_asks_nothing(self):
         code = await self.invite("Ada")
-        await self.credential(await self.with_code("T:ada", code))
+        await (await self.with_code("T:ada", code)).credential()
         self.assertEqual([await self.refusal(await self.with_code("T:bea", c)) for c in (code, "NOPE")], [WRONG, WRONG])
         self.assertEqual(self.app.world.requests(), [])
 
@@ -113,8 +116,8 @@ class Claim(Playing):
         self.assertNotIn(code, rotated)
         self.assertIsNone(self.app.world.find_invite(code))
 
-        olu = await self.credential(await self.with_code("T:olu", rotated.split("invite=")[1], "Olu"))
-        self.assertEqual((olu.role, olu.token), ("owner", ""))
+        olu = await (await self.with_code("T:olu", rotated.split("invite=")[1], "Olu")).credential()
+        self.assertEqual((olu.role, bool(olu.token)), ("owner", True))
         self.assertEqual((os.path.exists(path), claim(), "claim" in self.app.world.data), (False, "", False))
         self.assertEqual(await self.api("POST", "/v1/claim", {}), (400, {"error": "This world already has an owner"}))
 
@@ -134,7 +137,7 @@ class Rosters(Playing):
         self.member("T:olu", "Olu", "owner")
         self.member("T:bo", "Bo")
         self.member("T:amy", "Amy", "admin")
-        olu = await self.sign_in("T:olu")
+        olu = await self.device_of("T:olu")
         first = await self.roster(olu)
         self.assertLess(list(olu.seen).index(wire.PENDING), list(olu.seen).index(wire.ROSTER))
         ids = {m["name"]: m["id"] for m in self.app.world.members.values()}

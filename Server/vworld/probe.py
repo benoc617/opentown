@@ -12,6 +12,9 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import wire
 
+# Session.Version in Assets/Game/Net.cs.
+VERSION = 16
+
 
 def parse_address(address):
     """(host, port, fingerprint, invite, tls) from `host[:port]` or an `opentown://` link."""
@@ -68,7 +71,7 @@ def main(argv=None):
     top = argparse.ArgumentParser(prog="vworld.probe", description=__doc__.splitlines()[0])
     top.add_argument("address", help="host[:port] or an opentown:// invite link")
     top.add_argument("--invite", default="")
-    top.add_argument("--version", type=int, default=15, help="the game's Session.Version")
+    top.add_argument("--version", type=int, default=VERSION, help="the game's Session.Version")
     top.add_argument("--map-hash", default="")
     top.add_argument("--plain", action="store_true", help="the server has TLS off")
     try:

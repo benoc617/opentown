@@ -14,6 +14,9 @@ from vworld import config, wire
 from vworld.app import App
 from vworld.probe import connect
 
+# Session.Version in Assets/Game/Net.cs; test_versions holds the two together.
+VERSION = 16
+
 
 def free_port():
     with socket.socket() as probe:
@@ -45,6 +48,11 @@ class Device:
             self.seen.setdefault(kind, body)
             if kind == wanted:
                 return wire.Reader(body)
+
+    async def credential(self):
+        reader = await self.read(wire.CREDENTIAL)
+        _, _, self.player, self.role, self.token, self.characters = (reader.text() for _ in range(6))
+        return self
 
     def press_interact(self):
         self.writer.write(wire.frame(wire.INPUT, bytes(36) + (1 << 2).to_bytes(2, "little") + bytes(1)))
@@ -99,7 +107,7 @@ class Running(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(code, 200, reply)
         return reply["code"].replace("-", "")
 
-    async def knock(self, credential, player="", secret="", save="", version=15, name="Sam"):
+    async def knock(self, credential, player="", secret="", save="", version=VERSION, name="Sam"):
         reader, writer, _ = await connect("127.0.0.1", self.app.port(self.app.players), self.app.fingerprint, self.tls)
         device = Device(reader, writer)
         self.devices.append(device)
@@ -109,8 +117,7 @@ class Running(unittest.IsolatedAsyncioTestCase):
     async def join(self, name, **more):
         """Invited, connected and playing."""
         device = await self.knock(wire.INVITE, secret=await self.invite(name, **more))
-        credential = await device.read(wire.CREDENTIAL)
-        _, _, device.player, device.role, device.token = (credential.text() for _ in range(5))
+        await device.credential()
         device.home = (await device.read(wire.WELCOME)).byte()
         return device
 

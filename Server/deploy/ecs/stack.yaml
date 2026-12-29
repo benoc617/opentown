@@ -22,6 +22,11 @@ Parameters:
     AllowedValues: ["true", "false"]
     Description: Set false if `ecs execute-command` will not start a session
   CopyBackupsToS3: { Type: String, Default: "false", AllowedValues: ["true", "false"] }
+  RestoreFromS3:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Only while fetching a copy back; lets the copier read the bucket and write the world's disk
   S3BackupDays: { Type: Number, Default: 90, MinValue: 1, Description: How long copied backups are kept }
 
   # The management pages behind a load balancer. Leave AdminCertificateArn empty to reach them
@@ -66,6 +71,7 @@ Conditions:
   HasAdminUsers: !And [!Condition HasAdmin, !Not [!Equals [!Ref AdminUsers, ""]]]
   HasGameCenter: !Not [!Equals [!Ref GameCenterBundleIds, ""]]
   HasCopies: !Equals [!Ref CopyBackupsToS3, "true"]
+  HasRestore: !And [!Condition HasCopies, !Equals [!Ref RestoreFromS3, "true"]]
 
 Resources:
   Logs:
@@ -134,7 +140,8 @@ Resources:
       Port: 47600
       HealthCheckProtocol: HTTP
       HealthCheckPort: "8080"
-      HealthCheckPath: /readyz
+      # Alive, not ready: a game restarting must not get the whole task replaced.
+      HealthCheckPath: /healthz
       HealthCheckIntervalSeconds: 10
       TargetGroupAttributes:
         # Bans and rate limits need each player's own address.
@@ -343,7 +350,11 @@ Resources:
             - !Ref AWS::NoValue
           - !If
             - HasCopies
-            - { Effect: Allow, Action: ["s3:PutObject", "s3:GetObject"], Resource: !Sub "${Copies.Arn}/backups/*" }
+            - { Effect: Allow, Action: "s3:PutObject", Resource: !Sub "${Copies.Arn}/backups/*" }
+            - !Ref AWS::NoValue
+          - !If
+            - HasRestore
+            - { Effect: Allow, Action: "s3:GetObject", Resource: !Sub "${Copies.Arn}/backups/*" }
             - !Ref AWS::NoValue
 
   # ---- The world ----
@@ -373,6 +384,9 @@ Resources:
         - Name: tmp
         - Name: ssm-lib
         - Name: ssm-log
+        - !If [HasCopies, { Name: copy-tmp }, !Ref AWS::NoValue]
+        - !If [HasCopies, { Name: copy-ssm-lib }, !Ref AWS::NoValue]
+        - !If [HasCopies, { Name: copy-ssm-log }, !Ref AWS::NoValue]
       ContainerDefinitions:
         - Name: world
           Image: !Ref Image
@@ -430,8 +444,12 @@ Resources:
             Environment:
               - { Name: BUCKET, Value: !Ref Copies }
               - { Name: HOME, Value: /tmp }
+            ReadonlyRootFilesystem: !Ref ReadOnlyRoot
             MountPoints:
-              - { SourceVolume: data, ContainerPath: /data }
+              - { SourceVolume: data, ContainerPath: /data, ReadOnly: !If [HasRestore, false, true] }
+              - { SourceVolume: copy-tmp, ContainerPath: /tmp }
+              - { SourceVolume: copy-ssm-lib, ContainerPath: /var/lib/amazon }
+              - { SourceVolume: copy-ssm-log, ContainerPath: /var/log/amazon }
             LinuxParameters:
               InitProcessEnabled: true
               Capabilities: { Drop: [ALL] }

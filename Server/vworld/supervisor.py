@@ -1,5 +1,6 @@
 """Runs the game process: start, watch its heartbeat, restart with backoff, stop."""
 import asyncio
+import contextlib
 import json
 import os
 import signal
@@ -23,6 +24,8 @@ class Supervisor:
         # The settings the running game was started with.
         self.launched = {}
         self.stopping, self.was_ready = False, False
+        # Set while we are ending the game ourselves; `broken` once nobody is watching it.
+        self.ending, self.broken = False, False
         self.wake = None
 
     def command(self):
@@ -77,7 +80,7 @@ class Supervisor:
         with open(self.config_path, "w", encoding="utf-8") as file:
             json.dump({"port": self.game["port"], "bind": "127.0.0.1", "status": self.status_path,
                        "frameRate": self.game["frame_rate"], **self.launched}, file)
-        self.started, self.was_ready = time.monotonic(), False
+        self.started, self.was_ready, self.ending = time.monotonic(), False, False
         if not self.game["binary"]:
             log("standin_game", "warning", note="No real town: set game.binary to the Unity server build")
         # The admin token and any cloud credentials are the control plane's alone.
@@ -91,11 +94,27 @@ class Supervisor:
             self._signal(signal.SIGTERM)
         relay = asyncio.ensure_future(self._relay(self.process.stdout))
         watch = asyncio.ensure_future(self._watch(self.process))
+        watch.add_done_callback(self._watched)
         code = await self.process.wait()
         watch.cancel()
         await asyncio.wait([relay], timeout=2)
         relay.cancel()
         log("game_exited", "info" if self.stopping else "error", code=code)
+
+    def _watched(self, task):
+        if not task.cancelled() and task.exception():
+            self.broken = True
+            log("task_died", "error", task="game watch", error=repr(task.exception())[:200])
+
+    async def going_down(self):
+        """Whether the game is being restarted or has died. Its sockets close before it is reaped, so wait a moment."""
+        process = self.process
+        if self.stopping or self.ending or process is None:
+            return True
+        with contextlib.suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(process.wait(), 1)
+            return True
+        return False
 
     async def _relay(self, stream):
         while True:
@@ -119,6 +138,7 @@ class Supervisor:
             since = time.time() - os.path.getmtime(self.status_path) if self.was_ready and os.path.exists(self.status_path) else time.monotonic() - self.started
             if since > limit:
                 log("game_hung", "error", seconds=round(since))
+                self.ending = True
                 self._signal(signal.SIGKILL)
                 return
 
@@ -145,6 +165,7 @@ class Supervisor:
         process = self.process
         if process is None or process.returncode is not None:
             return
+        self.ending = True
         self._signal(signal.SIGTERM)
         try:
             await asyncio.wait_for(process.wait(), self.game["stop_timeout"])

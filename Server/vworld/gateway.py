@@ -1,5 +1,6 @@
 """The public port. Checks who is knocking, then carries their messages to and from the game."""
 import asyncio
+import collections
 import contextlib
 import json
 import secrets
@@ -7,7 +8,7 @@ import time
 from urllib.parse import quote
 
 from . import manage, wire
-from .gamecenter import GameCenter
+from .gamecenter import Busy, GameCenter
 from .limits import Window, source
 from .log import log
 from .store import HOMES, ID, Refused, clean_name, parse_save
@@ -16,11 +17,18 @@ from .store import HOMES, ID, Refused, clean_name, parse_save
 BEHIND, HOPELESS = 512 * 1024, 4 << 20
 # A generous ceiling for one device's Input messages, a few hundred a second.
 INPUT_BYTES_PER_SECOND = 100_000
+DEVICE_FIRST = "To run this world from this device, join with a device code first"
 
 
 class Visit:
-    def __init__(self, member, home, address):
+    def __init__(self, member, home, address, privileged, characters):
         self.member, self.home, self.address = member, home, address
+        # Came with something this server issued, not only a Game Center proof.
+        self.privileged = privileged
+        # The character setting as it was on the way in; later changes are for later visits.
+        self.characters = characters
+        # The invite held for this visit until it is redeemed, and whether the game said why it let go.
+        self.invite, self.refused = None, False
         self.since = time.time()
         self.leaving = False
         self.kick = asyncio.Event()
@@ -76,7 +84,8 @@ class Gateway:
         self.game_center = GameCenter(settings["game_center"])
         # The admin operations, so a Decide is done and audited like any other; set by the app.
         self.operations = None
-        self.spending = set()
+        # Uses of each invite held by joins still on their way in.
+        self.spending = collections.Counter()
         self.closing = False
         # Instructions from the game, carried out one at a time in the order they came.
         self.orders, self.managing = asyncio.Lock(), set()
@@ -149,29 +158,46 @@ class Gateway:
             return None
         if message[0] != wire.ENTER:
             raise Refused("This is an OpenTown world server; join it from the server row of the game menu")
+        # Before reading the rest, whose layout may be another version's.
+        self._check_version(wire.Reader(message[1]).int32(), self.supervisor.status())
         return wire.read_enter(message[1])
+
+    @staticmethod
+    def _check_version(version, status):
+        if status and version != status["version"]:
+            raise Refused(f"This world runs game version {status['version']} and yours is {version}")
+
+    def _throttle(self, address):
+        if self.failures.over(source(address)):
+            raise Refused("Too many failed attempts; wait a minute")
+
+    def _free(self, number):
+        """Whether an invite has a use nobody else on the way in is holding."""
+        return self.spending[number] < self.world.uses_left(number)
 
     def _spendable(self, code, address):
         """The invite a code is for, or a refusal that counts against whoever guessed."""
         number = self.world.find_invite(code)
-        if number in self.spending:
-            raise Refused("That invite is being used right now; try again")
         if number is None:
             self.failures.add(source(address))
             raise Refused("That invite code is wrong, used up or out of date")
+        if not self._free(number):
+            raise Refused("That invite is being used right now; try again")
         return number
 
     def _identify(self, hello, address):
         """Who this is, and the invite they are spending if any."""
-        if self.failures.over(source(address)):
-            raise Refused("Too many failed attempts; wait a minute")
         credential = hello["credential"]
+        # A good token gets in however many others have guessed badly from the same address.
         if credential == wire.TOKEN:
             member = self.world.authenticate(hello["player_id"], hello["secret"])
-            if member is None:
-                self.failures.add(source(address))
-                raise Refused("This world doesn't know this device; ask for a new invite")
-            return member, None
+            if member is not None:
+                return member, None
+        self._throttle(address)
+        if credential == wire.TOKEN:
+            self.failures.add(source(address))
+            # The game drops its token on a refusal that begins this way.
+            raise Refused("This world doesn't know this device; ask for a new invite")
         if credential == wire.INVITE:
             number = self._spendable(hello["secret"], address)
             return self.world.invitee(number, hello["name"]), number
@@ -187,14 +213,17 @@ class Gateway:
                 "home": None, "banned": False}
 
     def _signed_in(self, hello, address):
-        """The member or guest a verified Game Center player is, with the invite that makes them one if any;
-        else a request to join."""
+        """The member or guest a verified Game Center player is, with the invite that makes them one or adds
+        this device if any; else a request to join."""
         game_center = hello["player_id"]
         if self.world.game_center_banned(game_center):
             raise Refused("You are banned from this world")
         member = self.world.game_center_member(game_center)
         if member:
-            return member, None
+            # Only a code made for this member is spent; any other is left for whoever it is for.
+            number = self.world.find_invite(hello["invite"]) if hello["invite"] else None
+            mine = number is not None and self.world.invite_for(number) == member["id"] and self._free(number)
+            return member, number if mine else None
         if hello["invite"]:
             number = self._spendable(hello["invite"], address)
             return self.world.invitee(number, hello["name"]), number
@@ -207,18 +236,30 @@ class Gateway:
         raise Refused("Asked to join. You'll get in once the owner says yes")
 
     async def _verify(self, hello, address):
-        if self.failures.over(source(address)):
-            raise Refused("Too many failed attempts; wait a minute")
+        """The Enter to go on with: as it came if the proof holds, else as though none had been offered."""
+        # An invite code may follow the four lines of proof.
+        proof, code = hello["secret"], ""
+        if proof.count("\n") == 4:
+            proof, _, code = proof.rpartition("\n")
+        self._throttle(address)
         try:
-            await self.game_center.verify(hello["player_id"], hello["secret"])
-        except Refused:
-            if self.game_center.bundle_ids:
+            await self.game_center.verify(hello["player_id"], proof)
+        except Refused as refusal:
+            if self.game_center.bundle_ids and not isinstance(refusal, Busy):
                 self.failures.add(source(address))
+            if code:
+                return dict(hello, credential=wire.INVITE, secret=code, player_id="")
+            if self.world.settings["access"] == "open":
+                return dict(hello, credential=wire.NO_CREDENTIAL, secret="", player_id="")
             raise
+        return dict(hello, secret=proof, invite=code)
 
-    def _decides(self, visit):
+    def _helps_run(self, visit):
         member = self.world.members.get(visit.member["id"])
         return bool(member) and member["role"] in ("owner", "admin") and not member["banned"]
+
+    def _decides(self, visit):
+        return visit.privileged and self._helps_run(visit)
 
     def notify(self):
         """Sends online owners and admins the list of who is waiting, if they don't have it as it is now."""
@@ -235,7 +276,10 @@ class Gateway:
             if not visit.writer or visit.leaving or visit.writer.is_closing():
                 continue
             if not self._decides(visit):
-                visit.roster = None
+                if visit.roster is not None:
+                    # An empty one clears the menu on the device.
+                    visit.writer.write(wire.roster(""))
+                    visit.roster, visit.told = None, None
                 continue
             if visit.roster and (now - visit.reported < 1 or visit.writer.transport.get_write_buffer_size() > BEHIND):
                 continue
@@ -251,11 +295,17 @@ class Gateway:
 
     def _manage(self, visit, action, target, value):
         member = visit.member
-        if not self._decides(visit):
+        unproven = not visit.privileged and member["id"] in self.world.members
+        if not unproven and not self._decides(visit):
             if self.rejections.take(member["id"]):
                 log("manage_ignored", "warning", player=member["name"], reason="not an owner or admin")
         elif not self.decisions.take(member["id"]):
             self._tell(visit, False, "Too many changes; wait a minute")
+        elif unproven:
+            if self._helps_run(visit):
+                self.operations.app.audit.record(f"game {member['name']}", f"manage {action[:32]}",
+                                                 result="refused: no device code")
+            self._tell(visit, False, DEVICE_FIRST)
         else:
             # Apart from the connection, which some instructions close.
             task = asyncio.ensure_future(self._carry_out(visit, action, target, value))
@@ -286,6 +336,8 @@ class Gateway:
                 ok = code == 200
                 if not ok:
                     said = reply.get("error", "That didn't work")
+                elif action == "device":
+                    said = reply["code"]
                 elif action == "set" and target in ("walkers", "drivers") and reply.get("note"):
                     said = "Saved. It takes effect when the town restarts"
             except Refused as refusal:
@@ -318,46 +370,57 @@ class Gateway:
         # Once a minute when over the limit, so a flood can't flood the log too.
         if allowed or self.rejections.take(member["id"]):
             log("decide_ignored", "warning", player=member["name"], reason=reason)
+        # The device has already taken it off its list, so send the list as it is.
+        if self._decides(visit) and not visit.writer.is_closing() and visit.writer.transport.get_write_buffer_size() <= BEHIND:
+            visit.told = wire.pending(self.world.requests())
+            visit.writer.write(visit.told)
+
+    def _role(self, visit):
+        return self.world.members.get(visit.member["id"], visit.member)["role"]
 
     def _place(self, member):
-        """Picks a home, and any guest who has to make way. No awaiting here, so two can't take one place."""
-        here = [v for v in self.visits.values() if not v.leaving]
-        occupied = {v.home: v for v in here}
-        guests = sorted((v for v in here if v.member["role"] == "guest"), key=lambda v: -v.since)
-        yielding = None
-        full = len(here) >= self.world.settings["max_players"]
-        assigned = member["home"]
+        """Picks a home, and anyone who has to make way. No awaiting here, so two can't take one place."""
+        # Newest first. Someone leaving holds their home until they are gone, so it is picked last and waited for.
+        playing = sorted((v for v in self.visits.values() if not v.leaving), key=lambda v: -v.since)
+        held = {v.home: v for v in playing}
+        leaving = {v.home for v in self.visits.values() if v.leaving}
+        reserved = self.world.reserved_homes()
+        owner, assigned = member["role"] == "owner", member["home"]
+        home = displaced = None
         if assigned is not None:
-            holder = occupied.get(assigned)
-            if holder and holder.member["role"] != "guest":
+            holder = held.get(assigned)
+            if holder is None:
+                home = assigned
+            elif self._role(holder) == "guest" or (owner and self._role(holder) != "owner"):
+                home, displaced = assigned, holder
+            elif not owner:
                 raise Refused(f"Your home is in use by {holder.member['name']}")
-            yielding = holder
-            free = [assigned]
-        else:
-            reserved = self.world.reserved_homes()
-            free = [home for home in range(HOMES) if home not in occupied and home not in reserved]
-        if (full and yielding is None) or not free:
-            if member["role"] == "guest" or not guests:
+        if home is None:
+            free = sorted((h for h in range(HOMES) if h not in held and (owner or h not in reserved)),
+                          key=lambda h: (h in reserved, h in leaving))
+            home = free[0] if free else None
+        if displaced is None and (home is None or len(playing) >= self.world.settings["max_players"]):
+            victims = [v for v in playing if self._role(v) == "guest"]
+            if owner:
+                victims = victims or [v for v in playing if self._role(v) != "owner"]
+            if victims and member["role"] != "guest":
+                displaced = victims[0]
+                if home is None or (home != assigned and home in reserved):
+                    home = displaced.home
+            elif not owner or home is None:
+                # Owners are never kept out for want of a place while there is a home to give.
                 raise Refused("That world is full")
-            yielding = guests[0]
-            free = free or [yielding.home]
-        return free[0], yielding
+        return home, displaced
 
     async def _play(self, hello, reader, writer, address):
         status = self.supervisor.status()
         if status is None or self.closing:
             raise Refused("The world is starting up; try again in a minute")
-        if hello["version"] != status["version"]:
-            raise Refused(f"This world runs game version {status['version']} and yours is {hello['version']}")
+        self._check_version(hello["version"], status)
         if status.get("mapHash") and hello["map_hash"] != status["mapHash"]:
             raise Refused("Your copy of the game has a different map from this world")
         if hello["credential"] == wire.GAME_CENTER:
-            # An invite code may follow the four lines of proof.
-            proof, code = hello["secret"], ""
-            if proof.count("\n") == 4:
-                proof, _, code = proof.rpartition("\n")
-            hello = dict(hello, secret=proof, invite=code)
-            await self._verify(hello, address)
+            hello = await self._verify(hello, address)
             # A restore may have shut the doors while Apple was being asked.
             if self.closing:
                 raise Refused("The world is starting up; try again in a minute")
@@ -368,24 +431,37 @@ class Gateway:
             raise Refused("You are already in this world; try again in a few seconds")
         if not self.joins.take(member["id"]):
             raise Refused("Joining too often; wait a minute")
-        home, yielding = self._place(member)
-        visit = self.visits[member["id"]] = Visit(member, home, address)
+        home, displaced = self._place(member)
+        in_the_way = [v for v in self.visits.values() if v.home == home or v is displaced]
+        visit = Visit(member, home, address, hello["credential"] == wire.TOKEN or invite is not None,
+                      self.world.settings["characters"])
+        self.visits[member["id"]] = visit
         if invite:
-            self.spending.add(invite)
+            visit.invite = invite
+            self.spending[invite] += 1
         try:
-            if yielding:
-                yielding.end("A member needed your place")
-                await yielding.done.wait()
-            await self._carry(visit, hello, invite, status["version"], reader, writer)
+            if displaced:
+                displaced.end("A member needed your place" if self._role(displaced) == "guest" else "The owner needed your place")
+            for other in in_the_way:
+                await other.done.wait()
+            if visit.kick.is_set():
+                raise Refused(visit.reason)
+            await self._carry(visit, hello, status["version"], reader, writer)
         finally:
-            if invite:
-                self.spending.discard(invite)
+            self._let_go(visit)
             del self.visits[member["id"]]
             visit.done.set()
 
+    def _let_go(self, visit):
+        if visit.invite:
+            self.spending[visit.invite] -= 1
+            if not self.spending[visit.invite]:
+                del self.spending[visit.invite]
+            visit.invite = None
+
     def _save_for(self, visit, hello):
         """The character the game should put in the home."""
-        policy, member = self.world.settings["characters"], visit.member
+        policy, member = visit.characters, visit.member
         stored = self.world.character(member["id"]) if member["role"] != "guest" else ""
         if policy != "bring" and stored:
             return stored
@@ -397,8 +473,8 @@ class Gateway:
             brought["Id"] = member["id"]
         return json.dumps(brought)
 
-    async def _carry(self, visit, hello, invite, version, reader, writer):
-        member = visit.member
+    async def _carry(self, visit, hello, version, reader, writer):
+        member, invite = visit.member, visit.invite
         try:
             game_reader, game_writer = await asyncio.open_connection("127.0.0.1", self.game_port)
         except OSError:
@@ -410,14 +486,18 @@ class Gateway:
                 raise Refused("The world didn't answer")
             if answer[0] == wire.REFUSE:
                 raise Refused(wire.Reader(answer[1]).text())
+            # Removed, banned or displaced while the game was answering: nothing is spent.
+            if visit.kick.is_set():
+                raise Refused(visit.reason)
 
             game_center = hello["player_id"] if hello["credential"] == wire.GAME_CENTER else ""
             token = self.world.redeem(invite, member, game_center) if invite else ""
+            self._let_go(visit)
             if member["id"] in self.world.members:
                 visit.member = member = self.world.members[member["id"]]
                 member["last_seen"] = int(time.time())
                 self.world.save()
-            writer.write(wire.credential(self.world.data["id"], self.world.data["name"], member["id"], member["role"], token))
+            writer.write(wire.credential(self.world.data["id"], self.world.data["name"], member["id"], member["role"], token, visit.characters))
             visit.writer = writer
             if invite:
                 # An owner may have just arrived.
@@ -439,7 +519,9 @@ class Gateway:
                 up.cancel()
                 await asyncio.gather(up, return_exceptions=True)
                 if down in finished:
-                    await self._dismiss(reader, writer, "The world is restarting")
+                    if not visit.refused:
+                        restarting = await self.supervisor.going_down()
+                        await self._dismiss(reader, writer, "The world is restarting" if restarting else "Lost touch with the town")
                     return
                 if kicked in finished:
                     await self._dismiss(reader, writer, visit.reason)
@@ -502,7 +584,9 @@ class Gateway:
             if message is None:
                 return
             kind, body = message
-            if kind == wire.SAVE and self.world.settings["characters"] != "bring":
+            if kind == wire.REFUSE:
+                visit.refused = True
+            if kind == wire.SAVE and visit.characters != "bring":
                 # The world keeps this character, so the device is never sent a copy.
                 if member["id"] in self.world.members and member["role"] != "guest":
                     try:

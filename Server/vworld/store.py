@@ -3,12 +3,14 @@ import hashlib
 import io
 import ipaddress
 import json
+import math
 import os
 import re
 import secrets
 import tarfile
 import time
 
+from . import tls
 from .limits import source
 
 SCHEMA = 1
@@ -17,7 +19,9 @@ ROLES = ("owner", "admin", "member", "guest")
 # Letters and digits that can't be mistaken for each other when typed from a message.
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 ID = re.compile(r"[0-9a-f]{32}\Z")
-BACKUP = re.compile(r"(characters/[0-9a-f]{32}\.json|world\.json|tls/(cert|key)\.pem)\Z")
+# cert.pem and key.pem are how backups from before the combined file hold the certificate.
+BACKUP = re.compile(r"(characters/[0-9a-f]{32}\.json|world\.json|tls/(server|cert|key)\.pem)\Z")
+MAX_DEVICES = 4
 MAX_SAVE = 32768
 MAX_NAME = 48
 MAX_INVITES = 200
@@ -62,6 +66,12 @@ def write_atomically(path, data):
         file.flush()
         os.fsync(file.fileno())
     os.replace(draft, path)
+    # The rename itself is only on disk once the folder is.
+    folder = os.open(os.path.dirname(path) or ".", os.O_RDONLY)
+    try:
+        os.fsync(folder)
+    finally:
+        os.close(folder)
 
 
 class World:
@@ -128,8 +138,8 @@ class World:
     def reserved_homes(self):
         return {m["home"] for m in self.members.values() if m["home"] is not None and not m["banned"]}
 
-    def invite(self, name="", role="member", home=None, uses=1, hours=168, member=None):
-        """Returns (code, invite id). With `member`, the code gives that member a new token instead."""
+    def invite(self, name="", role="member", home=None, uses=1, hours=168, member=None, device=False):
+        """Returns (code, invite id). With `member`, the code adds a device to that member instead."""
         if member is not None:
             found = self.member(member)
             member, name, role, home, uses = found["id"], found["name"], found["role"], found["home"], 1
@@ -138,7 +148,12 @@ class World:
         if not 1 <= int(uses) <= 100 or not 0 < float(hours) <= 24 * 90:
             raise Refused("uses must be 1-100 and hours at most 2160")
         self.prune_invites()
-        if len(self.data["invites"]) >= MAX_INVITES:
+        invites = self.data["invites"]
+        if device:
+            # One at a time, so asking over and over can't use up every invite there may be.
+            for old in [n for n, i in invites.items() if i.get("device") and i["member"] == member]:
+                del invites[old]
+        if len(invites) >= MAX_INVITES:
             raise Refused("Too many unused invites; revoke some first")
         code = "".join(secrets.choice(ALPHABET) for _ in range(10))
         number = secrets.token_hex(4)
@@ -146,6 +161,8 @@ class World:
             "hash": digest(code), "name": clean_name(name), "role": role, "home": home, "member": member,
             "uses": int(uses), "expires": int(time.time() + float(hours) * 3600),
         }
+        if device:
+            self.data["invites"][number]["device"] = True
         self.save()
         return f"{code[:5]}-{code[5:]}", number
 
@@ -164,6 +181,13 @@ class World:
 
     def _invite(self, number):
         return self.data.get("claim") if number == CLAIM else self.data["invites"].get(number)
+
+    def invite_for(self, number):
+        """The member an invite adds a device to, if it is that kind."""
+        return (self._invite(number) or {}).get("member")
+
+    def uses_left(self, number):
+        return (self._invite(number) or {}).get("uses", 0)
 
     # ---- The owner's first way in: an invite that never expires, kept apart from those admins make ----
 
@@ -191,33 +215,42 @@ class World:
         return self._newcomer(wanted, invite["role"], invite["home"])
 
     def _newcomer(self, wanted, role, home):
-        """A member not yet stored, under a name nobody has."""
-        taken = {m["name"].lower() for m in self.members.values()}
+        """A member not yet stored, under a name nobody has for now."""
         wanted = clean_name(wanted) or "Newcomer"
+        return {"id": secrets.token_hex(16), "name": self._unused(wanted), "wanted": wanted, "role": role, "home": home,
+                "banned": False, "created": int(time.time()), "last_seen": 0, "tokens": []}
+
+    def _unused(self, wanted):
+        taken = {m["name"].lower() for m in self.members.values()}
         name, count = wanted, 1
         while name.lower() in taken:
             count += 1
             name = f"{wanted} {count}"
-        return {"id": secrets.token_hex(16), "name": name, "role": role, "home": home,
-                "banned": False, "created": int(time.time()), "last_seen": 0, "token": ""}
+        return name
 
     def redeem(self, number, member, game_center=""):
-        """Spends one use of an invite and stores the member. Returns their new token, or nothing for a
-        Game Center player, who comes back by signing in."""
+        """Spends one use of an invite, stores the member and returns a token for the device that spent it."""
         invite = self._invite(number)
         if invite is None:
             raise Refused("That invite was withdrawn")
-        if game_center and self.game_center_member(game_center):
+        holder = self.game_center_member(game_center) if game_center else None
+        if holder and holder["id"] != member["id"]:
             raise Refused("You are already a member; join again")
-        token = "" if game_center else secrets.token_urlsafe(32)
-        # Any older token is cancelled either way: a code `--for` a member may be replacing a lost device.
-        member = dict(self.members.get(member["id"], member), token=digest(token) if token else "")
+        token = secrets.token_urlsafe(32)
+        stored = self.members.get(member["id"])
+        if stored is None:
+            # The name is settled here: someone else may have taken it since this one began to join.
+            stored = dict(member, name=self._unused(member.get("wanted", member["name"])))
+        stored = dict(stored, tokens=[*stored["tokens"], digest(token)][-MAX_DEVICES:])
+        stored.pop("wanted", None)
         if game_center:
-            member["game_center"] = game_center
+            # A link already made stays, or a code used on someone else's device would take it over.
+            if not stored.get("game_center"):
+                stored["game_center"] = game_center
             waiting = self.data["requests"]
             for asked in [n for n, r in waiting.items() if r["game_center"] == game_center]:
                 del waiting[asked]
-        self.members[member["id"]] = member
+        self.members[stored["id"]] = stored
         invite["uses"] -= 1
         if invite["uses"] <= 0:
             if number == CLAIM:
@@ -229,8 +262,22 @@ class World:
 
     def authenticate(self, player_id, token):
         member = self.members.get(player_id)
-        if member is None or not member["token"] or not secrets.compare_digest(member["token"], digest(token)):
+        if member is None:
             return None
+        wanted = digest(token)
+        return member if any([secrets.compare_digest(kept, wanted) for kept in member["tokens"]]) else None
+
+    def unlink(self, ref):
+        member = self.member(ref)
+        if not member.pop("game_center", ""):
+            raise Refused(f"{member['name']} has no Game Center sign-in")
+        self.save()
+        return member
+
+    def sign_out(self, ref):
+        member = self.member(ref)
+        member["tokens"] = []
+        self.save()
         return member
 
     def revoke(self, number):
@@ -336,6 +383,7 @@ class World:
         check_role(role)
         check_home(role, home)
         member = dict(self._newcomer(waiting["name"], role, home), game_center=waiting["game_center"])
+        del member["wanted"]
         self.members[member["id"]] = member
         del self.data["requests"][number]
         self.save()
@@ -390,7 +438,7 @@ class World:
         # The game calls a newcomer "Player 2"; the world knows their name.
         if member and isinstance(look, dict) and re.match(r"Player \d+\Z", str(look.get("Name", ""))):
             look["Name"] = member["name"]
-        write_atomically(self._character(player_id), json.dumps(save))
+        write_atomically(self._character(player_id), json.dumps(save, allow_nan=False))
 
     def size(self):
         """Bytes the world takes on disk."""
@@ -457,14 +505,17 @@ class World:
             raise Refused(f"That backup can't be read: {problem}") from None
         validate(data)
         safety = self.backup(automatic=True)
-        # A certificate without its key would stop the server starting.
-        if not {"tls/cert.pem", "tls/key.pem"} <= set(files):
-            files.pop("tls/cert.pem", None)
-            files.pop("tls/key.pem", None)
+        parts = [files.pop(f"tls/{name}.pem", None) for name in ("server", "cert", "key")]
+        combined, cert, key = parts
+        if combined is None and cert and key:
+            combined = tls.combine(cert, key)
         for part, content in files.items():
             target = os.path.join(self.folder, *part.split("/"))
             os.makedirs(os.path.dirname(target), exist_ok=True)
             write_atomically(target, content)
+        # A certificate without its key would stop the server starting, so that one is left as it is.
+        if combined is not None:
+            tls.replace(self.folder, combined)
         characters = os.path.join(self.folder, "characters")
         for old in os.listdir(characters):
             if f"characters/{old}" not in files:
@@ -475,6 +526,20 @@ class World:
 
 def _no_constant(name):
     raise ValueError(name)
+
+
+def _finite(text):
+    number = float(text)
+    if not math.isfinite(number):
+        raise ValueError(text)
+    return number
+
+
+def _whole(text):
+    number = int(text)
+    if not -1 << 63 <= number < 1 << 63:
+        raise ValueError(text)
+    return number
 
 
 def setting(key, value):
@@ -497,8 +562,8 @@ def parse_save(record):
     if len(record) > MAX_SAVE:
         return None
     try:
-        # NaN and Infinity are not JSON, and the game could not read them back.
-        save = json.loads(record, parse_constant=_no_constant)
+        # NaN, Infinity and numbers too big to hold are not things the game could read back.
+        save = json.loads(record, parse_constant=_no_constant, parse_float=_finite, parse_int=_whole)
     except (ValueError, RecursionError):
         return None
     if not isinstance(save, dict):
@@ -539,8 +604,13 @@ def validate(data):
     for key, rule in SETTINGS.items():
         data["settings"][key] = setting(key, data["settings"].setdefault(key, rule[0]))
     for player_id, member in data["members"].items():
-        fields = {"id", "name", "role", "home", "banned", "token"}
+        fields = {"id", "name", "role", "home", "banned", "tokens"}
+        # Worlds made before a member could have several devices hold one token.
+        if isinstance(member, dict) and "token" in member:
+            old = member.pop("token")
+            member.setdefault("tokens", [old] if old else [])
         if (not ID.match(player_id) or not isinstance(member, dict) or not fields <= set(member) or member["id"] != player_id
+                or not isinstance(member["tokens"], list) or not all(isinstance(token, str) for token in member["tokens"])
                 or member["role"] not in ROLES or not isinstance(member["name"], str) or member["home"] not in (None, *range(HOMES))
                 or not isinstance(member.get("game_center", ""), str)):
             raise Refused(f"world.json: member {player_id} is malformed")

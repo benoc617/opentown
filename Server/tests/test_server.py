@@ -11,7 +11,7 @@ from vworld import __main__ as cli
 from vworld import wire
 from vworld.app import App
 
-from .harness import Running, until
+from .harness import VERSION, Running, until
 
 
 class Server(Running):
@@ -36,10 +36,16 @@ class Server(Running):
         member = await self.join("Ada")
         self.assertIn("already in this world", await self.refusal(await self.knock(wire.TOKEN, member.player, member.token)))
         self.assertIn("invite only", await self.refusal(await self.knock(wire.NO_CREDENTIAL)))
-        self.assertIn("version 15", await self.refusal(await self.knock(wire.TOKEN, member.player, member.token, version=14)))
+        self.assertIn(f"version {VERSION} and yours is 14",
+                      await self.refusal(await self.knock(wire.TOKEN, member.player, member.token, version=14)))
         for _ in range(3):
             self.assertIn("wrong", await self.refusal(await self.knock(wire.INVITE, secret="NOPE")))
         self.assertIn("Too many", await self.refusal(await self.knock(wire.INVITE, secret="NOPE")))
+        # Nothing but a good token gets past the limit.
+        self.assertIn("Too many", await self.refusal(await self.knock(wire.TOKEN, member.player, "guess")))
+        member.close()
+        await self.gone(member)
+        await (await self.knock(wire.TOKEN, member.player, member.token)).read(wire.WELCOME)
 
     async def test_an_open_world_takes_guests_who_make_way_for_members(self):
         await self.api("POST", "/v1/settings", {"access": "open", "max_players": 2})
@@ -57,7 +63,7 @@ class Server(Running):
 
     async def test_assigned_homes_are_kept_for_their_members(self):
         await self.invite("Kept", home=1)
-        self.app.world.members["f" * 32] = {"id": "f" * 32, "name": "Away", "role": "member", "home": 0, "banned": False, "token": "x"}
+        self.app.world.members["f" * 32] = {"id": "f" * 32, "name": "Away", "role": "member", "home": 0, "banned": False, "tokens": []}
         first = await self.join("Ada")
         flatmate = await self.join("Ben", home=3)
         self.assertEqual((first.home, flatmate.home), (1, 2))
@@ -83,7 +89,7 @@ class Server(Running):
         self.assertEqual((await self.api("GET", "/v1/nothing"))[0], 404)
 
         # Names with spaces work, and removing a member takes the codes made for them.
-        self.app.world.members["e" * 32] = {"id": "e" * 32, "name": "Bea Two", "role": "member", "home": None, "banned": False, "token": "x"}
+        self.app.world.members["e" * 32] = {"id": "e" * 32, "name": "Bea Two", "role": "member", "home": None, "banned": False, "tokens": []}
         self.assertEqual((await self.api("POST", "/v1/members/Bea%20Two/ban", {}))[0], 200)
         self.assertEqual((await self.api("DELETE", "/v1/members/Ada"))[0], 200)
         await self.invite("Di", home=4)
@@ -105,7 +111,7 @@ class Server(Running):
 
     async def test_only_input_reaches_the_game(self):
         ada = await self.join("Ada")
-        ada.writer.write(wire.admit(15, 0, ""))
+        ada.writer.write(wire.admit(VERSION, 0, ""))
         await self.gone(ada)
 
     async def test_a_crashed_or_hung_game_is_restarted_and_health_says_so(self):

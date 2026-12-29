@@ -15,8 +15,9 @@ there is no town to play in.
 | **[unverified]** | Written and checked by linting at most. Expect to fix something |
 | **[owner]** | Needs your licence, sign-in, approval or money |
 
-**Nothing that touches AWS or a Kubernetes cluster has been run.** The CloudFormation template passes
-`cfn-lint`; the Kubernetes manifests render and pass a schema check.
+**Nothing that touches AWS or a Kubernetes cluster has been run.** The CloudFormation template passed
+`cfn-lint` before its health check and backup copier were last changed, and has not been linted since;
+the same goes for the Kubernetes backup sidecar's schema check.
 
 | Placeholder | Example |
 |---|---|
@@ -338,23 +339,46 @@ The server must be able to reach `apple.com` hosts on TCP 443.
    - the file `claim.txt` in the data folder, for example
      `docker compose -f Server/compose.yaml exec world cat /data/claim.txt`.
 4. On a device signed in to Game Center, open the game menu, paste the link under **World server** and
-   choose **Join**. You are now the owner, and the link is gone.
+   choose **Join**. You are now the owner, the link is gone, and this device holds a token.
 
 Treat the link as a password: whoever uses it first owns the world.
 
 From then on, manage from the game menu: let people in, homes, roles, kicks and bans, the world's
 settings, backups and restarting the town (`docs/vworld.md`, section 7, has who may do what).
 
-A device without Game Center can use the same link; it then comes back by token, not by signing in.
+A device without Game Center can use the same link; it then comes back by token alone.
 
 If you had already joined as an ordinary member, the link leaves you one: set your role to `owner` on
-the **Players** page instead.
+the **Players** page instead, then give your device a code (below).
+
+### Another device, and lost ones
+
+Game Center says who you are, but only a device holding this server's token can run the world. A device
+that signs in with Game Center alone plays as you and is told to join with a device code.
+
+To add a device:
+
+- **From the game**, on a device that already runs the world: ask for a device code from the world's
+  menu. It works once, for 15 minutes.
+- **From the pages** (**Players**, "New code for another device") or `vworld invite --for NAME`, for
+  anyone, including an owner approved from the pages who has no token yet.
+
+On the new device, paste the link or enter the code as for any invite. Leave the world on the first
+device before joining on the second. A member keeps up to 4 devices; a fifth drops the oldest.
+
+| Want | Do |
+|---|---|
+| A lost or given-away device | **Players**, "Sign out all devices" or `vworld signout NAME`, then make codes for the ones you keep |
+| A different Game Center account | **Unlink Game Center** or `vworld unlink NAME`, then a code on the new account |
+
+A device code used with Game Center links that account only if the member has none. If a device's proof
+can't be checked (Apple unreachable, wrong clock), a code sent with it still gets in, by token only.
 
 ### Everyone else
 
 **[unverified]** from the game. They join once, which leaves a request, and you answer it from the game
 menu (or the **Players** page). The pages can also set a role while approving, or **Link** a request to
-a member who already exists, so they stop needing their token.
+a member who already exists (it asks you to confirm both names).
 
 The name shown is whatever their device says. Be sure it is them before you approve. A request lapses
 after 7 days; at most 20 wait, 2 from one address.
@@ -377,7 +401,8 @@ or `docker compose ... exec world` line. These commands are **[verified]** in Do
 | Another owner | `vworld role Sam owner`, or `vworld invite NAME --role owner` |
 | A player, with a home | `vworld invite Sam --home 2`, or later `vworld home Sam 2` |
 | One code for several people | `vworld invite --uses 3` |
-| A new device, or lost access | `vworld invite --for Sam` |
+| A code for another device | `vworld invite --for Sam` |
+| Cancel all their devices; forget their Game Center | `vworld signout Sam`, `vworld unlink Sam` |
 | Unused codes; cancel one | `vworld invites`, then `vworld revoke ID` |
 | Who belongs; who is on | `vworld members`, `vworld status` |
 | Disconnect; ban | `vworld kick Sam`, `vworld ban Sam`, `vworld unban Sam` |
@@ -447,14 +472,17 @@ files back, or point the stack at it.
 
 **ECS, archives in S3:** deploy with `CopyBackupsToS3=true`. A second container syncs `backups/` to
 the `BackupBucket` output every 15 minutes, encrypted, expiring after `S3BackupDays`. To restore one,
-fetch it back onto the disk, keeping its name:
+the copier can't normally read the bucket
+or write the disk, so first deploy with `RestoreFromS3=true`. Then fetch the archive back onto the disk,
+keeping its name:
 
 ```bash
 aws ecs execute-command --region REGION --cluster CLUSTER --task TASK_ID --container backup-copy --interactive --command "aws s3 cp s3://BUCKET/backups/FILE.tar.gz /data/backups/FILE.tar.gz"
 ```
 
-Then restore it on the **Operations** page. If the whole stack is gone, deploy a new one and do the
-same, naming the old bucket (its role needs `s3:GetObject` there).
+Then restore it on the **Operations** page and deploy again with `RestoreFromS3=false`. If the whole
+stack is gone, deploy a new one and do the same, naming the old bucket (the new task role needs
+`s3:GetObject` and `s3:ListBucket` there, which the template does not give for another bucket).
 
 **EKS, archives by hand:**
 
@@ -545,7 +573,8 @@ Every player is locked out until their device trusts the new certificate. Replac
 
 Then, for each member:
 
-1. Make a new code for them (**Players** page, "New code", or `vworld invite --for NAME`).
+1. Make a new code for them (**Players** page, "New code for another device", or `vworld invite --for
+   NAME`).
 2. Send them the new link.
 3. They join with the new link. Its invite makes the game take the link's fingerprint in place of
    the one it remembered; without a new link the game refuses the server. **[verified]** for the
@@ -596,7 +625,9 @@ kubectl -n opentown logs -f vworld-0
 | "Game Center sign-in couldn't be checked" | Wrong bundle id, or Apple not reachable | Check the setting and the `game_center_key_failed` log line |
 | "That Game Center sign-in is out of date" | The device's or server's clock is wrong | Set the clock |
 | "Too many people are waiting to join" | 20 waiting, or 2 from that address | Approve or decline some |
-| "This world doesn't know this device" | Token lost, or the member was removed or re-invited | `vworld invite --for NAME` |
+| "This world doesn't know this device" | Token lost or signed out, the member was removed, or 4 newer devices | `vworld invite --for NAME` |
+| "To run this world from this device, join with a device code first" | The device came in on Game Center alone | "Another device", section 6 |
+| "That Game Center sign-in has been used" | The same proof was sent twice | Try again |
 | "That invite code is wrong, used up or out of date" | As it says | Make a new one; for the owner's, `vworld claim` |
 | "That world is full" | Four on, or the free homes are assigned to others | `vworld status`; `vworld home NAME none` |
 | "Your home is in use by ..." | Two members share a home | Wait, or move one |

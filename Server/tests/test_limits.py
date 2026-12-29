@@ -3,7 +3,7 @@ import struct
 
 from vworld import wire
 
-from .harness import Running
+from .harness import VERSION, Running
 
 
 class Limits(Running):
@@ -32,10 +32,10 @@ class Limits(Running):
             self.assertTrue(await self.closed(reader), "one that says nothing is dropped")
         self.assertEqual((self.app.gateway.pending, self.app.gateway.open), ({}, {}))
 
-        long_secret = wire.enter(14, "", wire.INVITE, "", "x" * 129, "n", "")
-        unknown_credential = wire.enter(14, "", 7, "", "", "n", "")
+        long_secret = wire.enter(VERSION, "", wire.INVITE, "", "x" * 129, "n", "")
+        unknown_credential = wire.enter(VERSION, "", 7, "", "", "n", "")
         for bad in (struct.pack("<i", -1), struct.pack("<i", 1 << 20), long_secret, unknown_credential,
-                    wire.frame(wire.ENTER, b"\1"), wire.frame(wire.ENTER, bytes(4) + b"\xff" * 6)):
+                    wire.frame(wire.ENTER, b"\1"), wire.frame(wire.ENTER, struct.pack("<i", VERSION) + b"\xff" * 6)):
             reader, writer = await self.dial()
             writer.write(bad)
             self.assertTrue(await self.closed(reader, 0.9), bad[:12])

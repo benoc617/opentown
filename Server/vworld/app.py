@@ -47,6 +47,8 @@ class App:
         self.servers = []
         self.context, self.fingerprint = None, ""
         self.visitors, self.tasks = set(), []
+        # Long-lived tasks that have died, and whether we are stopping them on purpose.
+        self.dead, self.stopping = [], False
 
     async def start(self):
         settings, folder = self.settings, self.settings["data_dir"]
@@ -92,9 +94,20 @@ class App:
         self.players.setblocking(False)
         self.running = asyncio.ensure_future(self.supervisor.run())
         self.tasks = [asyncio.ensure_future(task()) for task in (self._accept, self._back_up, self._lapse, self._report)]
+        for task, name in zip([self.running, *self.tasks], ("supervisor", "accept", "backups", "lapse", "report")):
+            task.add_done_callback(lambda task, name=name: self._ended(task, name))
         self.operations.claim(announce=True)
         log("listening", world=self.world.data["name"], players=self.port(self.players), health=self.port(self.health),
             admin=self.port(self.admin), ui=self.port(self.ui) if self.pages else None, fingerprint=self.fingerprint)
+
+    def _ended(self, task, name):
+        if task.cancelled() or self.stopping:
+            return
+        # Backups return at once when they are turned off; the others never should.
+        if name == "backups" and task.exception() is None:
+            return
+        self.dead.append(name)
+        log("task_died", "error", task=name, error=repr(task.exception())[:200])
 
     def load_certificate(self):
         """Read again after a rotation or restore; new connections use it."""
@@ -171,6 +184,8 @@ class App:
 
     async def _health(self, request):
         if request.method == "GET" and request.path == "/healthz":
+            if self.dead or self.supervisor.broken:
+                return web.as_json(503, {"status": "broken"})
             return web.as_json(200, {"status": "ok"})
         if request.method == "GET" and request.path == "/readyz":
             ready = self.supervisor.ready() and not self.gateway.closing
@@ -179,6 +194,7 @@ class App:
 
     async def shutdown(self):
         log("stopping")
+        self.stopping = True
         # Before closing the doors: an unfinished restart would open them again as it is cancelled.
         await self.gateway.stop_managing()
         self.gateway.closing = True

@@ -45,10 +45,20 @@ def field(label, name, value="", **attributes):
     return tag("label", label, tag("input", name=name, value=value, **attributes))
 
 
-def select(label, name, options, chosen):
+def select(label, name, options, chosen, **attributes):
     """options: (value, shown) pairs."""
     return tag("label", label, tag("select", [tag("option", shown, value=value, selected=str(value) == str(chosen))
-                                              for value, shown in options], name=name))
+                                              for value, shown in options], name=name, **attributes))
+
+
+def confirm_link(session, member, asked):
+    return document("Confirm link", tag(
+        "main", tag("h1", "Confirm link"),
+        tag("p", f"Let the player asking as {asked['name']} (from {asked['address']}) sign in as the member {member['name']} "
+                 f"({member['role']}) with Game Center?"),
+        form(session, "/do/link", hidden("id", asked["id"]), hidden("member", member["id"]), hidden("confirm", "yes"),
+             tag("button", "Link them")),
+        tag("p", tag("a", "Cancel", href="/players"))))
 
 
 def table(headings, rows):
@@ -121,7 +131,8 @@ def waiting(app, session):
             facts(("Address", asked["address"]), ("Name", "as their device gave it; nothing vouches for it")),
             form(session, "/do/approve", hidden("id", number), select("Role", "role", [(r, r) for r in ROLES], "member"),
                  select("Home", "home", HOME_OPTIONS, "none"), tag("button", "Approve")),
-            members and form(session, "/do/link", hidden("id", number), select("This is existing member", "member", members, None),
+            members and form(session, "/do/link", hidden("id", number),
+                             select("This is existing member", "member", [("", "choose a member"), *members], "", required=True),
                              tag("button", "Link")),
             button(session, "decline", "Decline", id=number),
             button(session, "block", "Decline and block", id=number, confirm=f"Block {asked['name']}?"), open=True))
@@ -146,7 +157,11 @@ def players(app, session, status, query):
                               tag("button", "Set role")),
                          form(session, "/do/home", hidden("id", pid), select("Home", "home", HOME_OPTIONS, home),
                               tag("button", "Set home")),
-                         form(session, "/do/invite", hidden("member", pid), tag("button", "New code for a new or lost device")),
+                         form(session, "/do/invite", hidden("member", pid), tag("button", "New code for another device")),
+                         person["tokens"] and button(session, "signout", "Sign out all devices", id=pid,
+                                                     confirm=f"Sign {person['name']} out of every device?"),
+                         person.get("game_center") and button(session, "unlink", "Unlink Game Center", id=pid,
+                                                              confirm=f"Forget {person['name']}'s Game Center sign-in?"),
                          form(session, "/do/remove", hidden("id", pid),
                               tag("label", tag("input", type="checkbox", name="confirm", value="yes", required=True),
                                   " Delete this member and their character"),

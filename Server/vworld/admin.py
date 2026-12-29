@@ -21,7 +21,7 @@ class Admin:
 
     def _public(self, record, **more):
         """A member or invite as an admin sees it: no secrets, homes numbered from 1."""
-        shown = {k: v for k, v in record.items() if k not in ("token", "hash")}
+        shown = {k: v for k, v in record.items() if k not in ("tokens", "hash")}
         shown["home"] = None if record["home"] is None else record["home"] + 1
         return {**shown, **more}
 
@@ -164,16 +164,16 @@ class Admin:
             return (200, {"link": link}) if link else (400, {"error": "This world already has an owner"})
         if match == ("POST", "invites", 1):
             code, number = world.invite(body.get("name", ""), body.get("role", "member"), home,
-                                        body.get("uses", 1), body.get("hours", 168), body.get("member"))
+                                        body.get("uses", 1), body.get("hours", 168), body.get("member"),
+                                        body.get("device") is True)
             return 200, {"code": code, "id": number, "link": self.link(code)}
         if match == ("DELETE", "invites", 2):
             world.revoke(parts[1])
             return 200, {}
         if parts[:1] == ["members"] and method == "DELETE" and len(parts) == 2:
-            member = world.member(parts[1])
-            world.keep_an_owner(member)
+            # Out of the store first, so nothing can get back in while they are being disconnected.
+            member = world.remove(parts[1])
             await gateway.kick(member["id"], "You were removed from this world")
-            world.remove(member["id"])
             return 200, {}
         if parts[:1] == ["members"] and method == "POST" and len(parts) == 3:
             action, reason = parts[2], str(body.get("reason") or "You were removed by an admin")[:200]
@@ -193,6 +193,11 @@ class Admin:
                 await gateway.kick(member["id"], "You are banned from this world")
             elif action == "unban":
                 world.set_banned(member["id"], False)
+            elif action == "unlink":
+                world.unlink(member["id"])
+            elif action == "signout":
+                world.sign_out(member["id"])
+                await gateway.kick(member["id"], "You were signed out of this world")
             elif action == "kick":
                 if not await gateway.kick(member["id"], reason):
                     return 400, {"error": f"{member['name']} is not playing"}

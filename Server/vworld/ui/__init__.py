@@ -47,6 +47,8 @@ ACTIONS = {
     "kick": ("players", None, member("kick"), "Kicked"),
     "ban": ("players", None, member("ban"), "Banned"),
     "unban": ("players", None, member("unban"), "Unbanned"),
+    "unlink": ("players", None, member("unlink"), "Game Center sign-in forgotten"),
+    "signout": ("players", None, member("signout"), "Signed out everywhere"),
     "role": ("players", None, member("role", "role"), "Role changed"),
     "home": ("players", None, member("home", "home"), "Home changed"),
     "remove": ("players", "yes", lambda f: ("DELETE", f"/v1/members/{q(f['id'])}", {}), "Removed"),
@@ -245,6 +247,8 @@ class Pages:
         if action is None:
             return self._page(404, pages.message("Not found", "No such action."))
         back, confirm, call, done = action
+        if path == "/do/link" and form.get("confirm") != "yes":
+            return self._confirm_link(form, session)
         if confirm and form.get("confirm", "").strip() != confirm:
             session["flash"] = (False, "Not done: " + ("tick the box" if confirm == "yes" else f"type {confirm}") + " to confirm.", "")
             return self._redirect(f"/{back}")
@@ -261,6 +265,16 @@ class Pages:
         except (Refused, ValueError, TypeError, KeyError) as problem:
             session["flash"] = (False, str(problem), "")
         return self._redirect(f"/{back}")
+
+    def _confirm_link(self, form, session):
+        """Linking hands a member to whoever asked, so both are named before it is done."""
+        try:
+            member = self.app.world.member(form.get("member", ""))
+            asked = self.app.world.request(form.get("id", ""))
+        except Refused as problem:
+            session["flash"] = (False, str(problem) if form.get("member") else "Choose a member to link.", "")
+            return self._redirect("/players")
+        return self._page(200, pages.confirm_link(session, member, asked))
 
     def _download(self, form, session):
         name = form.get("backup", "")

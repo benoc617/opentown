@@ -12,8 +12,10 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from vworld import wire  # noqa: E402
 
-VERSION = int(os.environ.get("STANDIN_VERSION", "15"))
+VERSION = int(os.environ.get("STANDIN_VERSION", "16"))
 SAVE_EVERY = float(os.environ.get("STANDIN_SAVE_EVERY", "2"))
+# Tests of a slow device want more than a real stand-in sends.
+STATE_BYTES = int(os.environ.get("STANDIN_STATE_BYTES", "8"))
 homes = {}
 
 
@@ -53,7 +55,7 @@ async def listen(reader, record, writer):
 async def tell(writer, record):
     sent, since = None, SAVE_EVERY
     while not writer.is_closing():
-        writer.write(wire.frame(wire.STATE, bytes(8)))
+        writer.write(wire.frame(wire.STATE, bytes(STATE_BYTES)))
         since += 0.05
         text = json.dumps(record)
         if since >= SAVE_EVERY and text != sent:

@@ -60,12 +60,21 @@ class Worlds(unittest.TestCase):
         self.assertNotIn(token, stored)
         self.assertNotIn(code.replace("-", ""), stored)
 
-    def test_a_new_code_for_a_member_replaces_their_token_and_keeps_who_they_are(self):
-        player, old, _ = self.join(name="Ada")
-        replaced, new, _ = self.join(member="ada")
-        self.assertEqual(replaced, player)
-        self.assertIsNone(self.world.authenticate(player, old))
-        self.assertTrue(self.world.authenticate(player, new))
+    def test_each_code_for_a_member_adds_a_device_up_to_four_and_old_worlds_keep_their_token(self):
+        player, first, _ = self.join(name="Ada")
+        tokens = [first]
+        for _ in range(4):
+            again, token, _ = self.join(member="ada")
+            self.assertEqual(again, player)
+            tokens.append(token)
+        self.assertEqual([bool(self.world.authenticate(player, t)) for t in tokens], [False, True, True, True, True])
+
+        member = self.world.members[player]
+        member["token"] = member.pop("tokens")[-1]
+        self.world.save()
+        old = World.open(self.folder, "x")
+        self.assertTrue(old.authenticate(player, tokens[-1]))
+        self.assertNotIn("token", old.members[player])
 
     def test_rules_about_owners_guests_homes_and_settings(self):
         owner, _, _ = self.join(name="Ada", role="owner")
