@@ -40,7 +40,7 @@ xcodebuild -project Builds/iOS-Simulator/Unity-iPhone.xcodeproj -scheme Unity-iP
 ```
 
 The app is then under `/tmp/opentown-ios/Build/Products/Release-iphonesimulator/`. Install and start
-it on a booted simulator (the bundle ID is still Unity's placeholder):
+it on a booted simulator. The bundle ID is Unity's placeholder unless `OPENTOWN_BUNDLE_ID` is set (see the next section), in which case launch with yours:
 
 ```bash
 xcrun simctl install booted /tmp/opentown-ios/Build/Products/Release-iphonesimulator/OpenTown.app
@@ -50,8 +50,46 @@ xcrun simctl install booted /tmp/opentown-ios/Build/Products/Release-iphonesimul
 xcrun simctl launch booted com.Unity-Technologies.URP-Blank
 ```
 
-`Builder.IosDevice` makes the project for a real iPad; that needs a bundle ID, and your Apple team ID
-in the `OPENTOWN_APPLE_TEAM` environment variable (it is deliberately not checked in).
+## iPad or iPhone, a real device
+
+The bundle ID and the Apple team ID are yours, so the build reads them from the environment and
+neither is checked in. Set them once in your shell profile:
+
+```bash
+export OPENTOWN_BUNDLE_ID=<your.bundle.id> OPENTOWN_APPLE_TEAM=<your team ID>
+```
+
+On each device: turn on Developer Mode (Settings, Privacy & Security, Developer Mode; it restarts),
+plug it into the Mac and tap Trust. It needs iOS or iPadOS 16 or later. Then export, and build with
+automatic signing, which registers the connected devices with your account:
+
+```bash
+unity build . --target iOS --execute-method Builder.IosDevice
+```
+
+```bash
+xcodebuild -project Builds/iOS/Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release -destination 'generic/platform=iOS' -derivedDataPath /tmp/opentown-ios-device -allowProvisioningUpdates build
+```
+
+List the connected devices, then install on each by its identifier:
+
+```bash
+xcrun devicectl list devices
+```
+
+```bash
+xcrun devicectl device install app --device <identifier> /tmp/opentown-ios-device/Build/Products/Release-iphoneos/OpenTown.app
+```
+
+Unity writes the bundle ID and team ID into `ProjectSettings/ProjectSettings.asset` whenever it
+exports for iOS. Put the file back before committing:
+
+```bash
+git checkout ProjectSettings/ProjectSettings.asset
+```
+
+The first time the game looks for or hosts a town, the device asks to use the local network; allow
+it on every device or they won't find each other.
 
 ## Looking at the running game from the editor
 

@@ -208,7 +208,7 @@ While driving, the HUD shows speed in mph and a bar for the vehicle's condition.
 
 Deferred ideas live in `TODO.md`. `docs/cambridge-plan.md` is the plan for attaching Central Square and The Port (Cambridge, Massachusetts) south of the grid. `docs/world-model.md` is the audit of how the town is defined and the agreed direction toward a data-driven map and an OpenStreetMap import.
 
-Not done yet: an iPad build on a real device (it runs in the simulator), tvOS and Windows builds, a relay server actually deployed for internet play (the relay and the game's side of it exist and are tested locally), missions with a story or characters, planes, music, real art. Product name, company name and bundle ID are placeholders. The Apple Team ID is not checked in: set `OPENTOWN_APPLE_TEAM` before building for a real device.
+Not done yet: an iPad build on a real device (it runs in the simulator), tvOS and Windows builds, a relay server actually deployed for internet play (the relay and the game's side of it exist and are tested locally), missions with a story or characters, planes, music, real art. Product name, company name and bundle ID are placeholders. The Apple team ID and bundle ID are not checked in: set `OPENTOWN_APPLE_TEAM` and `OPENTOWN_BUNDLE_ID` before building for a real device, and put `ProjectSettings.asset` back afterwards (see `docs/runbook.md`).
 
 ## Only the user can
 
