@@ -44,6 +44,14 @@ namespace OpenTown
                 if (soundness >= 0) Bar(new Rect(dial.xMax + unit * 0.5f, dial.y + unit * 0.4f, unit * 6, unit * 0.8f), soundness);
             }
             if (Status != null) Caption(Status, unit * 0.6f, area.width, text);
+            if (Asking is { } wanting && Panel == null && !MapOpen)
+            {
+                // Someone at the door of the world this player runs: kept in plain sight until they are answered.
+                GUI.color = Faded(new Color(1, 0.85f, 0.2f));
+                Caption(wanting, unit * 5.2f, area.width, Style(true, (int)(unit * 1.1f), TextAnchor.MiddleCenter));
+                GUI.color = Faded(Color.white);
+            }
+            else if (Visiting != null && Panel == null && !MapOpen) GUI.Label(new Rect(unit * 13, unit * 0.45f, unit * 16, unit * 1.4f), Visiting, Style(false, (int)(unit * 0.7f), TextAnchor.MiddleLeft));
             if (Brief != null && Panel == null && !MapOpen)
             {
                 var note = new GUIStyle(GUI.skin.label) { fontSize = (int)(unit * 0.72f), wordWrap = true, padding = new RectOffset((int)(unit * 0.5f), (int)(unit * 0.5f), (int)(unit * 0.4f), (int)(unit * 0.4f)) };

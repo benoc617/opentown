@@ -274,6 +274,8 @@ namespace OpenTown
                 return new Panel
                 {
                     Title = game.Net.In != null ? $"Playing in {game.Net.In.name}" : "Playing in someone else's town",
+                    // Someone waiting at the door is what the menu was most likely opened for.
+                    Choice = game.Net.Requests.Count > 0 ? 1 : 0,
                     Rows = () =>
                     {
                         var rows = new List<Row> { new() { Label = "Keep playing", Pick = () => player.Open(null) } };
@@ -334,16 +336,18 @@ namespace OpenTown
                         });
                     rows.Add(new Row
                     {
-                        Label = "World server", Value = (game.ServerAddress.Length > 0 ? game.ServerAddress : "none") + (player.Typing ? "_" : ""),
+                        Label = "World server", // Shown short: what matters is whose world it is, and whether the link came through whole.
+                        Value = (game.ServerAddress.Length > 60 ? game.ServerAddress[..40] + "… " + (Worlds.Extras(game.ServerAddress).key.Length > 0 ? "(sleeps when empty)" : "") : game.ServerAddress.Length > 0 ? game.ServerAddress : "none") + (player.Typing ? "_" : ""),
                         Hint = "For playing over the internet: a world server's address, or the invite link you were sent",
-                        Pick = () => player.Edit("World server", () => game.ServerAddress, typed => game.ServerAddress = typed, 200),
+                        // A link to a world that sleeps carries its wake address and key as well: some 300 characters.
+                        Pick = () => player.Edit("World server", () => game.ServerAddress, typed => game.ServerAddress = typed, 600),
                     });
                     // A link is long: one copied from a message can be put in whole.
                     // The clipboard is read only when asked: a phone tells its owner each time an app looks.
                     rows.Add(new Row
                     {
                         Label = "Paste a link", Hint = "Use a world server link you have copied from a message",
-                        Pick = () => game.ServerAddress = UnityEngine.GUIUtility.systemCopyBuffer is { Length: < 400 } copied && Worlds.Parse(copied) != null ? copied.Trim() : game.ServerAddress,
+                        Pick = () => game.ServerAddress = UnityEngine.GUIUtility.systemCopyBuffer is { Length: < 600 } copied && Worlds.Parse(copied) != null ? copied.Trim() : game.ServerAddress,
                     });
                     if (Worlds.Parse(game.ServerAddress) is { } door)
                     {

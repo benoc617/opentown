@@ -125,6 +125,14 @@ namespace OpenTown
                 wake.Length > 0 ? $"wake={Uri.EscapeDataString(wake)}" : null, key.Length > 0 ? $"key={Uri.EscapeDataString(key)}" : null, at.Length > 0 ? $"at={at}" : null,
             }.Where(part => part != null));
 
+        /// The same link with its invite taken out: what is left still says where the world is and how to wake it.
+        public static string Uninvited(string text)
+        {
+            if (Parse(text) is not { } door) return text;
+            var (wake, key, _) = Extras(text);
+            return Link($"{door.host}:{door.port}", "", door.pin, door.tls, wake, key);
+        }
+
         /// What else a link may carry: for a world that sleeps, the address that wakes it and its key; and,
         /// once woken, where it turned out to be (`at`, which the game adds itself).
         public static (string wake, string key, string at) Extras(string text)

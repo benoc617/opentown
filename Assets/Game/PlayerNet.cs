@@ -75,6 +75,14 @@ namespace OpenTown
             Sound.Ear = View.transform;
         }
 
+        /// On the device of someone who helps run a world server: who is at its door, and how to answer them.
+        public string Asking => this == game.Net.Mine && game.Net.Requests.Count > 0
+            ? $"{game.Net.Requests[0].name} wants to join your world{(game.Net.Requests.Count > 1 ? $" (and {game.Net.Requests.Count - 1} more)" : "")}.  {Says("Tab", "Start", "Tap the cog")} to answer"
+            : null;
+
+        /// The world server's town this device is in, so it isn't taken for the player's own.
+        public string Visiting => this == game.Net.Mine && game.Net.In is { name: { Length: > 0 } } world ? $"In {world.name}" : null;
+
         /// A sound for this player alone.
         public void Hear(Sfx sound)
         {

@@ -532,7 +532,9 @@ namespace OpenTown
             var quiet = Time.unscaledTime - lastState > (welcomed ? Silence : Patience);
             if (link == null || !link.Alive || quiet)
             {
-                game.Leave(failure ?? (link == null ? "Couldn't reach that game" : quiet ? "Lost touch with the game you were in" : "The game you were in has ended"));
+                // A sleeping world's link that lost its wake address names nothing that can be connected to.
+                var unreached = door.host != null && extras.wake is not { Length: > 0 } ? "Couldn't reach that world. If it sleeps when empty, its link has to be pasted whole" : "Couldn't reach that game";
+                game.Leave(failure ?? (link == null ? unreached : quiet ? "Lost touch with the game you were in" : "The game you were in has ended"));
                 return;
             }
             try
@@ -589,6 +591,14 @@ namespace OpenTown
                             In.token = "";
                             Worlds.Remember(In);
                         }
+                        // A spent invite is dropped from the link, so the next try asks the owner instead of failing the same way.
+                        if (In != null && reason.StartsWith("That invite"))
+                        {
+                            (game.ServerAddress, game.InviteCode) = (Worlds.Uninvited(game.ServerAddress), "");
+                            if (GameCenter.Available) reason += ". Join again to ask the world's owner to let you in";
+                        }
+                        // Being let in doesn't bring a waiting device in: it has to come to the door again.
+                        if (reason.StartsWith("Asked to join") || reason.StartsWith("Still waiting")) reason += ". Choose Join again once they have";
                         game.Leave(reason.Length > 200 ? reason[..200] : reason);
                         return;
                     }
@@ -600,7 +610,8 @@ namespace OpenTown
                 game.Leave("The game you were in sent something unreadable");
                 return;
             }
-            if (announce && Mine != null && Requests.Count > 0) Mine.Say($"{Requests[^1].name} is asking to join. Answer from the game menu");
+            // The box on screen says who (Player.Asking); this draws the eye to it.
+            if (announce && Mine != null && Requests.Count > 0) Sound.Play(Sfx.Ding);
             if (Mine != null) announce = false;
             if (Mine != null) SendInput();
         }

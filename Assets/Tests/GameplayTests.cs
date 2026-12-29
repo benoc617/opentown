@@ -1812,6 +1812,9 @@ namespace OpenTown.Tests
                 Approach(null, "opentown://play.example.com/?tls=off"),
                 Approach(null, "opentown://127.0.0.1/?tls=off"),
             }, Is.EqualTo(new[] { ("aa", true, true), ("aa", true, true), ("aa", true, true), ("bb", true, true), ("bb", true, true), ("", true, true), ("aa", false, false), ("", true, false), ("", true, true) }));
+            // Taking a spent invite out of a link leaves where the world is, its certificate and how to wake it.
+            Assert.That(Worlds.Uninvited("opentown://play.example.com:47600/?fp=bb&invite=ABCDE-FGHJK&wake=https%3A%2F%2Fwake.example.com%2F&key=k1"),
+                Is.EqualTo("opentown://play.example.com:47600/?fp=bb&wake=https%3A%2F%2Fwake.example.com%2F&key=k1"));
         }
 
         [UnityTest]
@@ -1860,6 +1863,7 @@ namespace OpenTown.Tests
                 for (var frame = 0; frame < 5; frame++) yield return null;
                 var world = Worlds.At($"127.0.0.1:{door}");
                 Assert.That((device.Net.Standing, device.Net.Requests.Single(), world?.name, world?.token), Is.EqualTo(("owner", ("r1", "Robin"), "Test world", "")));
+                Assert.That(Panels.Network(device, null).Choice, Is.EqualTo(1), "the menu opens on the answer");
 
                 device.Net.Answer("r1", true);
                 yield return null;
