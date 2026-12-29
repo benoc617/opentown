@@ -11,10 +11,14 @@ PLATFORM ?= linux/arm64
 # What the stack must be told, so the task runs on the kind of machine the image was built for.
 ARCHITECTURE = $(if $(findstring arm64,$(PLATFORM)),ARM64,X86_64)
 
-.PHONY: test lint build build-real run stop run-local ecr-commands deploy-commands on-demand-commands wake-commands
+.PHONY: test test-serial lint build build-real run stop run-local ecr-commands deploy-commands on-demand-commands wake-commands
 
+# TEST_JOBS=N sets how many tests run at once.
 test:
-	$(PYTHON) -m unittest discover -s tests -t .
+	$(PYTHON) -m tests.run
+
+test-serial:
+	$(PYTHON) -m tests.run -j 1
 
 # Needs cfn-lint on the path (pip install cfn-lint).
 lint:

@@ -12,7 +12,7 @@ from vworld import __main__ as cli
 from vworld import log, wire
 
 from . import test_ui
-from .harness import until
+from .harness import until, within
 from .test_gamecenter import Signing
 
 WRONG = "That invite code is wrong, used up or out of date"
@@ -42,10 +42,13 @@ class Playing(Signing):
         return bool(reader.byte()), reader.text()
 
     async def roster(self, device, until_true=lambda board: True):
-        while True:
-            board = json.loads((await device.read(wire.ROSTER)).text())
-            if until_true(board):
-                return board
+        async def next_match():
+            while True:
+                board = json.loads((await device.read(wire.ROSTER)).text())
+                if until_true(board):
+                    return board
+
+        return await within(15, "roster that matches", next_match())
 
     async def kinds(self, device, seconds=1.5):
         """The kinds of message that arrive in the next while."""
@@ -162,14 +165,24 @@ class Rosters(Playing):
 
         bo = await self.admitted("T:bo")
         await self.roster(olu, lambda b: b["members"][2]["online"])
-        self.assertNotIn(wire.ROSTER, await self.kinds(bo))
+
+        def you(board):
+            return [(m["name"], m["role"]) for m in board["members"] if m["you"]]
+
+        # A member is sent nothing: the first roster Bo gets is the one that makes them an admin.
         await self.api("POST", "/v1/members/Bo/role", {"role": "admin"})
-        promoted = await self.roster(bo)
-        self.assertEqual([m["name"] for m in promoted["members"] if m["you"]], ["Bo"])
+        self.assertEqual(you(await self.roster(bo)), [("Bo", "admin")])
         await self.api("POST", "/v1/members/Bo/role", {"role": "member"})
-        await self.kinds(bo)
+        async def cleared():
+            while (await bo.read(wire.ROSTER)).text():
+                pass
+
+        await within(15, "empty roster", cleared())
         await self.api("POST", "/v1/settings", {"name": "Renamed"})
-        self.assertNotIn(wire.ROSTER, await self.kinds(bo))
+        # Once the owner has it, anything wrongly sent to Bo has been sent too.
+        await self.roster(olu, lambda b: b["world"] == "Renamed")
+        await self.api("POST", "/v1/members/Bo/role", {"role": "admin"})
+        self.assertEqual(you(await self.roster(bo)), [("Bo", "admin")])
 
 
 class Managing(Playing):

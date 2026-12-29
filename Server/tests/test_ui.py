@@ -267,6 +267,8 @@ class Encrypted(Pages):
 for suite in (BehindAProxy, Encrypted):
     for name in [n for n in dir(Pages) if n.startswith("test_")]:
         setattr(suite, name, None)
+# Left bound, the loader would find that class a second time under this name.
+del suite
 
 
 def encode(data):

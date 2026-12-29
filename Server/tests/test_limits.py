@@ -3,7 +3,7 @@ import struct
 
 from vworld import wire
 
-from .harness import VERSION, Running
+from .harness import VERSION, Running, within
 
 
 class Limits(Running):
@@ -17,9 +17,12 @@ class Limits(Running):
 
     async def closed(self, reader, seconds=5):
         """Whether the server has hung up, whatever it said first."""
-        try:
-            while await asyncio.wait_for(reader.read(4096), seconds):
+        async def drain():
+            while await reader.read(4096):
                 pass
+
+        try:
+            await within(seconds, "hang-up", drain())
         except ConnectionError:
             pass
         return True

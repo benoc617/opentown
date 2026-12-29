@@ -19,7 +19,7 @@ from vworld import config, log, wire
 from vworld.probe import connect
 
 from . import test_ui
-from .harness import Running, free_port, until
+from .harness import Running, free_port, until, within
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 URL = "https://abc123.lambda-url.us-east-1.on.aws/?w=1&x=a b"
@@ -59,7 +59,7 @@ class NeverJoined(Sleeping):
 
 
 class JoinedAndLeft(Sleeping):
-    wake = 30
+    idle, wake = 1, 30
 
     async def test_the_world_stays_while_played_and_stops_a_while_after_the_last_leaves(self):
         ada, bo = await self.join("Ada"), await self.join("Bo")
@@ -72,18 +72,18 @@ class JoinedAndLeft(Sleeping):
                 await asyncio.sleep(0.5)
 
         playing = asyncio.ensure_future(keep_alive())
-        await asyncio.sleep(3)
+        await asyncio.sleep(1.5)
         playing.cancel()
         ada.close()
         await self.gone(ada)
         bo.press_interact()
-        await asyncio.sleep(1)
+        await asyncio.sleep(0.5)
         self.assertFalse(self.stopped())
         bo.close()
         await self.gone(bo)
         left = time.monotonic()
         await asyncio.wait_for(self.app.stop.wait(), 8)
-        self.assertGreater(time.monotonic() - left, 1.5)
+        self.assertGreater(time.monotonic() - left, 0.75)
         self.assertEqual(log.tail()[0]["reason"], "the last player left")
         self.assertGreater(json.loads(self.app.world.character(bo.player))["Cash"], 0)
 
@@ -99,8 +99,11 @@ class JoinOnTheWay(Sleeping):
         await asyncio.sleep(2)
         self.assertFalse(self.stopped())
         writer.write(wire.enter(16, "", wire.INVITE, "", code, "Ada", ""))
-        while (await asyncio.wait_for(wire.read_frame(reader), 5))[0] != wire.WELCOME:
-            pass
+        async def welcomed():
+            while (await wire.read_frame(reader))[0] != wire.WELCOME:
+                pass
+
+        await within(5, "welcome", welcomed())
         await asyncio.sleep(1)
         self.assertFalse(self.stopped())
 

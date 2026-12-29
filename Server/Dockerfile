@@ -17,7 +17,9 @@ FROM base AS test
 COPY tests ./tests
 # The wake function and template, which tests read; the runtime stage takes neither.
 COPY deploy/ecs ./deploy/ecs
-RUN python -m unittest discover -s tests -t . && touch /tmp/tested
+# Serial by default: a small or emulated builder can starve parallel tests of the time they allow.
+ARG TEST_JOBS=1
+RUN python -m tests.run -j "$TEST_JOBS" && touch /tmp/tested
 
 FROM base AS runtime
 # Ties the image to the tests: it can't be built unless they pass.

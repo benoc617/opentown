@@ -75,6 +75,11 @@ Without Docker, and with a build of the game for this machine (**[verified]** on
 make -C Server run-local GAME=/PATH/TO/OpenTown.app/Contents/MacOS/OpenTown
 ```
 
+To run the server's tests: `make -C Server test` runs each test in a process of its own, as many at once
+as the machine has processors, up to 8 (`TEST_JOBS=N` to change that), and `make -C Server test-serial`
+runs them one after another. A test still going after 60 seconds prints where it is and fails the run.
+The image build runs them one at a time; on a large builder, `--build-arg TEST_JOBS=8` is quicker.
+
 ## 2. Build the game server program
 
 **[verified]** for ARM64 on an Apple Silicon Mac: the image ran the real game, hardened as in

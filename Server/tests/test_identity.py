@@ -8,7 +8,7 @@ from vworld import __main__ as cli
 from vworld import wire
 from vworld.gamecenter import GameCenter
 
-from .harness import until
+from .harness import until, within
 from .test_manage import Playing
 
 DEVICE_FIRST = "To run this world from this device, join with a device code first"
@@ -145,8 +145,11 @@ class Identity(Playing):
         amy = await self.token_device("Amy")
         await self.roster(amy)
         await self.api("POST", "/v1/members/Amy/role", {"role": "member"})
-        while (await amy.read(wire.ROSTER)).text():
-            pass
+        async def cleared():
+            while (await amy.read(wire.ROSTER)).text():
+                pass
+
+        await within(15, "empty roster", cleared())
         await self.api("POST", "/v1/settings", {"name": "Renamed"})
         self.assertNotIn(wire.ROSTER, await self.kinds(amy))
         await self.api("POST", "/v1/members/Amy/role", {"role": "admin"})

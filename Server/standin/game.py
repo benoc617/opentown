@@ -64,12 +64,15 @@ async def tell(writer, record):
         await asyncio.sleep(0.05)
 
 
-async def heartbeat(path):
-    while True:
+async def heartbeat(path, stop):
+    parent = os.getppid()
+    # A server that was killed can't send SIGTERM.
+    while os.getppid() == parent:
         with open(path + ".new", "w", encoding="utf-8") as file:
             json.dump({"version": VERSION, "map": "default", "mapHash": "", "players": len(homes)}, file)
         os.replace(path + ".new", path)
         await asyncio.sleep(1)
+    stop.set()
 
 
 async def main():
@@ -79,7 +82,7 @@ async def main():
     asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, stop.set)
     server = await asyncio.start_server(play, config["bind"], config["port"])
     print("STAND-IN game listening: there is no town here", flush=True)
-    beat = asyncio.ensure_future(heartbeat(config["status"]))
+    beat = asyncio.ensure_future(heartbeat(config["status"], stop))
     await stop.wait()
     beat.cancel()
     server.close()
