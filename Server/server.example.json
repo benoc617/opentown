@@ -4,5 +4,6 @@
   "public_address": "play.example.com:47600",
   "tls": true,
   "game": { "binary": "/opt/game/OpenTownServer.x86_64", "frame_rate": 60 },
+  "game_center": { "bundle_ids": ["com.example.opentown"] },
   "limits": { "failures_per_minute": 10 }
 }

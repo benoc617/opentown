@@ -19,6 +19,8 @@ DEFAULTS = {
     "ui": {"enabled": True, "host": "127.0.0.1", "port": 47802, "allow_remote": False, "hosts": [], "trusted_proxies": [],
            "idle_minutes": 15, "session_hours": 8, "alb_mode": "off", "alb_arn": "", "alb_users": []},
     "backup": {"every_hours": 24, "keep": 14},
+    # The app ids whose Game Center sign-ins are taken; none turns it off.
+    "game_center": {"bundle_ids": [], "max_age_minutes": 15},
     # An empty binary runs the stand-in, which no real client can play against.
     "game": {"binary": "", "port": 47610, "frame_rate": 60, "startup_timeout": 120, "heartbeat_timeout": 15, "stop_timeout": 20},
     "limits": {"pending": 32, "pending_per_address": 4, "connections": 64, "per_address": 8, "connects_per_minute": 60,
@@ -42,6 +44,7 @@ ENVIRONMENT = {
     "VWORLD_UI_ALB_ARN": ("ui", "alb_arn"),
     "VWORLD_UI_ALB_USERS": ("ui", "alb_users"),
     "VWORLD_BACKUP_HOURS": ("backup", "every_hours"),
+    "VWORLD_GAME_CENTER_BUNDLE_IDS": ("game_center", "bundle_ids"),
 }
 
 
@@ -128,3 +131,5 @@ def _check(settings):
         raise ConfigError("ui.alb_mode accept needs ui.alb_users, or anyone the identity provider knows would be an admin")
     if settings["backup"]["keep"] < 1:
         raise ConfigError("backup.keep must be at least 1")
+    if not settings["game_center"]["max_age_minutes"] > 0:
+        raise ConfigError("game_center.max_age_minutes must be more than 0")

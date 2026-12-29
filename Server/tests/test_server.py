@@ -36,7 +36,7 @@ class Server(Running):
         member = await self.join("Ada")
         self.assertIn("already in this world", await self.refusal(await self.knock(wire.TOKEN, member.player, member.token)))
         self.assertIn("invite only", await self.refusal(await self.knock(wire.NO_CREDENTIAL)))
-        self.assertIn("version 14", await self.refusal(await self.knock(wire.TOKEN, member.player, member.token, version=13)))
+        self.assertIn("version 15", await self.refusal(await self.knock(wire.TOKEN, member.player, member.token, version=14)))
         for _ in range(3):
             self.assertIn("wrong", await self.refusal(await self.knock(wire.INVITE, secret="NOPE")))
         self.assertIn("Too many", await self.refusal(await self.knock(wire.INVITE, secret="NOPE")))
@@ -105,7 +105,7 @@ class Server(Running):
 
     async def test_only_input_reaches_the_game(self):
         ada = await self.join("Ada")
-        ada.writer.write(wire.admit(14, 0, ""))
+        ada.writer.write(wire.admit(15, 0, ""))
         await self.gone(ada)
 
     async def test_a_crashed_or_hung_game_is_restarted_and_health_says_so(self):

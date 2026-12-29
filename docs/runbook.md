@@ -174,6 +174,31 @@ Builds/Mac/OpenTown.app/Contents/MacOS/OpenTown -batchmode -nographics -vworld -
 Raise `Session.Version` in `Net.cs` whenever what is sent changes, including the map: devices and
 servers on different versions refuse each other.
 
+### Game Center
+
+A world server knows players by Game Center. That needs a build signed with the Game Center
+entitlement, for a bundle id that has an app record in App Store Connect with Game Center on (only you
+can make that record), on a device signed in to Game Center. Not yet tried on a real device.
+
+- iPad and iPhone: the device build above adds GameKit and the entitlement itself.
+- Mac: the ordinary Mac build is unsigned and has no Game Center; an invite code still gets it in. A
+  signed one comes from an Xcode project:
+
+```bash
+OPENTOWN_BUNDLE_ID=YOUR.BUNDLE.ID unity build . --target StandaloneOSX --execute-method Builder.MacXcode
+```
+
+```bash
+xcodebuild -project Builds/Mac-Xcode/OpenTown.xcodeproj -scheme OpenTown -configuration Release -derivedDataPath Builds/Mac-Xcode/derived -allowProvisioningUpdates DEVELOPMENT_TEAM=YOUR_TEAM CODE_SIGN_STYLE=Automatic CODE_SIGN_ENTITLEMENTS="$PWD/Tools/OpenTown-mac.entitlements" build
+```
+
+```bash
+git checkout ProjectSettings/ProjectSettings.asset
+```
+
+The Mac steps are untested. After changing `Assets/Plugins/iOS/OpenTownGameCenter.mm`, rebuild the Mac
+plugin with `Tools/build_gamecenter_plugin.sh`.
+
 ## Re-importing Central Square
 
 `Assets/Resources/Maps/central.json` is generated. To change the district, edit

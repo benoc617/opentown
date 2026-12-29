@@ -22,6 +22,31 @@ namespace OpenTown
         public string address, worldId, name, playerId, token, fingerprint;
     }
 
+    /// What a world server tells its owners and admins about itself, so they can run it from the game menu.
+    [Serializable]
+    public class Roster
+    {
+        [Serializable]
+        public class Member
+        {
+            public string id, name, role;
+            public int home;
+            public bool online, banned, you;
+        }
+
+        [Serializable]
+        public class Asking
+        {
+            public string id, name;
+        }
+
+        public string world, access, characters;
+        public int max_players, walkers, drivers;
+        public bool restart_needed;
+        public List<Member> members = new();
+        public List<Asking> requests = new();
+    }
+
     /// The world servers this device remembers, kept in one file beside the saves.
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public static partial class Worlds

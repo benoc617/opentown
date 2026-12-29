@@ -106,7 +106,10 @@ namespace OpenTown
             // every few seconds, for measuring on a device with no profiler.
             stats = System.Array.IndexOf(options, "-stats") >= 0 || System.Environment.GetEnvironmentVariable("OPENTOWN_STATS") == "1";
             var join = System.Array.IndexOf(options, "-join");
-            if (join >= 0 && join + 1 < options.Length && Server == null) Joining = (options[join + 1], "");
+            // A world server is joined once the game is up, so Game Center can be asked first.
+            var world = join >= 0 && join + 1 < options.Length && options[join + 1].StartsWith(Worlds.Scheme) && GameCenter.Available;
+            if (world) joinAtStart = options[join + 1];
+            else if (join >= 0 && join + 1 < options.Length && Server == null) Joining = (options[join + 1], "");
             if (FindAnyObjectByType<Game>() == null) new GameObject("Game").AddComponent<Game>();
         }
 
@@ -213,12 +216,52 @@ namespace OpenTown
             Restart((address.Trim(), Record(Mine)), null);
         }
 
+        /// Game Center's answer to who is playing, for the world server about to be joined.
+        public static Identity Signed;
+        static string joinAtStart;
+        string knocking;
+        float knockingUntil;
+
+        /// Joins a world server. Where there is Game Center it says who this is, unless an invite or an
+        /// earlier visit's token already does.
+        public void JoinWorld(string link)
+        {
+            var door = Worlds.Parse(link);
+            var known = door is { } to && Worlds.At($"{to.host}:{to.port}") is { token: { Length: > 0 } };
+            // A token from an earlier visit is enough by itself; an invite goes along with Game Center's word, to be tied to it.
+            if (!GameCenter.Available || (known && door is { invite: { Length: 0 } }))
+            {
+                Join(link);
+                return;
+            }
+            (knocking, knockingUntil) = (link, Time.unscaledTime + 20);
+            GameCenter.Begin();
+            Mine.Say("Asking Game Center who you are");
+        }
+
+        void Knock()
+        {
+            if (joinAtStart is { } waiting && Mine != null && !IsClient)
+            {
+                joinAtStart = null;
+                JoinWorld(waiting);
+            }
+            if (knocking == null) return;
+            var answer = GameCenter.Poll() ?? (Time.unscaledTime > knockingUntil ? (null, "no answer") : ((Identity, string)?)null);
+            if (answer is not var (who, problem)) return;
+            var link = knocking;
+            (knocking, Signed) = (null, who);
+            // Without Game Center an invite can still get this device in, as it does where there is none.
+            if (who != null || Worlds.Parse(link) is { invite: { Length: > 0 } }) Join(link);
+            else Mine?.Say($"Game Center: {problem}");
+        }
+
         /// Goes back to playing alone in this device's own town.
         public void Leave(string notice = null) => Restart(null, notice);
 
         void Restart((string, string)? joining, string notice)
         {
-            Debug.Log(joining is { } to ? $"Joining the town at {to.Item1}" : $"Back to this device's own town: {notice ?? "left"}");
+            Debug.Log(joining is { } to ? $"Joining the town at {to.Item1.Split('?')[0]}" : $"Back to this device's own town: {notice ?? "left"}");
             (Joining, Notice) = (joining, notice);
             Net.Close();
             Destroy(gameObject);
@@ -329,6 +372,7 @@ namespace OpenTown
         {
             Report();
             SwitchLamps();
+            Knock();
             Net.Tick();
             if (IsClient)
             {

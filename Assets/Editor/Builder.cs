@@ -35,8 +35,33 @@ public static class Builder
         plist.ReadFromFile(path);
         plist.root.SetString("NSLocalNetworkUsageDescription", "Lets you play with others on the same network.");
         plist.WriteToFile(path);
+
+        // Game Center says who a player is to a world server: the app must link GameKit and hold the entitlement.
+        var projectPath = UnityEditor.iOS.Xcode.PBXProject.GetPBXProjectPath(folder);
+        var project = new UnityEditor.iOS.Xcode.PBXProject();
+        project.ReadFromFile(projectPath);
+        project.AddFrameworkToProject(project.GetUnityFrameworkTargetGuid(), "GameKit.framework", false);
+        project.WriteToFile(projectPath);
+        var capabilities = new UnityEditor.iOS.Xcode.ProjectCapabilityManager(projectPath, "OpenTown.entitlements", targetGuid: project.GetUnityMainTargetGuid());
+        capabilities.AddGameCenter();
+        capabilities.WriteToFile();
     }
 #endif
+
+    /// An Xcode project for the Mac app, so Xcode can sign it with the Game Center entitlement (docs/runbook.md).
+    public static void MacXcode()
+    {
+#if UNITY_STANDALONE_OSX
+        UnityEditor.OSXStandalone.UserBuildSettings.createXcodeProject = true;
+        var bundle = System.Environment.GetEnvironmentVariable("OPENTOWN_BUNDLE_ID");
+        if (!string.IsNullOrEmpty(bundle)) PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, bundle);
+        var scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray();
+        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = scenes, locationPathName = "Builds/Mac-Xcode/OpenTown", target = BuildTarget.StandaloneOSX });
+        UnityEditor.OSXStandalone.UserBuildSettings.createXcodeProject = false;
+        Debug.Log($"Mac Xcode build: {report.summary.result}, {report.summary.totalErrors} errors");
+        if (Application.isBatchMode) EditorApplication.Exit(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded ? 0 : 1);
+#endif
+    }
 
     /// Writes an Xcode project for iPad and iPhone, landscape only.
     static void Ios(iOSSdkVersion sdk, string folder)

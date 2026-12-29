@@ -10,6 +10,7 @@ Parameters:
   Image: { Type: String, Description: "ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION" }
   Repository: { Type: String, Default: opentown-vworld, Description: The ECR repository the image is in }
   WorldName: { Type: String, Default: My OpenTown world }
+  GameCenterBundleIds: { Type: String, Default: "", Description: "The game's bundle id (comma separated for several); empty turns Game Center sign-in off" }
   PlayerCidr: { Type: String, Default: 0.0.0.0/0, Description: Who may reach the play port }
   DesiredCount: { Type: Number, Default: 1, AllowedValues: [0, 1], Description: One world is one task; 0 stops it }
   Cpu: { Type: String, Default: "2048" }
@@ -63,6 +64,7 @@ Rules:
 Conditions:
   HasAdmin: !Not [!Equals [!Ref AdminCertificateArn, ""]]
   HasAdminUsers: !And [!Condition HasAdmin, !Not [!Equals [!Ref AdminUsers, ""]]]
+  HasGameCenter: !Not [!Equals [!Ref GameCenterBundleIds, ""]]
   HasCopies: !Equals [!Ref CopyBackupsToS3, "true"]
 
 Resources:
@@ -94,7 +96,7 @@ Resources:
       SecurityGroupIngress:
         - { IpProtocol: tcp, FromPort: 47600, ToPort: 47600, SourceSecurityGroupId: !Ref BalancerSecurity }
         - { IpProtocol: tcp, FromPort: 8080, ToPort: 8080, SourceSecurityGroupId: !Ref BalancerSecurity }
-      # HTTPS for the image, secret, logs and Session Manager.
+      # HTTPS for the image, secret, logs, Session Manager and Apple's Game Center certificate.
       SecurityGroupEgress:
         - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
 
@@ -384,6 +386,7 @@ Resources:
           Environment:
             - { Name: VWORLD_WORLD_NAME, Value: !Ref WorldName }
             - { Name: VWORLD_PUBLIC_ADDRESS, Value: !Sub "${Balancer.DNSName}:47600" }
+            - !If [HasGameCenter, { Name: VWORLD_GAME_CENTER_BUNDLE_IDS, Value: !Ref GameCenterBundleIds }, !Ref AWS::NoValue]
             - !If [HasAdmin, { Name: VWORLD_UI_HOST, Value: 0.0.0.0 }, !Ref AWS::NoValue]
             - !If [HasAdmin, { Name: VWORLD_UI_ALLOW_REMOTE, Value: "on" }, !Ref AWS::NoValue]
             - !If [HasAdmin, { Name: VWORLD_UI_HOSTS, Value: !Ref AdminDomain }, !Ref AWS::NoValue]

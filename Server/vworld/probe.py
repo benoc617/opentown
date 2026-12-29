@@ -68,7 +68,7 @@ def main(argv=None):
     top = argparse.ArgumentParser(prog="vworld.probe", description=__doc__.splitlines()[0])
     top.add_argument("address", help="host[:port] or an opentown:// invite link")
     top.add_argument("--invite", default="")
-    top.add_argument("--version", type=int, default=14, help="the game's Session.Version")
+    top.add_argument("--version", type=int, default=15, help="the game's Session.Version")
     top.add_argument("--map-hash", default="")
     top.add_argument("--plain", action="store_true", help="the server has TLS off")
     try:

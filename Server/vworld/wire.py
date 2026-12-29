@@ -6,8 +6,14 @@ import struct
 HELLO, WELCOME, REFUSE, INPUT, STATE, SAVE, SOUND = 1, 2, 3, 4, 5, 6, 7
 # Added for vworld: client to server, server to game, server to client.
 ENTER, ADMIT, CREDENTIAL = 8, 9, 10
+# Join requests, between the gateway and an owner's or admin's device; never the game.
+PENDING, DECIDE = 11, 12
+# Running the world from the game, also between the gateway and an owner's or admin's device.
+MANAGE, ROSTER, TOLD = 13, 14, 15
+# The largest Manage; the other messages a device sends once in are far smaller.
+MANAGE_BYTES = 512
 
-NO_CREDENTIAL, TOKEN, INVITE = 0, 1, 2
+NO_CREDENTIAL, TOKEN, INVITE, GAME_CENTER = 0, 1, 2, 3
 LARGEST = 4 << 20
 # Nine floats, two bytes of buttons and the device: an Input with nothing held.
 NEUTRAL_INPUT = bytes(36) + bytes(2) + bytes(1)
@@ -104,9 +110,11 @@ def enter(version, map_hash, credential, player_id, secret, name, save):
 
 def read_enter(body):
     reader = Reader(body)
-    message = dict(version=reader.int32(), map_hash=reader.text(128), credential=reader.byte(),
-                   player_id=reader.text(64), secret=reader.text(128), name=reader.text(256), save=reader.text())
-    if reader.at != len(body) or message["credential"] not in (NO_CREDENTIAL, TOKEN, INVITE):
+    message = dict(version=reader.int32(), map_hash=reader.text(128), credential=reader.byte())
+    # Game Center's proof is a URL, a salt and a signature.
+    longest = 2048 if message["credential"] == GAME_CENTER else 128
+    message.update(player_id=reader.text(64), secret=reader.text(longest), name=reader.text(256), save=reader.text())
+    if reader.at != len(body) or message["credential"] not in (NO_CREDENTIAL, TOKEN, INVITE, GAME_CENTER):
         raise BadMessage("bad Enter")
     return message
 
@@ -117,6 +125,42 @@ def admit(version, home, save):
 
 def credential(world_id, world_name, player_id, role, token):
     return frame(CREDENTIAL, b"".join(map(text, (world_id, world_name, player_id, role, token))))
+
+
+def pending(requests):
+    return frame(PENDING, struct.pack("<i", len(requests)) + b"".join(text(r["id"]) + text(r["name"]) for r in requests))
+
+
+def decide(request_id, approve):
+    return frame(DECIDE, text(request_id) + bytes([approve]))
+
+
+def read_decide(body):
+    reader = Reader(body)
+    request_id, approve = reader.text(64), reader.byte()
+    if reader.at != len(body) or approve > 1:
+        raise BadMessage("bad Decide")
+    return request_id, bool(approve)
+
+
+def manage(action, target="", value=""):
+    return frame(MANAGE, text(action) + text(target) + text(value))
+
+
+def read_manage(body):
+    reader = Reader(body)
+    fields = reader.text(MANAGE_BYTES), reader.text(MANAGE_BYTES), reader.text(MANAGE_BYTES)
+    if reader.at != len(body):
+        raise BadMessage("bad Manage")
+    return fields
+
+
+def roster(document):
+    return frame(ROSTER, text(document))
+
+
+def told(ok, message):
+    return frame(TOLD, bytes([ok]) + text(message))
 
 
 def refuse(reason):

@@ -20,11 +20,15 @@ namespace OpenTown
         public static int Port = DefaultPort;
         static int BeaconPort => Port + 1;
         /// Goes up whenever what is sent changes, so two builds that would misread each other don't try.
-        public const int Version = 14;
+        public const int Version = 15;
         public const byte Hello = 1, Welcome = 2, Refuse = 3, Input = 4, State = 5, Save = 6, SoundMessage = 7;
         /// A world server's messages: a device asks to come in, the server tells the town to admit them, and
         /// the device is told who it is there. See docs/vworld.md.
         public const byte Enter = 8, Admit = 9, Credential = 10;
+        /// Between a world server and its owners' devices: who is asking to join, and the answer.
+        public const byte Pending = 11, Decide = 12;
+        /// And for running the world from the game: an owner's instruction, the world as it stands, and the answer.
+        public const byte Manage = 13, RosterMessage = 14, Told = 15;
         const float SendEvery = 0.05f, SaveEvery = 2, BeaconEvery = 1, Sight = 220;
         /// A device that says nothing for this long has gone, even if its connection never closed.
         const float Silence = 6, BeaconLife = 3.5f;
@@ -35,6 +39,37 @@ namespace OpenTown
         public Player Mine { get; private set; }
         /// On a client in a world server's town, that world as it named itself.
         public World In { get; private set; }
+        /// There, what this player is (owner, admin, member, guest), and for owners and admins who is asking to join.
+        public string Standing { get; private set; } = "";
+        public readonly List<(string id, string name)> Requests = new();
+
+        /// The world as its server last described it; null for anyone who doesn't help run it.
+        public Roster Board { get; private set; }
+        /// The server's answer to the last thing asked of it.
+        public string Reply { get; private set; } = "";
+
+        /// Asks the world server to do something (docs/vworld.md lists what, and who may).
+        public void Ask(string action, string target = "", string value = "")
+        {
+            Reply = "";
+            link?.Send(Manage, writer =>
+            {
+                writer.Write(action);
+                writer.Write(target);
+                writer.Write(value);
+            });
+        }
+
+        /// An owner's answer to someone asking to join.
+        public void Answer(string id, bool yes)
+        {
+            Requests.RemoveAll(request => request.id == id);
+            link?.Send(Decide, writer =>
+            {
+                writer.Write(id);
+                writer.Write(yes);
+            });
+        }
         /// Other games heard announcing themselves on this network lately: address and name.
         public IEnumerable<KeyValuePair<string, string>> Found =>
             heard.Where(town => Time.unscaledTime - town.Value.at < BeaconLife).Select(town => new KeyValuePair<string, string>(town.Key, town.Value.name));
@@ -82,6 +117,7 @@ namespace OpenTown
         /// Why joining failed, when there is more to say than that it couldn't be reached.
         string failure;
         string shown, brought;
+        bool byGameCenter;
 
         /// Asks a world server to let this device in: an encrypted connection whose certificate must be the one
         /// remembered or named in the invite, then who we are there, or the invite that says we may come.
@@ -115,12 +151,16 @@ namespace OpenTown
             var mine = hello.Length > 0 ? JsonUtility.FromJson<CharacterSave>(hello) : null;
             brought = mine?.Id;
             var name = mine?.Look?.Name ?? "";
+            // Game Center's word for who this is, asked for just before coming here. An invite still comes first.
+            var signed = Game.Signed;
+            (Game.Signed, byGameCenter) = (null, signed != null);
+            if (signed != null) name = signed.Name;
             link.Send(Enter, writer =>
             {
                 writer.Write(Version);
                 writer.Write("");
                 // A token from an earlier visit says who we are; failing that, an invite says we may come.
-                var (credential, id, secret) = In.token.Length > 0 ? ((byte)1, In.playerId, In.token) : door.invite.Length > 0 ? ((byte)2, "", door.invite) : ((byte)0, "", "");
+                var (credential, id, secret) = signed != null ? ((byte)3, signed.Id, signed.Proof + (fresh ? "\n" + door.invite : "")) : In.token.Length > 0 ? ((byte)1, In.playerId, In.token) : door.invite.Length > 0 ? ((byte)2, "", door.invite) : ((byte)0, "", "");
                 writer.Write(credential);
                 writer.Write(id);
                 writer.Write(secret);
@@ -418,8 +458,11 @@ namespace OpenTown
                         // Who we are in this world. A new token comes once, when an invite is spent, so it is kept at once.
                         (In.worldId, In.name, In.playerId) = (reader.ReadString(), reader.ReadString(), reader.ReadString());
                         var (role, token) = (reader.ReadString(), reader.ReadString());
-                        if (token.Length > 0) (In.token, game.InviteCode) = (token, "");
-                        if (In.token.Length > 0) Worlds.Remember(In);
+                        // A spent code must not ride along on a later join, where it would set aside the remembered certificate.
+                        game.InviteCode = "";
+                        if (token.Length > 0) In.token = token;
+                        if (In.token.Length > 0 || byGameCenter) Worlds.Remember(In);
+                        Standing = role;
                         Debug.Log($"In the world {In.name} as {role}");
                     }
                     if (kind == State)
@@ -429,6 +472,25 @@ namespace OpenTown
                     }
                     if (kind == SoundMessage) Replay(reader);
                     if (kind == Save && Saves.On) Keep(reader.ReadString(), brought);
+                    if (kind == Pending)
+                    {
+                        var before = Requests.Count;
+                        Requests.Clear();
+                        for (var left = reader.ReadInt32(); left > 0; left--) Requests.Add((reader.ReadString(), reader.ReadString()));
+                        if (Requests.Count > before) Mine?.Say($"{Requests[^1].name} is asking to join. Answer from the game menu");
+                    }
+                    if (kind == RosterMessage)
+                    {
+                        if (Board == null) Debug.Log("This player helps run the world");
+                        Board = JsonUtility.FromJson<Roster>(reader.ReadString());
+                        // A promotion or demotion while playing shows here first.
+                        Standing = Board.members.Find(member => member.you)?.role ?? Standing;
+                    }
+                    if (kind == Told)
+                    {
+                        reader.ReadBoolean();
+                        Reply = reader.ReadString();
+                    }
                     if (kind == Refuse)
                     {
                         game.Leave(reader.ReadString());

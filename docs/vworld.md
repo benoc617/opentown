@@ -7,7 +7,9 @@ A server anyone can run that keeps a world going for players on the internet. Th
 has no town. The game's side (section 8) is written, and a macOS build of the game has been run behind
 this server on one machine: a second copy joined over TLS with an invite, came back with its token,
 and refused the server after its certificate was replaced. There is no Linux server build of the game
-yet, so the container has only run the stand-in. Nothing has been run on AWS.
+yet, so the container has only run the stand-in. Nothing has been run on AWS. Game Center sign-in (section 3) is tested with a key of our own standing
+in for Apple's; it has not been tried with a real Game Center signature. The owner's link and managing
+from the game (section 7) are tested with the tests' own device; they have not been tried with the game.
 
 ## 1. Goals and non-goals
 
@@ -24,7 +26,7 @@ Goals:
 | Internet play | A vworld server | Yes | New |
 
 Non-goals, for now: more than four players in a world, many worlds in one process, a public list of
-worlds, central accounts, saving the town itself (traffic, coins, fish), voice or text chat.
+worlds, accounts of our own, saving the town itself (traffic, coins, fish), voice or text chat.
 
 vworld replaces the old relay for internet play. The relay let a player's own game be reached from
 outside; vworld removes the need for a player to host at all.
@@ -62,7 +64,7 @@ All of it is one container: the control plane is process 1 and starts the game a
 The alternative was to have the game check players itself and ask the control plane about them. The
 gateway was chosen because:
 
-- Identity, invites, bans and rate limits live in one small program that is tested without Unity.
+- Identity, invites, join requests, bans and rate limits live in one small program that is tested without Unity.
 - The game port is never exposed. The game only ever reads well-formed `Input` messages and one
   `Admit` written by the gateway.
 - Kicking is closing a connection; the game already handles that.
@@ -76,12 +78,18 @@ The cost is one extra copy of the traffic inside the container, which is negligi
 It has nothing to install or keep patched beyond the base image, and the
 work is moving bytes and editing a JSON file. The one outside tool is `openssl`, already in the base
 image, which makes the certificate and checks a load balancer's signature (the library has no
-elliptic-curve verification).
+elliptic-curve verification). Apple's RSA signature is checked in Python: verifying needs only a
+modular power.
+
+The one thing the server calls out to is Apple, over HTTPS (TCP 443), for the Game Center
+certificate. The base image has the certificate authorities for it; the ECS security group and the
+EKS NetworkPolicy already allow 443 out and nothing is opened beyond that (and DNS, and EFS or the
+pod's credentials).
 
 ### Joining
 
 1. The device opens TLS to `host:47600` and checks the certificate's fingerprint.
-2. It sends `Enter`: game version, who it is, and its token or an invite code.
+2. It sends `Enter`: game version, who it is, and its Game Center proof, token or invite code.
 3. The gateway checks version, map, identity, bans and space, and picks a home.
 4. It connects to the game and sends `Admit` (home and character). The game answers `Welcome`.
 5. The gateway sends the device `Credential` (and a new token, if an invite was used), then
@@ -89,7 +97,7 @@ elliptic-curve verification).
 6. On leaving, the gateway sends the game one "nothing pressed" input and waits 2.5 seconds, so the
    last change to the character is kept.
 
-A player finds a world by its **address**, given to them with an invite code. There is no directory
+A player finds a world by its **address**, given to them by its owner. There is no directory
 of worlds and no lookup by name. An invite also comes as a link that carries the fingerprint:
 
 ```
@@ -131,14 +139,87 @@ Framing is unchanged: `int32` length, one byte of kind, then .NET `BinaryWriter`
 | 2 | Welcome | server → device | `byte` home. Unchanged |
 | 3 | Refuse | server → device | `string` reason. Unchanged, so kicks and refusals already show |
 | 4 to 7 | Input, State, Save, Sound | | Unchanged |
-| 8 | Enter | device → gateway | `int32` version; `string` mapHash; `byte` credential (0 none, 1 token, 2 invite); `string` playerId; `string` secret; `string` playerName; `string` save |
+| 8 | Enter | device → gateway | `int32` version; `string` mapHash; `byte` credential (0 none, 1 token, 2 invite, 3 Game Center); `string` playerId; `string` secret; `string` playerName; `string` save |
 | 9 | Admit | gateway → game | `int32` version; `sbyte` home (0 to 3, -1 any); `string` save (empty for a newcomer) |
 | 10 | Credential | gateway → device | `string` worldId; `string` worldName; `string` playerId; `string` role; `string` token (empty if unchanged) |
+| 11 | Pending | gateway → device | `int32` count; then for each, `string` id, `string` name. To owners and admins, right after their `Credential` and whenever the list changes |
+| 12 | Decide | device → gateway | `string` id; `bool` approve. Handled by the gateway |
+| 13 | Manage | device → gateway | `string` action; `string` target; `string` value. Up to 512 bytes. Handled by the gateway |
+| 14 | Roster | gateway → device | `string`, the world as JSON (section 7). To owners and admins |
+| 15 | Told | gateway → device | `bool` ok; `string` message a player can read. One for every `Manage` from an owner or admin |
 
 ## 3. Identity and access
 
-There are no accounts. A world knows a player by a random id and a secret token that it issued, and
-a device keeps both.
+A player is identified by **Apple Game Center** and gets in by **asking to join and being approved**,
+or straight away with an **invite code**. **Invite codes and tokens** also serve a device with no Game
+Center. A member can have either or both.
+
+### Game Center
+
+It is on when the server setting `game_center.bundle_ids` names the game's bundle id (for example
+`com.example.opentown`); with none, `Enter` with a Game Center proof is refused.
+
+1. The device sends `Enter` with credential 3: the player's `teamPlayerID` as `playerId`, their
+   display name, and as `secret` the four things Apple's
+   `fetchItems(forIdentityVerificationSignature:)` gives, joined by newlines: public key URL,
+   timestamp (decimal milliseconds), salt (base64), signature (base64). A fifth line may follow: an
+   invite code.
+2. The server checks that the URL is https on a host ending `.apple.com` (port 443, no redirects),
+   fetches the DER certificate there with certificate checking on (5 s, 16 KB, cached by URL), and
+   checks an RSASSA-PKCS1-v1_5 SHA-256 signature over `teamPlayerID` (UTF-8), bundle id (UTF-8),
+   timestamp (8 bytes, big-endian) and salt. The bundle id is not sent: each configured one is tried.
+3. A timestamp older than `game_center.max_age_minutes` (15) or more than 5 minutes ahead is refused.
+
+The host rule is in the code and cannot be set: whoever may choose that host can sign in as anyone.
+The fetch runs on threads of its own, so it holds up nobody else. A failed check counts against the
+address's limit on failed attempts.
+
+With a good signature:
+
+| Who | Gets |
+|---|---|
+| A blocked Game Center id | "You are banned from this world" |
+| A member with that id | In, as with a token (bans, capacity, homes and character the same). `Credential` has an empty token. Any invite code sent is left unspent |
+| Anyone else, with a good invite code | A member, as the invite says (below). `Credential` has an empty token: Game Center is how they come back |
+| Anyone else, with a wrong or used-up code | "That invite code is wrong, used up or out of date". No request is made, and it counts as a failed attempt |
+| Anyone else, `access: open` | In, as a guest |
+| Anyone else, `access: invite` | A **join request** is recorded and they are refused: "Asked to join. You'll get in once the owner says yes", then "Still waiting for the owner to say yes" |
+
+A code sent this way is spent as any invite is (role, home, uses, expiry). A `--for MEMBER` code gives
+that member the Game Center id and cancels their token, as a new code does. Any request the player had
+waiting is dropped.
+
+A request is an id, the Game Center id, the name, the address and the time. At most 20 wait, 2 from
+one address, each for 7 days.
+
+### Deciding
+
+| Choice | Result |
+|---|---|
+| Approve | A member (role `member` unless said, a home if given) with that Game Center id and name |
+| Decline | The request is dropped; they may ask again |
+| Decline and block | The id goes on a list and cannot ask again until lifted |
+| Link to a member | An existing member (made by an invite) gets the id and no longer needs their token |
+
+Admins do any of these from the pages or the CLI. In the game, online members whose role is owner or
+admin are sent the waiting list (`Pending`) and can approve (as `member`, no home) or decline
+(`Decide`). The gateway handles both itself; neither reaches the game process. A `Decide` from anyone
+else, or for an unknown request, is ignored and logged; a member has at most `joins_per_minute` of
+them a minute. Every decision is audited.
+
+### The first owner
+
+While no member is an owner, the server keeps a **claim link**: an invite for the role `owner`, for one
+use, that never expires. It is made at start, its full `opentown://` link is in `<data_dir>/claim.txt`
+(mode 0600), the overview page shows it and `vworld claim` prints it. Opened in the game on a device
+signed in to Game Center, it links the owner; the file then goes. The log says only that there is no
+owner and where to look, never the code. A new one is made if the certificate or public address
+changes, or a restore brings back a world without an owner. It is not listed with the other invites.
+
+Ownership is changed **only** from the pages, the admin API or the CLI. The one way a device becomes an
+owner is by presenting a code made there (the claim link, or an invite with the role `owner`).
+
+### Invite codes and tokens
 
 - An owner makes an **invite code** (10 characters, single use by default, expires in a week).
 - The first join with it creates the member and returns a 256-bit token. The server stores only a
@@ -146,24 +227,27 @@ a device keeps both.
 - A new or lost device: `invite --for <member>` makes a code that gives the same member a new token
   and cancels the old one.
 
-A per-device keypair was considered and rejected: it needs signature code on both ends (Python's
-standard library has none) and buys little over a token inside pinned TLS.
+A per-device keypair was considered and rejected: it needs signature code on both ends and buys
+little over a token inside pinned TLS.
+
+### Roles and controls
 
 | Role | Gets |
 |---|---|
-| owner | Membership. The last owner cannot be removed, demoted or banned |
-| admin | Membership |
+| owner | Membership, and running the world from the game. The last owner cannot be removed, demoted or banned |
+| admin | Membership, join requests and part of running the world from the game (section 7) |
 | member | Membership: a kept character, and a home if assigned |
 | guest | May play; nothing is kept; gives up their place when a member needs it |
 
-Admin powers come from holding the **admin token** (that is, from having a shell on the server), not
-from the role. `owner` and `admin` are recorded so that in-game administration can use them later.
+The rest (ownership, invites, address bans, restores, the certificate, logs) comes from holding the
+**admin token** (that is, from having a shell on the server), not from the role.
 
 | Control | How |
 |---|---|
 | Allow list | The member list itself. `access: invite` (default) admits nobody else |
 | Open world | `access: open` also admits anyone, as a guest |
-| Ban a member | Disconnects them and refuses their token |
+| Ban a member | Disconnects them and refuses their token and Game Center id |
+| Block a Game Center id | Refuses it outright, member or not |
 | Ban an address | An IP or range; the only ban that means much against guests |
 | Capacity | `max_players`, 1 to 4 |
 | Guessing | After 10 failed attempts a minute an address is refused |
@@ -178,27 +262,33 @@ IPv6 /64; the first five apply before the TLS handshake.
 | New connections a minute per address | 60 |
 | Time for the TLS handshake, then for `Enter` | 10 s each |
 | Joins a minute by one member | 20 |
-| Size of `Enter`; of each later message | 64 KB; 128 bytes |
+| Size of `Enter`; of `Manage`; of each other later message | 64 KB; 512 bytes; 128 bytes |
+| `Manage` and `Decide` together, a minute by one member | 20 (`joins_per_minute`) |
 | Silence from a player before they are dropped | 10 s |
-| Input from one player | 100 KB a second |
+| Messages from one player | 100 KB a second |
 
-Every field of `Enter` has a length limit, and anything malformed closes the connection. Tokens are
-256 random bits and invite codes 50; only their SHA-256 hashes are stored, and they are compared in
-constant time.
+Every field of `Enter` has a length limit (the secret: 128 bytes, or 2,048 for Game Center), and
+anything malformed closes the connection. Tokens are 256 random bits and invite codes 50; only their
+SHA-256 hashes are stored, and they are compared in constant time.
 
 ### Threat model
 
 | Attacker | Can | Cannot |
 |---|---|---|
-| Hostile client with no invite | Open a few connections per address; with many addresses, fill the 32 waiting places for seconds at a time | Reach the game, the admin API or the pages; guess codes at a useful rate |
-| Hostile member | Play badly within the game's rules; send any legal input | Send anything but `Input` to the game; name another home; alter their stored character (`characters: world`); run script in an admin's browser with their name |
+| Hostile client with no invite | Open a few connections per address; with many addresses, fill the 32 waiting places for seconds at a time; make the server fetch from an `apple.com` address it chooses | Reach the game, the admin API or the pages; guess codes at a useful rate; make the server fetch from elsewhere |
+| Game Center player nobody approved | Leave a request under any name; with several accounts and addresses, fill the 20 places until they lapse or are declined | Get in; approve anyone; ask again once blocked |
+| Another server a player joins | Take that player's Game Center proof and use it here as them, for up to 15 minutes (Apple's signature names no server), including to manage as them if they are an owner or admin | Do so later, or for a player who never joined it |
+| Hostile member | Play badly within the game's rules; send any legal input | Manage anything; get anything but `Input` to the game; name another home; alter their stored character (`characters: world`); run script in an admin's browser with their name |
+| Hostile admin, in the game, or a stolen or impersonated admin device | Approve or decline anyone waiting, give homes, kick and ban members | Act on an owner or another admin; change roles or settings |
+| Hostile owner, or a stolen or impersonated owner device | Also open the world to guests, rename it, change its settings, make and unmake admins, ban and remove members with their characters, block, restart the game, make backups until the disk fills (20 a minute) | Make an owner; touch any owner; download, restore or delete backups; change the certificate; act unrecorded (audit log) |
+| Someone who gets the claim link (from `claim.txt`, the pages or a message) before the owner uses it | Become the owner | Use it once there is an owner |
 | Hostile member, `characters: bring` or `import` | Arrive with any cash and goods up to the game's limits | Choose the file name it is stored under on the server |
 | Hostile network, TLS on, fingerprint known | Delay or drop traffic | Read or change it, or pose as the server |
-| Hostile network on a first join by address only | Pose as the server (trust on first use) | The same after the first join, or with an invite link |
-| Hostile network, TLS off | Everything: read tokens, play as anyone | |
+| Hostile network on a first join by address only | Pose as the server (trust on first use), and so collect a Game Center proof | The same after the first join, or with an invite link |
+| Hostile network, TLS off | Everything: read tokens and proofs, play as anyone | |
 | Hostile web page in an admin's browser | Send requests to the pages' port | Read a page or change anything: no session cookie goes with them, forms need the session's token and origin, and unknown host names are refused |
 | Someone who can reach the pages but has no token | Try five tokens, then wait 15 minutes | Guess a 256-bit token |
-| Hostile world admin | See members' addresses and names; edit their characters; give themselves any member's token; see the character a device sends on joining; download backups, with the private key | Reach the device's files or other worlds' tokens (change 11) |
+| Hostile world admin | See members' addresses, names and Game Center ids; edit their characters; give themselves any member's token; see the character a device sends on joining; download backups, with the private key | Reach the device's files or other worlds' tokens (change 11) |
 | Compromised game process | Anything the control plane can: it runs as the same user and can read the data and the admin token | Use the task's cloud credentials by their environment variables, which it is not given |
 
 Change 11, which stops a hostile host writing files on a joined device, is in the game as of this
@@ -211,10 +301,12 @@ disk or cloud account.
 
 ```
 /data
-  world.json          settings, members (role, home, ban, token hash), invites, address bans
+  world.json          settings, members (role, home, ban, token hash, Game Center id), invites,
+                      join requests, address bans, blocked Game Center ids
   characters/<id>.json  one per member, in the game's CharacterSave format
   tls/cert.pem, key.pem
   admin.token         only when no token is supplied
+  claim.txt           the owner's link, only while there is no owner
   audit.jsonl         who did what; rolls over at 1 MB, one old file kept
   backups/*.tar.gz
   lock                stops a second server using the same data
@@ -240,7 +332,8 @@ The game reports a character every two seconds, so a crash of the game loses up 
 file stops a second server, which matters when a rolling update would overlap two tasks.
 
 **Schema.** `world.json` carries `schema: 1`. A server refuses a schema it does not know and leaves
-the file alone; upgrades of old schemas belong in `store.validate`. Characters carry the game's own
+the file alone; upgrades of old schemas belong in `store.validate`, which gives a world made before
+Game Center its empty requests and block list. Characters carry the game's own
 `CharacterSave.Version`.
 
 **Backup.** A backup is `world.json`, characters and certificate in one archive in `backups/`. The
@@ -301,8 +394,8 @@ could change something is written to the audit log with who did it: `api <addres
 
 | Page | Shows | Does |
 |---|---|---|
-| Overview | World, address, link format, game state and uptime, protocol version, players, certificate, last backup, disk | |
-| Players | Members with role, home, last seen, online; guests; address bans | Kick, ban, unban, set role and home, new code, remove |
+| Overview | The claim link while there is no owner; world, address, link format, whether Game Center is on, how many wait, game state and uptime, protocol version, players, certificate, last backup, disk | |
+| Players | Waiting to join; members with role, home, last seen, online; guests; address bans; blocked Game Center ids | Approve, link, decline, block, unblock; kick, ban, unban, set role and home, new code, remove |
 | Invites | Unused invites | Create (role, home, uses, expiry), revoke; the full link is shown once |
 | Settings | Name, access, character mode, capacity, walkers, drivers, map | Saves them; says when the game needs a restart |
 | Operations | Backups | Save, restart game, back up, download, restore (type `RESTORE`), replace certificate (type `ROTATE`) |
@@ -342,7 +435,12 @@ the API on loopback with `Authorization: Bearer <admin token>`.
 |---|---|
 | `status` | `GET /v1/status` |
 | `members` | `GET /v1/members` |
+| `requests` | `GET /v1/requests` |
+| `approve <request> --role --home`, `decline <request> [--block]` | `POST /v1/requests/<id>/<action>` |
+| `link <member> <request>` | `POST /v1/members/<member>/link` |
+| `unblock <game center id>` | `DELETE /v1/blocks` |
 | `invite [name] --role --home --uses --hours --for` | `POST /v1/invites` |
+| `claim` | `POST /v1/claim` |
 | `invites`, `revoke <id>` | `GET /v1/invites`, `DELETE /v1/invites/<id>` |
 | `role`, `home`, `kick`, `ban`, `unban <member>` | `POST /v1/members/<member>/<action>` |
 | `remove <member> --yes` | `DELETE /v1/members/<member>` |
@@ -373,15 +471,51 @@ settings (name, access, characters, capacity, traffic) live in `world.json`.
 | `VWORLD_WORLD_NAME` | Name given to a new world |
 | `VWORLD_PUBLIC_ADDRESS` | `host:port` written into invite links |
 | `VWORLD_TLS` | `on` or `off` |
+| `VWORLD_GAME_CENTER_BUNDLE_IDS` | Bundle ids whose Game Center sign-ins are taken, comma separated |
 | `VWORLD_GAME_BINARY` | The Unity server program; empty runs the stand-in |
 | `VWORLD_UI_HOST`, `_ALLOW_REMOTE`, `_HOSTS`, `_TRUSTED_PROXIES` | Where the pages listen and for whom |
 | `VWORLD_UI_ALB_MODE`, `_ALB_ARN`, `_ALB_USERS` | Trusting a load balancer's identity |
 | `VWORLD_BACKUP_HOURS` | How old the newest backup may get |
 
+### Managing from the game
+
+An owner or admin who is playing is sent a `Roster`, right after `Credential` (and `Pending`) and then
+whenever anything in it changes, at most once a second:
+
+```json
+{"world": "name", "access": "invite", "characters": "world", "max_players": 4, "walkers": 60, "drivers": 14,
+ "restart_needed": false,
+ "members": [{"id": "…", "name": "…", "role": "member", "home": 0, "online": true, "banned": false, "you": false}],
+ "requests": [{"id": "…", "name": "…"}]}
+```
+
+Every field is always there. `home` is 0 for none, else 1 to 4. Members are owners, admins, members
+then guests, by name, at most 200; guests who are only visiting are not listed.
+
+The device sends `Manage` and is answered with one `Told`. The gateway does it all with the same code as
+the admin API, and checks the role at the time of each message, so a demotion counts at once.
+
+| Action | Target | Value | Admin | Owner |
+|---|---|---|---|---|
+| `approve` | request id | empty, or home `1`–`4` | Yes | Yes |
+| `decline` | request id | | Yes | Yes |
+| `block` | request id | | No | Yes |
+| `kick` | member or guest id | | Members, guests, self | All but owners |
+| `ban`, `unban` | member id | | Members, guests | All but owners |
+| `home` | member id | `1`–`4` or `none` | Members, self | All but owners |
+| `role` | member id | `admin`, `member`, `guest` | No | All but owners |
+| `remove` | member id | | No | All but owners |
+| `set` | `name`, `access`, `characters`, `max_players`, `walkers`, `drivers` | the new value | No | Yes |
+| `save`, `backup`, `restart-game` | | | No | Yes |
+
+Nobody can act on an owner this way, ban or remove themselves, or make an owner. `Manage` from anyone
+else is logged and gets no answer. What an owner or admin does, or is refused, is in the audit log as
+`game <name>`; instructions over the rate limit are answered but not recorded.
+
 ## 8. Game-side changes
 
-Written when `Session.Version` was 6; it was 13 when this work began and is 14 with these changes. The
-server takes the number from the game's heartbeat. **A** is needed for a real town to run under the
+Written when `Session.Version` was 6; it was 13 when this work began and is 15 with Game Center sign-in
+(messages in section 2, behaviour in section 3). The server takes the number from the game's heartbeat. **A** is needed for a real town to run under the
 server, **B** for a player to join it.
 
 The contract the game must keep is what `Server/standin/game.py` does.
@@ -475,7 +609,7 @@ for local players.
 | 15 | Pause traffic and townspeople while nobody is connected, to save CPU |
 | 16 | More players than homes (section 5) |
 | 17 | Load a map from a file and send it to joining devices (section 6) |
-| 18 | In-game admin for owners and admins |
+| 18 | In-game admin for owners and admins: `Manage`, `Roster`, `Told` (section 7) |
 | 19 | PlayMode tests: admit into a chosen home, refuse a taken one, join by `Enter` against the stand-in |
 
 ## 9. Sizing and cost on AWS
@@ -516,11 +650,22 @@ charge but not the load balancer's.
 | 2 | Changes 8, 9, 11, 12, with TLS off | Friends on a VPN play in a persistent world |
 | 3 | Change 10 | Play over the public internet |
 | 4 | Changes 13 to 15, 19 | Sturdier and cheaper |
-| 5 | Changes 16 to 18 | Bigger groups, other towns, in-game administration |
+| 5 | Changes 16 and 17 | Bigger groups, other towns |
 
 ## Known gaps in the server
 
 - Never run on AWS; see the runbook for what that leaves unverified.
+- Game Center has not been tried against Apple: the tests sign with their own key.
+- A device is not told that it has been demoted: it stops getting `Roster`, and its `Manage` goes
+  unanswered. A promoted one gets `Roster`, but its `Credential` role is the old one until it rejoins.
+- An existing member who opens the claim link stays as they were; make them owner from the pages.
+- Apple's signature is not bound to this server, so a server a player joins could replay it here
+  within the time window. Nor is a proof spent: the same one works again until it ages out.
+- The display name is unverified; it is only what the device says. Check with the person before
+  approving, above all as owner.
+- The certificate fetched from Apple is trusted for coming over HTTPS from `apple.com`; neither its
+  chain nor its dates are checked, though Apple's documentation asks for the chain to be.
+- An open world takes unknown Game Center players as guests, so they never appear as requests.
 - A player's link pins a certificate, and the game keeps the fingerprint it first saw for an address.
   After `rotate-certificate` (or losing `/data/tls`) each member needs a new invite link: a link with
   an invite replaces the remembered fingerprint and token; one without is refused.

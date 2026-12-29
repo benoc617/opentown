@@ -1,4 +1,4 @@
-"""Everything a world keeps: world.json (members, invites, bans, settings) and one file per character."""
+"""Everything a world keeps: world.json (members, invites, requests, bans, settings) and one file per character."""
 import hashlib
 import io
 import ipaddress
@@ -8,6 +8,8 @@ import re
 import secrets
 import tarfile
 import time
+
+from .limits import source
 
 SCHEMA = 1
 HOMES = 4
@@ -19,6 +21,9 @@ BACKUP = re.compile(r"(characters/[0-9a-f]{32}\.json|world\.json|tls/(cert|key)\
 MAX_SAVE = 32768
 MAX_NAME = 48
 MAX_INVITES = 200
+# The id of the claim invite; no other can have it, being hex.
+CLAIM = "claim"
+MAX_REQUESTS, REQUESTS_PER_ADDRESS, REQUEST_SECONDS = 20, 2, 7 * 86400
 BACKUP_NAME = re.compile(r"\d{8}-\d{6}-[0-9a-f]{4}(-auto)?\.tar\.gz\Z")
 # Limits on what is read out of an archive, far above anything a real world makes.
 MAX_WORLD, MAX_FILES = 8 << 20, 5000
@@ -72,7 +77,7 @@ class World:
             world = cls(folder, {
                 "schema": SCHEMA, "id": secrets.token_hex(16), "name": name, "created": int(time.time()),
                 "settings": {key: rule[0] for key, rule in SETTINGS.items()},
-                "members": {}, "invites": {}, "bans": [],
+                "members": {}, "invites": {}, "bans": [], "requests": {}, "game_center_bans": {},
             })
             world.save()
             return world
@@ -154,34 +159,71 @@ class World:
         for number, invite in self.data["invites"].items():
             if secrets.compare_digest(invite["hash"], wanted) and invite["expires"] > now and invite["uses"] > 0:
                 return number
-        return None
+        claim = self.data.get("claim")
+        return CLAIM if claim and secrets.compare_digest(claim["hash"], wanted) else None
+
+    def _invite(self, number):
+        return self.data.get("claim") if number == CLAIM else self.data["invites"].get(number)
+
+    # ---- The owner's first way in: an invite that never expires, kept apart from those admins make ----
+
+    def has_owner(self):
+        return any(m["role"] == "owner" for m in self.members.values())
+
+    def claim_invite(self):
+        """A new code for the owner to be, in place of any before."""
+        code = "".join(secrets.choice(ALPHABET) for _ in range(10))
+        self.data["claim"] = {"hash": digest(code), "name": "", "role": "owner", "home": None, "member": None, "uses": 1}
+        self.save()
+        return f"{code[:5]}-{code[5:]}"
+
+    def drop_claim(self):
+        if self.data.pop("claim", None):
+            self.save()
 
     def invitee(self, number, player_name):
         """Who redeeming an invite would make, without changing anything."""
-        invite = self.data["invites"][number]
+        invite = self._invite(number)
         if invite["member"]:
             return dict(self.members[invite["member"]])
-        taken = {m["name"].lower() for m in self.members.values()}
         # A shared invite is for several people, so each goes by their own name.
-        wanted = clean_name((invite["name"] if invite["uses"] == 1 else "") or player_name) or "Newcomer"
+        wanted = (invite["name"] if invite["uses"] == 1 else "") or player_name
+        return self._newcomer(wanted, invite["role"], invite["home"])
+
+    def _newcomer(self, wanted, role, home):
+        """A member not yet stored, under a name nobody has."""
+        taken = {m["name"].lower() for m in self.members.values()}
+        wanted = clean_name(wanted) or "Newcomer"
         name, count = wanted, 1
         while name.lower() in taken:
             count += 1
             name = f"{wanted} {count}"
-        return {"id": secrets.token_hex(16), "name": name, "role": invite["role"], "home": invite["home"],
+        return {"id": secrets.token_hex(16), "name": name, "role": role, "home": home,
                 "banned": False, "created": int(time.time()), "last_seen": 0, "token": ""}
 
-    def redeem(self, number, member):
-        """Spends one use of an invite, stores the member, and returns their new token."""
-        invite = self.data["invites"].get(number)
+    def redeem(self, number, member, game_center=""):
+        """Spends one use of an invite and stores the member. Returns their new token, or nothing for a
+        Game Center player, who comes back by signing in."""
+        invite = self._invite(number)
         if invite is None:
             raise Refused("That invite was withdrawn")
-        token = secrets.token_urlsafe(32)
-        member = dict(self.members.get(member["id"], member), token=digest(token))
+        if game_center and self.game_center_member(game_center):
+            raise Refused("You are already a member; join again")
+        token = "" if game_center else secrets.token_urlsafe(32)
+        # Any older token is cancelled either way: a code `--for` a member may be replacing a lost device.
+        member = dict(self.members.get(member["id"], member), token=digest(token) if token else "")
+        if game_center:
+            member["game_center"] = game_center
+            waiting = self.data["requests"]
+            for asked in [n for n, r in waiting.items() if r["game_center"] == game_center]:
+                del waiting[asked]
         self.members[member["id"]] = member
         invite["uses"] -= 1
         if invite["uses"] <= 0:
-            del self.data["invites"][number]
+            if number == CLAIM:
+                del self.data["claim"]
+            else:
+                del self.data["invites"][number]
         self.save()
         return token
 
@@ -257,6 +299,71 @@ class World:
             return False
         ip = getattr(ip, "ipv4_mapped", None) or ip
         return any(ip in ipaddress.ip_network(network) for network in self.data["bans"])
+
+    # ---- Game Center: who may sign in, and who is asking to ----
+
+    def game_center_member(self, game_center):
+        return next((m for m in self.members.values() if m.get("game_center") == game_center), None)
+
+    def requests(self):
+        """Who is waiting, oldest first."""
+        waiting = self.data["requests"]
+        for number in [n for n, r in waiting.items() if r["when"] + REQUEST_SECONDS <= time.time()]:
+            del waiting[number]
+        return sorted(({"id": n, **r} for n, r in waiting.items()), key=lambda r: r["when"])
+
+    def request(self, number):
+        for waiting in self.requests():
+            if waiting["id"] == number:
+                return waiting
+        raise Refused("No such request")
+
+    def ask(self, game_center, name, address):
+        """Records a request to join. False if that player is already waiting."""
+        waiting = self.requests()
+        if any(r["game_center"] == game_center for r in waiting):
+            return False
+        here = sum(source(r["address"]) == source(address) for r in waiting)
+        if len(waiting) >= MAX_REQUESTS or here >= REQUESTS_PER_ADDRESS:
+            raise Refused("Too many people are waiting to join. Try later")
+        self.data["requests"][secrets.token_hex(4)] = {
+            "game_center": game_center, "name": clean_name(name) or "Newcomer", "address": address, "when": int(time.time())}
+        self.save()
+        return True
+
+    def approve(self, number, role="member", home=None):
+        waiting = self.request(number)
+        check_role(role)
+        check_home(role, home)
+        member = dict(self._newcomer(waiting["name"], role, home), game_center=waiting["game_center"])
+        self.members[member["id"]] = member
+        del self.data["requests"][number]
+        self.save()
+        return member
+
+    def decline(self, number, block=False):
+        waiting = self.request(number)
+        if block:
+            self.data["game_center_bans"][waiting["game_center"]] = waiting["name"]
+        del self.data["requests"][number]
+        self.save()
+        return waiting
+
+    def link(self, ref, number):
+        """Lets an existing member sign in with the Game Center id that asked."""
+        member, waiting = self.member(ref), self.request(number)
+        member["game_center"] = waiting["game_center"]
+        del self.data["requests"][number]
+        self.save()
+        return member
+
+    def game_center_banned(self, game_center):
+        return game_center in self.data["game_center_bans"]
+
+    def unblock(self, game_center):
+        if self.data["game_center_bans"].pop(game_center, None) is None:
+            raise Refused("That Game Center player isn't blocked")
+        self.save()
 
     # ---- Characters ----
 
@@ -421,7 +528,12 @@ def validate(data):
     if not isinstance(data, dict) or data.get("schema") != SCHEMA:
         found = data.get("schema") if isinstance(data, dict) else None
         raise Refused(f"world.json has schema {found}; this server reads {SCHEMA}")
-    for key, kind in (("id", str), ("name", str), ("settings", dict), ("members", dict), ("invites", dict), ("bans", list)):
+    # Worlds made before Game Center have neither.
+    if isinstance(data, dict):
+        data.setdefault("requests", {})
+        data.setdefault("game_center_bans", {})
+    for key, kind in (("id", str), ("name", str), ("settings", dict), ("members", dict), ("invites", dict), ("bans", list),
+                      ("requests", dict), ("game_center_bans", dict)):
         if not isinstance(data.get(key), kind):
             raise Refused(f"world.json: {key} is missing or the wrong type")
     for key, rule in SETTINGS.items():
@@ -429,11 +541,21 @@ def validate(data):
     for player_id, member in data["members"].items():
         fields = {"id", "name", "role", "home", "banned", "token"}
         if (not ID.match(player_id) or not isinstance(member, dict) or not fields <= set(member) or member["id"] != player_id
-                or member["role"] not in ROLES or not isinstance(member["name"], str) or member["home"] not in (None, *range(HOMES))):
+                or member["role"] not in ROLES or not isinstance(member["name"], str) or member["home"] not in (None, *range(HOMES))
+                or not isinstance(member.get("game_center", ""), str)):
             raise Refused(f"world.json: member {player_id} is malformed")
+    fields = {"hash", "name", "role", "home", "member", "uses"}
     for number, invite in data["invites"].items():
-        if not isinstance(invite, dict) or not {"hash", "name", "role", "home", "member", "uses", "expires"} <= set(invite):
+        if not isinstance(invite, dict) or not fields | {"expires"} <= set(invite):
             raise Refused(f"world.json: invite {number} is malformed")
+    if "claim" in data and not (isinstance(data["claim"], dict) and fields <= set(data["claim"])):
+        raise Refused("world.json: claim is malformed")
+    for number, waiting in data["requests"].items():
+        fields = {"game_center": str, "name": str, "address": str, "when": int}
+        if not isinstance(waiting, dict) or not all(isinstance(waiting.get(k), kind) for k, kind in fields.items()):
+            raise Refused(f"world.json: request {number} is malformed")
+    if not all(isinstance(name, str) for name in data["game_center_bans"].values()):
+        raise Refused("world.json: Game Center bans are malformed")
     try:
         for network in data["bans"]:
             ipaddress.ip_network(network)

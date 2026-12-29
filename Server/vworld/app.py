@@ -76,6 +76,7 @@ class App:
             file.write(token)
         self.gateway = Gateway(settings, self.world, self.supervisor)
         self.operations = Admin(self)
+        self.gateway.operations = self.operations
 
         health, admin, ui, listen = settings["health"], settings["admin"], settings["ui"], settings["listen"]
         self.health = await web.serve(health["host"], health["port"], self._health, largest=0)
@@ -90,7 +91,8 @@ class App:
         self.players = socket.create_server((listen["host"], listen["port"]), family=family)
         self.players.setblocking(False)
         self.running = asyncio.ensure_future(self.supervisor.run())
-        self.tasks = [asyncio.ensure_future(self._accept()), asyncio.ensure_future(self._back_up())]
+        self.tasks = [asyncio.ensure_future(task()) for task in (self._accept, self._back_up, self._lapse, self._report)]
+        self.operations.claim(announce=True)
         log("listening", world=self.world.data["name"], players=self.port(self.players), health=self.port(self.health),
             admin=self.port(self.admin), ui=self.port(self.ui) if self.pages else None, fingerprint=self.fingerprint)
 
@@ -152,6 +154,21 @@ class App:
                 log("backup_failed", "error", error=str(problem))
             await asyncio.sleep(min(every, 600))
 
+    async def _lapse(self):
+        """Tells owners when a request to join has run out."""
+        while True:
+            await asyncio.sleep(60)
+            self.gateway.notify()
+
+    async def _report(self):
+        """Keeps the owners and admins who are playing up to date. Looked at often, sent only on a change."""
+        while True:
+            await asyncio.sleep(0.2)
+            try:
+                self.gateway.report()
+            except Exception as problem:  # one bad record must not stop all later reports
+                log("report_failed", "error", error=repr(problem)[:200])
+
     async def _health(self, request):
         if request.method == "GET" and request.path == "/healthz":
             return web.as_json(200, {"status": "ok"})
@@ -162,6 +179,8 @@ class App:
 
     async def shutdown(self):
         log("stopping")
+        # Before closing the doors: an unfinished restart would open them again as it is cancelled.
+        await self.gateway.stop_managing()
         self.gateway.closing = True
         for task in self.tasks:
             task.cancel()
@@ -171,6 +190,7 @@ class App:
         for visitor in list(self.visitors):
             visitor.cancel()
         await asyncio.gather(*self.visitors, return_exceptions=True)
+        self.gateway.game_center.close()
         await self.supervisor.stop()
         await asyncio.wait([self.running], timeout=5)
         self.world.save()

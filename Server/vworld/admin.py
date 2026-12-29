@@ -1,12 +1,13 @@
 """What an owner can do to a running world. The CLI's API and the management pages both come through here."""
 import asyncio
 import os
+import re
 import shutil
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import tls
 from .log import log, tail
-from .store import HOMES, Refused
+from .store import CLAIM, HOMES, Refused, write_atomically
 from .web import NotFound
 
 RESTART_SETTINGS = ("map", "walkers", "drivers")
@@ -34,6 +35,40 @@ class Admin:
         plain = "" if app.settings["tls"] else "&tls=off"
         return f"opentown://{address}/?{pin}invite={code}{plain}"
 
+    @property
+    def claim_path(self):
+        return os.path.join(self.app.world.folder, "claim.txt")
+
+    def claim(self, announce=False):
+        """The link that makes its first user the owner, kept in claim.txt while nobody is; else empty.
+
+        The log says where to find it when it is made, or when asked to announce it."""
+        world = self.app.world
+        try:
+            if world.has_owner():
+                world.drop_claim()
+                if os.path.exists(self.claim_path):
+                    os.remove(self.claim_path)
+                return ""
+            try:
+                with open(self.claim_path, encoding="utf-8") as file:
+                    kept = file.read().strip()
+            except FileNotFoundError:
+                kept = ""
+            code = re.search(r"invite=([A-Z0-9-]+)", kept)
+            # Spent, replaced by a restore, or naming an old certificate or address: make another.
+            if not (code and world.find_invite(code[1]) == CLAIM and kept == self.link(code[1])):
+                kept = self.link(world.claim_invite())
+                write_atomically(self.claim_path, kept + "\n")
+                announce = True
+            if announce:
+                log("no_owner", "warning", link_file=self.claim_path,
+                    note="The owner's link is there, in `vworld claim`, and on the pages' overview")
+            return kept
+        except OSError as problem:
+            log("claim_failed", "error", error=str(problem))
+            return ""
+
     def restart_needed(self):
         return self.app.supervisor.launched != {k: self.app.world.settings[k] for k in RESTART_SETTINGS}
 
@@ -53,6 +88,8 @@ class Admin:
             "certificate_expires": tls.expires(world.folder) if app.settings["tls"] else "",
             "last_backup": None if newest is None else int(newest), "backups": len(backups),
             "disk": {"world": world.size(), "free": disk.free, "total": disk.total}, "bans": world.data["bans"],
+            "game_center": bool(app.settings["game_center"]["bundle_ids"]), "waiting": len(world.requests()),
+            "game_center_bans": world.data["game_center_bans"],
         }
 
     async def route(self, method, target, body, who):
@@ -65,6 +102,10 @@ class Admin:
             member = self.app.world.members.get(parts[2])
             if member:
                 detail["player"] = member["name"]
+        if parts[1:2] == ["requests"] and len(parts) > 2:
+            waiting = self.app.world.data["requests"].get(parts[2])
+            if waiting:
+                detail["player"] = waiting["name"]
         try:
             code, reply = await self._route(method, target, body)
         except Exception as problem:
@@ -75,6 +116,10 @@ class Admin:
             detail["invite"] = reply["id"]
         result = "ok" if code == 200 else str(reply.get("error", code))
         self.app.audit.record(who, f"{method} {target}"[:200], detail=detail, result=result)
+        # An owner may have come or gone, or the certificate the link names changed.
+        self.claim()
+        # A decision, a new role or a restore changes what owners and admins should see.
+        self.app.gateway.notify()
         return code, reply
 
     async def _route(self, method, target, body):
@@ -93,6 +138,18 @@ class Admin:
             return 200, self.status()
         if match == ("GET", "members", 1):
             return 200, {"members": [self._member(m) for m in world.members.values()]}
+        if match == ("GET", "requests", 1):
+            return 200, {"requests": world.requests()}
+        if parts[:1] == ["requests"] and method == "POST" and len(parts) == 3:
+            if parts[2] == "approve":
+                return 200, {"member": self._member(world.approve(parts[1], body.get("role") or "member", home))}
+            if parts[2] == "decline":
+                world.decline(parts[1], body.get("block") in (True, "yes"))
+                return 200, {}
+            raise NotFound
+        if match == ("DELETE", "blocks", 1):
+            world.unblock(body["game_center"])
+            return 200, {}
         if match == ("GET", "invites", 1):
             world.prune_invites()
             return 200, {"invites": [self._public(invite, id=number) for number, invite in world.data["invites"].items()]}
@@ -102,6 +159,9 @@ class Admin:
             return 200, {"audit": app.audit.tail()}
         if match == ("GET", "backups", 1):
             return 200, {"backups": world.backups()}
+        if match == ("POST", "claim", 1):
+            link = self.claim()
+            return (200, {"link": link}) if link else (400, {"error": "This world already has an owner"})
         if match == ("POST", "invites", 1):
             code, number = world.invite(body.get("name", ""), body.get("role", "member"), home,
                                         body.get("uses", 1), body.get("hours", 168), body.get("member"))
@@ -122,7 +182,9 @@ class Admin:
                 await gateway.kick(parts[1], reason)
                 return 200, {}
             member = world.member(parts[1])
-            if action == "role":
+            if action == "link":
+                world.link(member["id"], body["request"])
+            elif action == "role":
                 world.set_role(member["id"], body["role"])
             elif action == "home":
                 world.set_home(member["id"], home)

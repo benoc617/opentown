@@ -31,9 +31,16 @@ def parser():
     add("health", "check the running server", arg("--ready", action="store_true", help="also require the game to be up"))
     add("status", "who is playing and how the game is doing")
     add("members", "everyone who belongs to the world")
+    add("requests", "who is asking to join with Game Center")
+    add("approve", "let someone who asked join", arg("request"), arg("--role", choices=ROLES, default="member"),
+        arg("--home", type=int, help="1 to 4"))
+    add("decline", "turn a request down", arg("request"), arg("--block", action="store_true", help="and stop them asking again"))
+    add("link", "let an existing member sign in with the Game Center id of a request", player, arg("request"))
+    add("unblock", "let a blocked Game Center player ask again", arg("game_center", help="as `status` lists it"))
     add("invite", "make an invite code", arg("name", nargs="?", default=""), arg("--role", choices=ROLES, default="member"),
         arg("--home", type=int, help="1 to 4"), arg("--uses", type=int, default=1), arg("--hours", type=float, default=168),
         arg("--for", dest="member", help="give this existing member a new code, for a new or lost device"))
+    add("claim", "print the link that makes its first user the owner, while there is none")
     add("invites", "invite codes not yet used up")
     add("revoke", "cancel an invite", arg("invite"))
     add("role", "change a member's role", player, arg("role", choices=ROLES))
@@ -60,7 +67,14 @@ def parser():
 def request(args):
     """The HTTP call each command stands for."""
     name = args.command
-    if name in ("status", "members", "invites", "backups", "audit"):
+    if name in ("approve", "decline"):
+        body = {k: v for k, v in vars(args).items() if k in ("role", "home", "block")}
+        return "POST", f"/v1/requests/{quote(args.request)}/{name}", body
+    if name == "link":
+        return "POST", f"/v1/members/{quote(args.player)}/link", {"request": args.request}
+    if name == "unblock":
+        return "DELETE", "/v1/blocks", {"game_center": args.game_center}
+    if name in ("status", "members", "invites", "requests", "backups", "audit"):
         return "GET", f"/v1/{name}", None
     if name == "invite":
         return "POST", "/v1/invites", {k: getattr(args, k) for k in ("name", "role", "home", "uses", "hours", "member")}

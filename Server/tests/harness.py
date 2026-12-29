@@ -99,11 +99,11 @@ class Running(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(code, 200, reply)
         return reply["code"].replace("-", "")
 
-    async def knock(self, credential, player="", secret="", save="", version=14):
+    async def knock(self, credential, player="", secret="", save="", version=15, name="Sam"):
         reader, writer, _ = await connect("127.0.0.1", self.app.port(self.app.players), self.app.fingerprint, self.tls)
         device = Device(reader, writer)
         self.devices.append(device)
-        writer.write(wire.enter(version, "", credential, player, secret, "Sam", save))
+        writer.write(wire.enter(version, "", credential, player, secret, name, save))
         return device
 
     async def join(self, name, **more):

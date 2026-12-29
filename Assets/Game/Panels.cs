@@ -273,14 +273,25 @@ namespace OpenTown
             if (game.IsClient)
                 return new Panel
                 {
-                    Title = "Playing in someone else's town",
-                    Rows = () => new List<Row>
+                    Title = game.Net.In != null ? $"Playing in {game.Net.In.name}" : "Playing in someone else's town",
+                    Rows = () =>
                     {
-                        new() { Label = "Keep playing", Pick = () => player.Open(null) },
+                        var rows = new List<Row> { new() { Label = "Keep playing", Pick = () => player.Open(null) } };
+                        // An owner or admin of a world answers those asking to join it.
+                        foreach (var (id, name) in game.Net.Requests.ToArray())
+                        {
+                            rows.Add(new Row { Label = $"Let {name} in", Hint = "They asked to join this world. Saying yes makes them a member", Pick = () => game.Net.Answer(id, true) });
+                            rows.Add(new Row { Label = $"Turn {name} away", Pick = () => game.Net.Answer(id, false) });
+                        }
+                        if (game.Net.Board != null) rows.Add(new Row { Label = $"Run {game.Net.Board.world}", Hint = "Who may play here, their homes, and the world's settings", Pick = () => player.Open(World(game, player)) });
+                        rows.AddRange(new List<Row>
+                        {
                         new() { Label = "About and credits", Hint = "Who and what this game is built on, and where its source is", Pick = () => player.Open(Credits(game, player)) },
                         new() { Label = "Display", Value = $"{UnityEngine.Mathf.RoundToInt(game.HudOpacity * 100)}% solid", Hint = "How see-through the health, map, prompts and buttons are drawn", Change = by => game.HudOpacity += by * 0.1f },
                         new() { Label = "Leave this game", Hint = "Go back to your own town", Pick = () => game.Leave() },
                         new() { Label = UnityEngine.Application.isMobilePlatform ? "Save now" : "Save and quit", Hint = UnityEngine.Application.isMobilePlatform ? "Save your character" : "Save your character and close the game", Pick = () => game.Quit() },
+                        });
+                        return rows;
                     },
                 };
             game.Net.Listen();
@@ -314,7 +325,7 @@ namespace OpenTown
                     if (game.JoinAddress.Length > 0) rows.Add(new Row { Label = $"Join {game.JoinAddress}", Pick = () => game.Join(game.JoinAddress) });
                     // Over the internet a town is a world server's: reached by its address, and the first time by an invite.
                     foreach (var world in Worlds.All)
-                        rows.Add(new Row { Label = $"Play in {world.name}", Value = world.address, Hint = "A world server this device has joined before", Pick = () => game.Join(Worlds.Link(world.address)) });
+                        rows.Add(new Row { Label = $"Play in {world.name}", Value = world.address, Hint = "A world server this device has joined before", Pick = () => game.JoinWorld(Worlds.Link(world.address)) });
                     rows.Add(new Row
                     {
                         Label = "World server", Value = (game.ServerAddress.Length > 0 ? game.ServerAddress : "none") + (player.Typing ? "_" : ""),
@@ -327,13 +338,13 @@ namespace OpenTown
                             rows.Add(new Row
                             {
                                 Label = "Invite code", Value = game.InviteCode.Length > 0 ? game.InviteCode : "none",
-                                Hint = "The code the world's owner gave you. It is only needed the first time, or if they send a new one",
+                                Hint = GameCenter.Available ? "Only if the world's owner gave you a code. Without one, joining asks them to let you in" : "The code the world's owner gave you. It is only needed the first time, or if they send a new one",
                                 Pick = () => player.Edit("Invite code", () => game.InviteCode, typed => game.InviteCode = typed.Trim().ToUpperInvariant(), 40),
                             });
                         rows.Add(new Row
                         {
-                            Label = $"Join {door.host}", Hint = "Take this character into that world",
-                            Pick = () => game.Join(Worlds.Link($"{door.host}:{door.port}", door.invite.Length > 0 ? door.invite : game.InviteCode, door.pin, door.tls)),
+                            Label = $"Join {door.host}", Hint = GameCenter.Available ? "Take this character into that world, or ask its owner to let you in. Game Center says who you are" : "Take this character into that world",
+                            Pick = () => game.JoinWorld(Worlds.Link($"{door.host}:{door.port}", door.invite.Length > 0 ? door.invite : game.InviteCode, door.pin, door.tls)),
                         });
                     }
                     rows.Add(new Row { Label = "Display", Value = $"{UnityEngine.Mathf.RoundToInt(game.HudOpacity * 100)}% solid", Hint = "How see-through the health, map, prompts and buttons are drawn", Change = by => game.HudOpacity += by * 0.1f });
@@ -347,6 +358,98 @@ namespace OpenTown
         }
 
         /// What the game is built on and whose data it uses. `README.md` says the same at more length.
+        /// A world server's owner or admin runs it from here: everything goes to the server, which says what happened.
+        public static Panel World(Game game, Player player) => new()
+        {
+            Title = "Running this world",
+            Rows = () =>
+            {
+                var (net, rows) = (game.Net, new List<Row>());
+                if (net.Board is not { } board) return new List<Row> { new() { Label = "Back", Pick = () => player.Open(Network(game, player)) } };
+                var owner = net.Standing == "owner";
+                if (net.Reply.Length > 0) rows.Add(new Row { Label = net.Reply });
+                foreach (var asking in board.requests)
+                {
+                    rows.Add(new Row { Label = $"Let {asking.name} in", Hint = "They asked to join. Saying yes makes them a member", Pick = () => net.Ask("approve", asking.id) });
+                    rows.Add(new Row { Label = $"Turn {asking.name} away", Pick = () => net.Ask("decline", asking.id) });
+                    if (owner) rows.Add(new Row { Label = $"Turn {asking.name} away for good", Hint = "They can't ask again", Pick = () => net.Ask("block", asking.id) });
+                }
+                foreach (var member in board.members)
+                    rows.Add(new Row
+                    {
+                        Label = member.name + (member.you ? " (you)" : ""),
+                        Value = $"{member.role}{(member.home > 0 ? $", home {member.home}" : "")}{(member.banned ? ", banned" : member.online ? ", playing" : "")}",
+                        Hint = member.you || member.role == "owner" ? "Owners are changed from the server's own pages" : "Select to change their home or role, or to send them away",
+                        Pick = member.you || member.role == "owner" ? null : () => player.Open(Member(game, player, member.id)),
+                    });
+                if (owner)
+                {
+                    string[] access = { "invite", "open" }, keeping = { "world", "import", "bring" };
+                    rows.Add(new Row { Label = "World's name", Value = board.world + (player.Typing ? "_" : ""), Pick = () => player.Edit("World's name", () => board.world, typed => net.Ask("set", "name", typed), 40) });
+                    rows.Add(new Row
+                    {
+                        Label = "Who may come in", Value = board.access == "open" ? "Anyone, as a guest" : "Only those you let in",
+                        Change = by => net.Ask("set", "access", access[Turn(Array.IndexOf(access, board.access), by, 2, true)]),
+                    });
+                    rows.Add(new Row
+                    {
+                        Label = "Characters", Value = board.characters switch { "import" => "Brought once, then kept here", "bring" => "Each player's own", _ => "Kept by this world" },
+                        Change = by => net.Ask("set", "characters", keeping[Turn(Array.IndexOf(keeping, board.characters), by, 3, true)]),
+                    });
+                    rows.Add(new Row { Label = "Players at once", Value = $"{board.max_players}", Change = by => net.Ask("set", "max_players", $"{Math.Clamp(board.max_players + by, 1, Game.MaxPlayers)}") });
+                    rows.Add(new Row { Label = "People on foot", Value = $"{board.walkers}", Hint = "Takes effect when the town restarts", Change = by => net.Ask("set", "walkers", $"{Math.Clamp(board.walkers + by * 10, 0, 200)}") });
+                    rows.Add(new Row { Label = "Traffic", Value = $"{board.drivers}", Hint = "Takes effect when the town restarts", Change = by => net.Ask("set", "drivers", $"{Math.Clamp(board.drivers + by * 2, 0, 24)}") });
+                    rows.Add(new Row { Label = "Back up now", Hint = "Keep a copy of everyone's characters and the settings on the server", Pick = () => net.Ask("backup") });
+                    rows.Add(new Row
+                    {
+                        Label = "Restart the town", Value = board.restart_needed ? "needed for your changes" : null,
+                        Hint = "Everyone is put out for a moment and can come straight back", Pick = () => net.Ask("restart-game"),
+                    });
+                }
+                rows.Add(new Row { Label = "Back", Pick = () => player.Open(Network(game, player)) });
+                return rows;
+            },
+        };
+
+        /// One member of a world, for its owner or an admin to change.
+        public static Panel Member(Game game, Player player, string id)
+        {
+            var sure = false;
+            return new Panel
+            {
+                Title = "A member of this world",
+                Rows = () =>
+                {
+                    var net = game.Net;
+                    var back = new Row { Label = "Back", Pick = () => player.Open(World(game, player)) };
+                    if (net.Board?.members.Find(found => found.id == id) is not { } member) return new List<Row> { back };
+                    string[] roles = { "member", "admin", "guest" }, homes = { "none", "1", "2", "3", "4" };
+                    var rows = new List<Row> { new() { Label = member.name, Value = net.Reply.Length > 0 ? net.Reply : member.online ? "playing now" : "" } };
+                    rows.Add(new Row { Label = "Home", Value = member.home > 0 ? $"{member.home}" : "whichever is free", Change = by => net.Ask("home", id, homes[Turn(member.home, by, homes.Length, true)]) });
+                    if (net.Standing == "owner")
+                        rows.Add(new Row
+                        {
+                            Label = "Role", Value = member.role, Hint = "An admin can let people in and send them away. A guest's character isn't kept",
+                            Change = by => net.Ask("role", id, roles[Turn(Math.Max(0, Array.IndexOf(roles, member.role)), by, roles.Length, true)]),
+                        });
+                    if (member.online) rows.Add(new Row { Label = "Send them out", Hint = "They can come back", Pick = () => net.Ask("kick", id) });
+                    rows.Add(new Row { Label = member.banned ? "Let them back" : "Ban", Hint = member.banned ? null : "They can't come back until you say so", Pick = () => net.Ask(member.banned ? "unban" : "ban", id) });
+                    if (net.Standing == "owner")
+                        rows.Add(new Row
+                        {
+                            Label = sure ? "Really remove them? Select again" : "Remove for good", Hint = "Their character here is deleted",
+                            Pick = () =>
+                            {
+                                if (sure) net.Ask("remove", id);
+                                sure = !sure;
+                            },
+                        });
+                    rows.Add(back);
+                    return rows;
+                },
+            };
+        }
+
         public static Panel Credits(Game game, Player player) => new()
         {
             Title = "About OpenTown",

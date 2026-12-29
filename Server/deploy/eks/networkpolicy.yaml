@@ -18,7 +18,7 @@ spec:
       ports: [{ port: 8080, protocol: TCP }]
   egress:
     - ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
-    # The server itself calls nothing; these are for the optional S3 copy.
+    # HTTPS only: Apple's Game Center certificate, and the optional S3 copy.
     - ports: [{ port: 443, protocol: TCP }]
     - to: [{ ipBlock: { cidr: 169.254.170.23/32 } }]
       ports: [{ port: 80, protocol: TCP }]

@@ -86,11 +86,19 @@ def overview(app, session, status, query):
     state = "ready" if status["ready"] else "not ready"
     if status["stand_in"]:
         state += " (STAND-IN: there is no town)"
+    claim = app.operations.claim()
     return [
+        claim and tag("div", tag("h2", "This world has no owner"),
+                      tag("p", "Open this link in the game on a device signed in to Game Center to become the owner. "
+                               "Anyone who has it can do the same, so keep it private."),
+                      tag("input", value=claim, readonly=True, id="claim", aria_label="Owner link"),
+                      tag("button", "Copy link", type="button", data_copy="claim"), class_="bad box"),
         status["restart_needed"] and tag("p", "Settings have changed: restart the game to apply them.", class_="bad"),
         facts(("World", status["world"]),
               ("Public address", status["public_address"] or "not set"),
               ("Invite link", tag("code", status["link"])),
+              ("Game Center sign-in", "on" if status["game_center"] else "off: no game_center.bundle_ids set"),
+              ("Waiting to join", tag("a", status["waiting"], href="/players")),
               ("Game", state), ("Running for", span(status["uptime"])), ("Restarts", status["restarts"]),
               ("Protocol version", game["version"] if game else "unknown"),
               ("Players online", f"{len(status['online'])} of {status['settings']['max_players']}"),
@@ -100,6 +108,24 @@ def overview(app, session, status, query):
               ("Disk", f"world {megabytes(status['disk']['world'])}, {megabytes(status['disk']['free'])} free "
                        f"of {megabytes(status['disk']['total'])}")),
     ]
+
+
+def waiting(app, session):
+    """The people asking to join, each with what can be done about them."""
+    cards = []
+    members = sorted(((m["id"], m["name"]) for m in app.world.members.values()), key=lambda m: m[1].lower())
+    for asked in app.world.requests():
+        number = asked["id"]
+        cards.append(tag(
+            "details", tag("summary", tag("strong", asked["name"]), f" asked {when(asked['when'])}"),
+            facts(("Address", asked["address"]), ("Name", "as their device gave it; nothing vouches for it")),
+            form(session, "/do/approve", hidden("id", number), select("Role", "role", [(r, r) for r in ROLES], "member"),
+                 select("Home", "home", HOME_OPTIONS, "none"), tag("button", "Approve")),
+            members and form(session, "/do/link", hidden("id", number), select("This is existing member", "member", members, None),
+                             tag("button", "Link")),
+            button(session, "decline", "Decline", id=number),
+            button(session, "block", "Decline and block", id=number, confirm=f"Block {asked['name']}?"), open=True))
+    return cards and [tag("h2", "Waiting to join"), cards]
 
 
 def players(app, session, status, query):
@@ -128,12 +154,16 @@ def players(app, session, status, query):
     guests = [[g["name"], g["home"], span(g["seconds"]), g["address"], button(session, "kick", "Kick", id=g["id"])]
               for g in status["online"] if g["id"] not in app.world.members]
     bans = [[address, button(session, "unban-address", "Lift", address=address)] for address in status["bans"]]
+    blocked = [[name, tag("code", key), button(session, "unblock", "Lift", game_center=key)]
+               for key, name in status["game_center_bans"].items()]
     return [
+        waiting(app, session),
         tag("h2", "Members"), cards or tag("p", "Nobody yet. Make an invite.", class_="dim"),
         guests and [tag("h2", "Guests online"), table(("Name", "Home", "Here for", "Address", ""), guests)],
         tag("h2", "Banned addresses"), table(("Address or range", ""), bans),
         form(session, "/do/ban-address", field("Ban an address or range", "address", required=True, placeholder="203.0.113.7"),
              tag("button", "Ban address")),
+        blocked and [tag("h2", "Blocked Game Center players"), table(("Name", "Id", ""), blocked)],
     ]
 
 

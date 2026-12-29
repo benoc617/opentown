@@ -7,5 +7,6 @@ data:
     {
       "schema": 1,
       "world_name": "My OpenTown world",
-      "public_address": ""
+      "public_address": "",
+      "game_center": { "bundle_ids": [] }
     }

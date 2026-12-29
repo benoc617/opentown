@@ -4,8 +4,10 @@ import contextlib
 import json
 import secrets
 import time
+from urllib.parse import quote
 
-from . import wire
+from . import manage, wire
+from .gamecenter import GameCenter
 from .limits import Window, source
 from .log import log
 from .store import HOMES, ID, Refused, clean_name, parse_save
@@ -24,6 +26,10 @@ class Visit:
         self.kick = asyncio.Event()
         self.reason = ""
         self.done = asyncio.Event()
+        # Set once the device has its Credential; `told` is the last Pending it was sent.
+        self.writer, self.told = None, None
+        # The last Roster sent, and when.
+        self.roster, self.reported = None, 0.0
 
     def end(self, reason):
         self.reason, self.leaving = reason, True
@@ -66,8 +72,14 @@ class Gateway:
         self.failures = Window(self.limits["failures_per_minute"], 60)
         self.joins = Window(self.limits["joins_per_minute"], 60)
         self.rejections = Window(1, 60)
+        self.decisions = Window(self.limits["joins_per_minute"], 60)
+        self.game_center = GameCenter(settings["game_center"])
+        # The admin operations, so a Decide is done and audited like any other; set by the app.
+        self.operations = None
         self.spending = set()
         self.closing = False
+        # Instructions from the game, carried out one at a time in the order they came.
+        self.orders, self.managing = asyncio.Lock(), set()
 
     def online(self):
         return [{"id": v.member["id"], "name": v.member["name"], "role": v.member["role"], "home": v.home + 1,
@@ -139,6 +151,16 @@ class Gateway:
             raise Refused("This is an OpenTown world server; join it from the server row of the game menu")
         return wire.read_enter(message[1])
 
+    def _spendable(self, code, address):
+        """The invite a code is for, or a refusal that counts against whoever guessed."""
+        number = self.world.find_invite(code)
+        if number in self.spending:
+            raise Refused("That invite is being used right now; try again")
+        if number is None:
+            self.failures.add(source(address))
+            raise Refused("That invite code is wrong, used up or out of date")
+        return number
+
     def _identify(self, hello, address):
         """Who this is, and the invite they are spending if any."""
         if self.failures.over(source(address)):
@@ -151,17 +173,151 @@ class Gateway:
                 raise Refused("This world doesn't know this device; ask for a new invite")
             return member, None
         if credential == wire.INVITE:
-            number = self.world.find_invite(hello["secret"])
-            if number in self.spending:
-                raise Refused("That invite is being used right now; try again")
-            if number is None:
-                self.failures.add(source(address))
-                raise Refused("That invite code is wrong, used up or out of date")
+            number = self._spendable(hello["secret"], address)
             return self.world.invitee(number, hello["name"]), number
+        if credential == wire.GAME_CENTER:
+            return self._signed_in(hello, address)
         if credential == wire.NO_CREDENTIAL and self.world.settings["access"] == "open":
-            return {"id": secrets.token_hex(16), "name": clean_name(hello["name"]) or "Guest", "role": "guest",
-                    "home": None, "banned": False}, None
+            return self._guest(hello), None
         raise Refused("This world is invite only")
+
+    @staticmethod
+    def _guest(hello):
+        return {"id": secrets.token_hex(16), "name": clean_name(hello["name"]) or "Guest", "role": "guest",
+                "home": None, "banned": False}
+
+    def _signed_in(self, hello, address):
+        """The member or guest a verified Game Center player is, with the invite that makes them one if any;
+        else a request to join."""
+        game_center = hello["player_id"]
+        if self.world.game_center_banned(game_center):
+            raise Refused("You are banned from this world")
+        member = self.world.game_center_member(game_center)
+        if member:
+            return member, None
+        if hello["invite"]:
+            number = self._spendable(hello["invite"], address)
+            return self.world.invitee(number, hello["name"]), number
+        if self.world.settings["access"] == "open":
+            return self._guest(hello), None
+        if not self.world.ask(game_center, hello["name"], address):
+            raise Refused("Still waiting for the owner to say yes")
+        log("join_request", address=address, player=clean_name(hello["name"]))
+        self.notify()
+        raise Refused("Asked to join. You'll get in once the owner says yes")
+
+    async def _verify(self, hello, address):
+        if self.failures.over(source(address)):
+            raise Refused("Too many failed attempts; wait a minute")
+        try:
+            await self.game_center.verify(hello["player_id"], hello["secret"])
+        except Refused:
+            if self.game_center.bundle_ids:
+                self.failures.add(source(address))
+            raise
+
+    def _decides(self, visit):
+        member = self.world.members.get(visit.member["id"])
+        return bool(member) and member["role"] in ("owner", "admin") and not member["banned"]
+
+    def notify(self):
+        """Sends online owners and admins the list of who is waiting, if they don't have it as it is now."""
+        message = wire.pending(self.world.requests())
+        for visit in self.visits.values():
+            if visit.writer and not visit.leaving and not visit.writer.is_closing() and visit.told != message and self._decides(visit):
+                visit.writer.write(message)
+                visit.told = message
+
+    def report(self):
+        """Sends each owner and admin the world as it now is, if it changed, at most once a second."""
+        now = time.monotonic()
+        for visit in self.visits.values():
+            if not visit.writer or visit.leaving or visit.writer.is_closing():
+                continue
+            if not self._decides(visit):
+                visit.roster = None
+                continue
+            if visit.roster and (now - visit.reported < 1 or visit.writer.transport.get_write_buffer_size() > BEHIND):
+                continue
+            message = wire.roster(manage.roster(self.operations, visit.member["id"]))
+            if message != visit.roster:
+                visit.writer.write(message)
+                visit.roster, visit.reported = message, now
+
+    @staticmethod
+    def _tell(visit, ok, message):
+        if not visit.writer.is_closing():
+            visit.writer.write(wire.told(ok, message))
+
+    def _manage(self, visit, action, target, value):
+        member = visit.member
+        if not self._decides(visit):
+            if self.rejections.take(member["id"]):
+                log("manage_ignored", "warning", player=member["name"], reason="not an owner or admin")
+        elif not self.decisions.take(member["id"]):
+            self._tell(visit, False, "Too many changes; wait a minute")
+        else:
+            # Apart from the connection, which some instructions close.
+            task = asyncio.ensure_future(self._carry_out(visit, action, target, value))
+            self.managing.add(task)
+            task.add_done_callback(self.managing.discard)
+
+    async def _carry_out(self, visit, action, target, value):
+        async with self.orders:
+            actor = self.world.members.get(visit.member["id"])
+            who = f"game {(actor or visit.member)['name']}"
+            try:
+                # Again, since it may have waited behind the one that demoted them.
+                if not self._decides(visit):
+                    raise Refused("Only an owner or admin can do that")
+                method, path, body, said = manage.plan(self.operations, actor, action, target, value)
+            except Refused as refusal:
+                self.operations.app.audit.record(who, f"manage {action[:32]}", detail={"target": target[:64], "value": value[:64]},
+                                                 result=f"refused: {refusal}"[:200])
+                self._tell(visit, False, str(refusal))
+                return
+            # These disconnect whoever asked, so they are answered first.
+            leaving = action == "restart-game" or (action == "kick" and target == actor["id"])
+            if leaving:
+                self._tell(visit, True, said)
+            ok = False
+            try:
+                code, reply = await self.operations.route(method, path, body, who)
+                ok = code == 200
+                if not ok:
+                    said = reply.get("error", "That didn't work")
+                elif action == "set" and target in ("walkers", "drivers") and reply.get("note"):
+                    said = "Saved. It takes effect when the town restarts"
+            except Refused as refusal:
+                said = str(refusal)
+            except Exception as problem:  # they are owed an answer whatever went wrong
+                log("manage_failed", "error", player=actor["name"], action=action, error=repr(problem)[:200])
+                said = "That didn't work"
+            if not leaving:
+                self._tell(visit, ok, said)
+
+    async def stop_managing(self):
+        for task in self.managing:
+            task.cancel()
+        await asyncio.gather(*self.managing, return_exceptions=True)
+
+    async def _decide(self, visit, request_id, approve):
+        member = visit.member
+        allowed = self.decisions.take(member["id"])
+        if allowed and self._decides(visit):
+            try:
+                self.world.request(request_id)
+                action = "approve" if approve else "decline"
+                await self.operations.route("POST", f"/v1/requests/{quote(request_id, safe='')}/{action}", {},
+                                            f"game {member['name']}")
+                return
+            except (Refused, OSError) as problem:
+                reason = str(problem)
+        else:
+            reason = "not an owner or admin" if allowed else "too many"
+        # Once a minute when over the limit, so a flood can't flood the log too.
+        if allowed or self.rejections.take(member["id"]):
+            log("decide_ignored", "warning", player=member["name"], reason=reason)
 
     def _place(self, member):
         """Picks a home, and any guest who has to make way. No awaiting here, so two can't take one place."""
@@ -195,6 +351,16 @@ class Gateway:
             raise Refused(f"This world runs game version {status['version']} and yours is {hello['version']}")
         if status.get("mapHash") and hello["map_hash"] != status["mapHash"]:
             raise Refused("Your copy of the game has a different map from this world")
+        if hello["credential"] == wire.GAME_CENTER:
+            # An invite code may follow the four lines of proof.
+            proof, code = hello["secret"], ""
+            if proof.count("\n") == 4:
+                proof, _, code = proof.rpartition("\n")
+            hello = dict(hello, secret=proof, invite=code)
+            await self._verify(hello, address)
+            # A restore may have shut the doors while Apple was being asked.
+            if self.closing:
+                raise Refused("The world is starting up; try again in a minute")
         member, invite = self._identify(hello, address)
         if member["banned"]:
             raise Refused("You are banned from this world")
@@ -245,17 +411,24 @@ class Gateway:
             if answer[0] == wire.REFUSE:
                 raise Refused(wire.Reader(answer[1]).text())
 
-            token = self.world.redeem(invite, member) if invite else ""
+            game_center = hello["player_id"] if hello["credential"] == wire.GAME_CENTER else ""
+            token = self.world.redeem(invite, member, game_center) if invite else ""
             if member["id"] in self.world.members:
                 visit.member = member = self.world.members[member["id"]]
                 member["last_seen"] = int(time.time())
                 self.world.save()
             writer.write(wire.credential(self.world.data["id"], self.world.data["name"], member["id"], member["role"], token))
+            visit.writer = writer
+            if invite:
+                # An owner may have just arrived.
+                self.operations.claim()
+            self.notify()
+            self.report()
             writer.write(wire.frame(*answer))
             log("joined", player=member["name"], id=member["id"], role=member["role"], home=visit.home + 1)
 
             down = asyncio.ensure_future(self._downstream(visit, game_reader, writer))
-            up = asyncio.ensure_future(self._upstream(reader, game_writer))
+            up = asyncio.ensure_future(self._upstream(visit, reader, game_writer))
             kicked = asyncio.ensure_future(visit.kick.wait())
             try:
                 finished, _ = await asyncio.wait([down, up, kicked], return_when=asyncio.FIRST_COMPLETED)
@@ -295,22 +468,30 @@ class Gateway:
         except (asyncio.TimeoutError, ConnectionError, OSError):
             pass
 
-    async def _upstream(self, reader, game_writer):
-        """Only well-formed Input ever reaches the game."""
+    async def _upstream(self, visit, reader, game_writer):
+        """Only well-formed Input ever reaches the game. Decide and Manage stop here."""
         second, spent = time.monotonic(), 0
         while True:
-            message = await asyncio.wait_for(wire.read_frame(reader, 128), self.limits["idle_seconds"])
+            message = await asyncio.wait_for(wire.read_frame(reader, wire.MANAGE_BYTES + 1), self.limits["idle_seconds"])
             if message is None:
                 return
             kind, body = message
-            if kind != wire.INPUT:
-                raise wire.BadMessage(f"unexpected message {kind}")
-            wire.check_input(body)
+            if kind != wire.MANAGE and len(body) >= 128:
+                raise wire.BadMessage("bad message length")
             if time.monotonic() - second >= 1:
                 second, spent = time.monotonic(), 0
             spent += len(body)
             if spent > INPUT_BYTES_PER_SECOND:
                 raise wire.BadMessage("sending too fast")
+            if kind == wire.DECIDE:
+                await self._decide(visit, *wire.read_decide(body))
+                continue
+            if kind == wire.MANAGE:
+                self._manage(visit, *wire.read_manage(body))
+                continue
+            if kind != wire.INPUT:
+                raise wire.BadMessage(f"unexpected message {kind}")
+            wire.check_input(body)
             game_writer.write(wire.frame(kind, body))
             await game_writer.drain()
 

@@ -29,6 +29,7 @@ there is no town to play in.
 - Install Unity's **Linux Dedicated Server Build Support** and build the server program.
 - Sign in to AWS and accept what it costs (`docs/vworld.md`, section 9: roughly $100 a month on ECS).
 - Choose a domain, if you want one, and point it at the server.
+- Set up Game Center on Apple's side (section 6).
 - Make the Cognito user pool and certificate, if you want the pages behind a load balancer.
 
 ## 1. Try it on your own machine
@@ -151,6 +152,7 @@ aws cloudformation describe-stacks --region REGION --stack-name opentown-world -
 | Parameter | Use |
 |---|---|
 | `WorldName` | The name a new world is given |
+| `GameCenterBundleIds=com.example.opentown` | Take Game Center sign-ins for that app (section 6) |
 | `PlayerCidr=YOUR.IP/32` | Only let that range reach the game port |
 | `CopyBackupsToS3=true` | A second container copies backups to an encrypted bucket; `S3BackupDays` keeps them (section 9) |
 | `ReadOnlyRoot=false` | If `execute-command` will not start a session |
@@ -294,18 +296,85 @@ kubectl -n opentown exec vworld-0 -- vworld status
 For the pages behind an ALB instead, set the `ui` settings in `docs/vworld.md` section 7 and add your
 own Ingress; no manifest is provided.
 
-## 6. Invite players
+## 6. Let players in
 
-Make yourself the owner first: on the **Invites** page, role `owner`, home 1. Then invite others. The
-link is shown once, works once unless you say otherwise, and expires in a week. Send it over something
-private.
+First link yourself as the owner, then run the world from the game menu. The pages and the command line
+stay as the backup, and are the **only** place ownership is changed.
 
-The same from a command line, where `vworld ...` means: through the `execute-command`, `kubectl exec`
+Others get in by **asking to join** (players with Game Center), which you approve, or with an **invite**.
+
+### Apple's side
+
+All **[owner]** and **[unverified]**.
+
+1. An app record in App Store Connect for the game's bundle id.
+2. Game Center turned on for that app (and the capability in the build).
+3. Each player's device signed in to Game Center.
+
+### Tell the server the bundle id
+
+It must be the one the game is built with (`OPENTOWN_BUNDLE_ID`). Without it Game Center sign-ins are
+refused. Several are separated by commas. The **Overview** page says whether it is on.
+
+| Where | Set |
+|---|---|
+| Docker | `VWORLD_GAME_CENTER_BUNDLE_IDS=com.example.opentown` before `docker compose ... up -d` |
+| ECS **[unverified]** | The stack parameter `GameCenterBundleIds=com.example.opentown` |
+| EKS **[unverified]** | `"game_center": { "bundle_ids": ["com.example.opentown"] }` in `configmap.yaml`, then apply and restart |
+
+The server must be able to reach `apple.com` hosts on TCP 443.
+
+### The first owner
+
+**[unverified]** with the game and with Game Center; the server's side is tested with a stand-in device.
+
+1. Set the bundle id first (above): without it a device signed in to Game Center is refused, link or
+   no link. Set `public_address` too (sections 4 and 5; `VWORLD_PUBLIC_ADDRESS`), or the link says
+   `YOUR-SERVER-ADDRESS`, which you have to replace by hand.
+2. Start the server.
+3. Get the **claim link**, from any of:
+   - the **Overview** page, which shows it while there is no owner;
+   - `vworld claim`;
+   - the file `claim.txt` in the data folder, for example
+     `docker compose -f Server/compose.yaml exec world cat /data/claim.txt`.
+4. On a device signed in to Game Center, open the game menu, paste the link under **World server** and
+   choose **Join**. You are now the owner, and the link is gone.
+
+Treat the link as a password: whoever uses it first owns the world.
+
+From then on, manage from the game menu: let people in, homes, roles, kicks and bans, the world's
+settings, backups and restarting the town (`docs/vworld.md`, section 7, has who may do what).
+
+A device without Game Center can use the same link; it then comes back by token, not by signing in.
+
+If you had already joined as an ordinary member, the link leaves you one: set your role to `owner` on
+the **Players** page instead.
+
+### Everyone else
+
+**[unverified]** from the game. They join once, which leaves a request, and you answer it from the game
+menu (or the **Players** page). The pages can also set a role while approving, or **Link** a request to
+a member who already exists, so they stop needing their token.
+
+The name shown is whatever their device says. Be sure it is them before you approve. A request lapses
+after 7 days; at most 20 wait, 2 from one address.
+
+To let someone in without approving them, send an invite: on the **Invites** page or with `vworld
+invite`. The link is shown once, works once unless you say otherwise, and expires in a week. Send it
+over something private. With Game Center on their device, the invite links it to their membership.
+
+### Changing who owns the world
+
+From the pages (**Players**, set role) or `vworld role NAME owner`; nothing in the game can do it. Make
+the new owner before demoting the old: the last owner cannot be demoted, banned or removed.
+
+From a command line, where `vworld ...` means: through the `execute-command`, `kubectl exec`
 or `docker compose ... exec world` line. These commands are **[verified]** in Docker.
 
 | Want | Command |
 |---|---|
-| The owner | `vworld invite YOUR-NAME --role owner --home 1` |
+| The owner's claim link | `vworld claim` |
+| Another owner | `vworld role Sam owner`, or `vworld invite NAME --role owner` |
 | A player, with a home | `vworld invite Sam --home 2`, or later `vworld home Sam 2` |
 | One code for several people | `vworld invite --uses 3` |
 | A new device, or lost access | `vworld invite --for Sam` |
@@ -314,6 +383,10 @@ or `docker compose ... exec world` line. These commands are **[verified]** in Do
 | Disconnect; ban | `vworld kick Sam`, `vworld ban Sam`, `vworld unban Sam` |
 | Ban an address | `vworld ban-address 203.0.113.7` |
 | Delete a member and character | `vworld remove Sam --yes` |
+| Who is asking to join | `vworld requests` |
+| Let them in; turn them down | `vworld approve ID --home 2`, `vworld decline ID`, `vworld decline ID --block` |
+| Join a request to an existing member | `vworld link Sam ID` |
+| Lift a block (ids are listed by `vworld status`) | `vworld unblock GAME_CENTER_ID` |
 | Let anyone visit as a guest | `vworld set access open` |
 | Fewer players | `vworld set max_players 2` |
 | Let players bring their own characters | `vworld set characters import` (or `bring`) |
@@ -519,8 +592,12 @@ kubectl -n opentown logs -f vworld-0
 | What you see | Likely cause | Do |
 |---|---|---|
 | "This world runs game version X and yours is Y" | Different builds | Section 7 |
+| "This world doesn't take Game Center sign-in" | No bundle id set | Section 6 |
+| "Game Center sign-in couldn't be checked" | Wrong bundle id, or Apple not reachable | Check the setting and the `game_center_key_failed` log line |
+| "That Game Center sign-in is out of date" | The device's or server's clock is wrong | Set the clock |
+| "Too many people are waiting to join" | 20 waiting, or 2 from that address | Approve or decline some |
 | "This world doesn't know this device" | Token lost, or the member was removed or re-invited | `vworld invite --for NAME` |
-| "That invite code is wrong, used up or out of date" | As it says | Make a new one |
+| "That invite code is wrong, used up or out of date" | As it says | Make a new one; for the owner's, `vworld claim` |
 | "That world is full" | Four on, or the free homes are assigned to others | `vworld status`; `vworld home NAME none` |
 | "Your home is in use by ..." | Two members share a home | Wait, or move one |
 | "The world is starting up" | Game not ready | Read the logs for `game_exited` or `game_hung` |

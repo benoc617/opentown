@@ -24,7 +24,7 @@ namespace OpenTown.Tests
             // A port of the tests' own, so they never meet a real game running on this machine.
             Session.Port = Session.DefaultPort + 50;
             // No world servers are remembered between tests, and none are written to the real list.
-            (Game.Server, Worlds.File) = (null, null);
+            (Game.Server, Worlds.File, GameCenter.Fake, Game.Signed) = (null, null, null, null);
             Worlds.Reset();
             // Saving is off unless a test asks for it, so nothing here touches real characters.
             Saves.Folder = null;
@@ -43,7 +43,7 @@ namespace OpenTown.Tests
         {
             foreach (var other in Object.FindObjectsByType<Game>()) Object.DestroyImmediate(other.gameObject);
             if (Saves.Folder != null && System.IO.Directory.Exists(Saves.Folder)) System.IO.Directory.Delete(Saves.Folder, true);
-            (Saves.Folder, Game.Server) = (null, null);
+            (Saves.Folder, Game.Server, GameCenter.Fake) = (null, null, null);
             base.TearDown();
         }
 
@@ -1595,6 +1595,77 @@ namespace OpenTown.Tests
             Assert.That((player.Cash, player.Home.Owns(Upgrade.TV), player.Panel.Title, Saves.All().Single().Cash), Is.EqualTo((Player.StartingCash, false, "Choose a character", Player.StartingCash + 100)));
             yield return Tap(keys.enterKey);
             Assert.That((player.Cash, player.Home.Owns(Upgrade.TV), player.Panel), Is.EqualTo((Player.StartingCash + 100, true, (Panel)null)));
+        }
+
+        [UnityTest]
+        public IEnumerator GameCenterSaysWhoIsJoiningAndAnOwnerAnswersThoseWhoAsk()
+        {
+            var door = Session.Port + 9;
+            var gate = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, door);
+            gate.Start();
+            // Game Center takes a moment to answer, as the real one does.
+            var asked = 0;
+            GameCenter.Fake = () => ++asked < 3 ? null : "ok\nT:abc\nSam G\nhttps://static.gc.apple.com/key.cer\n1700000000000\nc2FsdA==\nc2lnbg==";
+            game.JoinWorld(Worlds.Link($"127.0.0.1:{door}", tls: false));
+            for (var frame = 0; frame < 6; frame++) yield return null;
+            var device = Object.FindObjectsByType<Game>(FindObjectsSortMode.None).Single(found => found.IsClient);
+            var outside = gate.AcceptTcpClient();
+            try
+            {
+                var sent = new System.IO.BinaryReader(outside.GetStream());
+                Assert.That((sent.ReadInt32() > 0, sent.ReadByte(), sent.ReadInt32(), sent.ReadString(), sent.ReadByte(), sent.ReadString(), sent.ReadString(), sent.ReadString()),
+                    Is.EqualTo((true, Session.Enter, Session.Version, "", (byte)3, "T:abc", "https://static.gc.apple.com/key.cer\n1700000000000\nc2FsdA==\nc2lnbg==", "Sam G")));
+                sent.ReadString();
+
+                // The world says this player owns it, and that someone is asking to come in.
+                void Send(byte kind, System.Action<System.IO.BinaryWriter> fields)
+                {
+                    using var memory = new System.IO.MemoryStream();
+                    using var writer = new System.IO.BinaryWriter(memory);
+                    writer.Write(0);
+                    writer.Write(kind);
+                    fields(writer);
+                    var bytes = memory.ToArray();
+                    System.BitConverter.GetBytes(bytes.Length - 4).CopyTo(bytes, 0);
+                    outside.GetStream().Write(bytes, 0, bytes.Length);
+                }
+                Send(Session.Credential, writer =>
+                {
+                    foreach (var word in new[] { "w1", "Test world", "p1", "owner", "" }) writer.Write(word);
+                });
+                Send(Session.Pending, writer =>
+                {
+                    writer.Write(1);
+                    writer.Write("r1");
+                    writer.Write("Robin");
+                });
+                for (var frame = 0; frame < 5; frame++) yield return null;
+                var world = Worlds.At($"127.0.0.1:{door}");
+                Assert.That((device.Net.Standing, device.Net.Requests.Single(), world?.name, world?.token), Is.EqualTo(("owner", ("r1", "Robin"), "Test world", "")));
+
+                device.Net.Answer("r1", true);
+                yield return null;
+                Assert.That((device.Net.Requests.Count, sent.ReadInt32() > 0, sent.ReadByte(), sent.ReadString(), sent.ReadBoolean()), Is.EqualTo((0, true, Session.Decide, "r1", true)));
+
+                // The world describes itself to its owner, who changes a member's home from the menu and is told how it went.
+                Send(Session.RosterMessage, writer => writer.Write("{\"world\": \"Test world\", \"access\": \"invite\", \"characters\": \"world\", \"max_players\": 4, \"walkers\": 60, \"drivers\": 14, \"restart_needed\": false, \"members\": [{\"id\": \"m2\", \"name\": \"Robin\", \"role\": \"member\", \"home\": 0, \"online\": true, \"banned\": false, \"you\": false}], \"requests\": []}"));
+                for (var frame = 0; frame < 3; frame++) yield return null;
+                var panel = Panels.Member(device, device.Mine, "m2");
+                panel.Rows().Single(row => row.Label == "Home").Change(1);
+                Send(Session.Told, writer =>
+                {
+                    writer.Write(true);
+                    writer.Write("Robin has home 1");
+                });
+                for (var frame = 0; frame < 3; frame++) yield return null;
+                Assert.That((sent.ReadInt32() > 0, sent.ReadByte(), sent.ReadString(), sent.ReadString(), sent.ReadString(), panel.Rows().Select(row => (row.Label, row.Value)).First()),
+                    Is.EqualTo((true, Session.Manage, "home", "m2", "1", ("Robin", "Robin has home 1"))));
+            }
+            finally
+            {
+                outside.Close();
+                gate.Stop();
+            }
         }
 
         [UnityTest]
