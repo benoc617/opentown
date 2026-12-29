@@ -100,6 +100,22 @@ xcrun devicectl device install app --device <identifier> /tmp/opentown-ios-devic
 xcrun devicectl device process launch --device <identifier> <your.bundle.id>
 ```
 
+To measure on a device, start the game attached with its statistics readout on. Every five seconds
+it logs the frame rate, the worst frame, memory, and how much is in the town; the first line gives the
+town's size. The device must be unlocked, and ending the command closes the game:
+
+```bash
+xcrun devicectl device process launch --console --terminate-existing --environment-variables '{"OPENTOWN_STATS":"1"}' --device <identifier> <your.bundle.id>
+```
+
+On a Mac the same readout is `-stats` on the command line, in `Player.log`. Crash and
+memory-pressure reports are listed with `xcrun devicectl device info files --device <identifier>
+--domain-type systemCrashLogs`.
+
+First readings, 28 December 2026, iPad mini (A17 Pro) at 2266 x 1488: about 8 seconds to the first
+frame; a steady 60 frames a second from the home through The Port to Columbia and Broadway, one
+player, 136 townspeople and 33 vehicles; 320 MB in use and flat; one 250 ms hitch in two minutes.
+
 Unity writes the bundle ID and team ID into `ProjectSettings/ProjectSettings.asset` whenever it
 exports for iOS. Put the file back before committing:
 

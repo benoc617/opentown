@@ -65,7 +65,7 @@ namespace OpenTown
         public static string Notice;
         /// The saved character to carry straight on as when the next game starts, after visiting another town.
         public static string Resume;
-        static bool hostAtStart;
+        static bool hostAtStart, stats;
         public TownLayout Layout { get; private set; }
         /// True while the pointer is captured for looking around, not free to click.
         public bool MouseHeld { get; private set; }
@@ -85,6 +85,9 @@ namespace OpenTown
             // "-host" opens the town to other devices from the start; "-join <address>" starts in someone else's.
             var options = System.Environment.GetCommandLineArgs();
             hostAtStart = System.Array.IndexOf(options, "-host") >= 0;
+            // "-stats", or OPENTOWN_STATS=1 where arguments don't reach the game (iOS), logs frame rate and memory
+            // every few seconds, for measuring on a device with no profiler.
+            stats = System.Array.IndexOf(options, "-stats") >= 0 || System.Environment.GetEnvironmentVariable("OPENTOWN_STATS") == "1";
             var join = System.Array.IndexOf(options, "-join");
             if (join >= 0 && join + 1 < options.Length) Joining = (options[join + 1], "");
             if (FindAnyObjectByType<Game>() == null) new GameObject("Game").AddComponent<Game>();
@@ -126,7 +129,9 @@ namespace OpenTown
         void Awake()
         {
             foreach (var other in FindObjectsByType<Camera>()) other.gameObject.SetActive(false);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             Layout = Town.Create(transform);
+            if (stats) Debug.Log($"STATS town built in {clock.Elapsed.TotalSeconds:0.0} s: {GetComponentsInChildren<Renderer>().Length} renderers, {GetComponentsInChildren<Collider>().Length} colliders");
 
             foreach (var (kind, position, turn, spot) in Layout.Displays)
             {
@@ -284,8 +289,27 @@ namespace OpenTown
                 lamp.enabled = watching.Any(player => player != null && (player.transform.position - lamp.transform.position).sqrMagnitude < LampRange * LampRange);
         }
 
+        const float StatsEvery = 5;
+        float statsSince, slowest;
+        int frames;
+
+        /// Every few seconds: average and worst frame, memory in use, and how much there is to draw and move.
+        void Report()
+        {
+            if (!stats) return;
+            frames++;
+            statsSince += Time.unscaledDeltaTime;
+            slowest = Mathf.Max(slowest, Time.unscaledDeltaTime);
+            if (statsSince < StatsEvery) return;
+            var where = Mine != null ? Mine.transform.position : Vector3.zero;
+            Debug.Log($"STATS {frames / statsSince:0} fps, worst frame {slowest * 1000:0} ms, {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() >> 20} MB allocated, " +
+                $"{System.GC.GetTotalMemory(false) >> 20} MB managed, {Players.Count} players, {Townspeople.Count} people, {Vehicles.Count} vehicles, at ({where.x:0}, {where.z:0}), {Screen.width}x{Screen.height}");
+            (frames, statsSince, slowest) = (0, 0, 0);
+        }
+
         void Update()
         {
+            Report();
             SwitchLamps();
             Net.Tick();
             if (IsClient)
