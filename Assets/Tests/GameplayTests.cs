@@ -22,7 +22,10 @@ namespace OpenTown.Tests
             base.Setup();
             keys = InputSystem.AddDevice<Keyboard>();
             // A port of the tests' own, so they never meet a real game running on this machine.
-            (Session.Port, Session.RelayPort) = (Session.DefaultPort + 50, Session.DefaultPort + 150);
+            Session.Port = Session.DefaultPort + 50;
+            // No world servers are remembered between tests, and none are written to the real list.
+            (Game.Server, Worlds.File) = (null, null);
+            Worlds.Reset();
             // Saving is off unless a test asks for it, so nothing here touches real characters.
             Saves.Folder = null;
             foreach (var old in Object.FindObjectsByType<Game>()) Object.DestroyImmediate(old.gameObject);
@@ -40,7 +43,7 @@ namespace OpenTown.Tests
         {
             foreach (var other in Object.FindObjectsByType<Game>()) Object.DestroyImmediate(other.gameObject);
             if (Saves.Folder != null && System.IO.Directory.Exists(Saves.Folder)) System.IO.Directory.Delete(Saves.Folder, true);
-            Saves.Folder = null;
+            (Saves.Folder, Game.Server) = (null, null);
             base.TearDown();
         }
 
@@ -1577,27 +1580,83 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
-        public IEnumerator ATownIsJoinedThroughARelayByItsCode()
+        public IEnumerator AWorldServersTownAdmitsWhoTheServerSendsIn()
         {
-            const string python = "/usr/bin/python3";
-            if (!System.IO.File.Exists(python)) Assert.Ignore("needs python3 to run the relay");
-            var script = System.IO.Path.Combine(Application.dataPath, "../Tools/relay.py");
-            var relay = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(python, $"\"{script}\" --port {Session.RelayPort}") { UseShellExecute = false });
+            Assert.That(new[] { Worlds.Parse("Play.Example.com"), Worlds.Parse("opentown://play.example.com:4000/?fp=AB12&invite=ABCDE-FGHJK&tls=off"), Worlds.Parse("not a host!") },
+                Is.EqualTo(new (string, int, string, string, bool)?[] { ("play.example.com", Session.DefaultPort, "", "", true), ("play.example.com", 4000, "ab12", "ABCDE-FGHJK", false), null }));
+
+            // The town a world server runs: nobody at this machine, heard only by the server beside it, and a heartbeat on disk.
+            var status = System.IO.Path.Combine(Application.temporaryCachePath, "vworld-status.json");
+            System.IO.File.Delete(status);
+            Object.DestroyImmediate(game.gameObject);
+            Game.Server = new ServerConfig { port = Session.Port, bind = "127.0.0.1", status = status, frameRate = 60 };
+            var town = new GameObject("Town").AddComponent<Game>();
+            yield return new WaitForSeconds(1.2f);
+            Assert.That((town.Dedicated, town.Players.Count, town.Net.Role, System.IO.File.ReadAllText(status)),
+                Is.EqualTo((true, 0, NetRole.Host, $"{{\"version\": {Session.Version}, \"map\": \"default\", \"mapHash\": \"\", \"players\": 0}}")));
+
+            // A device comes to the server's door with an invite. The gateway here does what the real one does:
+            // reads its Enter, tells the town to admit it to the third home, tells the device who it is, then passes bytes along.
+            var door = Session.Port + 7;
+            var gate = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, door);
+            gate.Start();
+            var character = new CharacterSave { Id = "visitor", Look = new Appearance { Name = "Visitor" }, Closet = Looks.Starter(1), Worn = Looks.Starter(1), Cash = 44 };
+            Game.Joining = (Worlds.Link($"127.0.0.1:{door}", "ABCDE-FGHJK", tls: false), JsonUtility.ToJson(character));
+            var device = new GameObject("Device").AddComponent<Game>();
+            yield return null;
+            var outside = gate.AcceptTcpClient();
+            var inside = new System.Net.Sockets.TcpClient("127.0.0.1", Session.Port);
             try
             {
-                yield return new WaitForSeconds(1.5f);
-                game.Net.Host(true);
-                Assert.That((game.Net.Publish("127.0.0.1"), (game.Net.Code ?? "").Length), Is.EqualTo((true, 5)));
+                byte[] Frame(byte kind, System.Action<System.IO.BinaryWriter> fields)
+                {
+                    using var memory = new System.IO.MemoryStream();
+                    using var writer = new System.IO.BinaryWriter(memory);
+                    writer.Write(0);
+                    writer.Write(kind);
+                    fields(writer);
+                    var bytes = memory.ToArray();
+                    System.BitConverter.GetBytes(bytes.Length - 4).CopyTo(bytes, 0);
+                    return bytes;
+                }
+                void Pass(System.Net.Sockets.TcpClient from, System.Net.Sockets.TcpClient to)
+                {
+                    if (from.Available == 0) return;
+                    var bytes = new byte[from.Available];
+                    to.GetStream().Write(bytes, 0, from.GetStream().Read(bytes, 0, bytes.Length));
+                }
 
-                // Neither side connects to the other: both dial the relay, which pairs them by the town's code.
-                Game.Joining = ($"{game.Net.Code.ToLowerInvariant()}@127.0.0.1", "");
-                var device = new GameObject("Device").AddComponent<Game>();
-                yield return new WaitForSeconds(1.5f);
-                Assert.That((game.Players.Count, device.IsClient, device.Mine?.Index, device.Players.Count), Is.EqualTo((2, true, (int?)1, 2)));
+                var asked = new System.IO.BinaryReader(outside.GetStream());
+                var (length, kind, version, map, credential, id, secret, name, save) = (asked.ReadInt32(), asked.ReadByte(), asked.ReadInt32(), asked.ReadString(), asked.ReadByte(), asked.ReadString(), asked.ReadString(), asked.ReadString(), asked.ReadString());
+                Assert.That((kind, version, credential, id, secret, name), Is.EqualTo((Session.Enter, Session.Version, (byte)2, "", "ABCDE-FGHJK", "Visitor")));
+                inside.GetStream().Write(Frame(Session.Admit, writer =>
+                {
+                    writer.Write(version);
+                    writer.Write((sbyte)2);
+                    writer.Write(save);
+                }));
+                outside.GetStream().Write(Frame(Session.Credential, writer =>
+                {
+                    foreach (var word in new[] { "w1", "Test world", "p1", "member", "tok-123" }) writer.Write(word);
+                }));
+                for (var waited = 0f; waited < 2; waited += Time.unscaledDeltaTime)
+                {
+                    Pass(inside, outside);
+                    Pass(outside, inside);
+                    yield return null;
+                }
+
+                var guest = town.Players.Single();
+                Assert.That((guest.Index, guest.Look.Name, guest.Cash, device.IsClient, device.Mine?.Index), Is.EqualTo((2, "Visitor", 44, true, (int?)2)));
+                var world = Worlds.At($"127.0.0.1:{door}");
+                Assert.That((world?.name, world?.playerId, world?.token), Is.EqualTo(("Test world", "p1", "tok-123")), "the device remembers who it is there, for next time");
+                Assert.That(System.IO.File.ReadAllText(status), Does.Contain("\"players\": 1"));
             }
             finally
             {
-                if (!relay.HasExited) relay.Kill();
+                outside.Close();
+                inside.Close();
+                gate.Stop();
             }
         }
 

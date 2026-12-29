@@ -1,0 +1,106 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+
+namespace OpenTown
+{
+    /// What a world server tells the game it runs, when started with `-vworld -config <file>`: where to listen,
+    /// where to write its heartbeat, and how busy to make the town.
+    [Serializable]
+    public class ServerConfig
+    {
+        public int port, frameRate, walkers, drivers;
+        public string bind, status, map;
+    }
+
+    /// A world server this device has been let into: where it is, who we are there, and the certificate it showed.
+    [Serializable]
+    public class World
+    {
+        public string address, worldId, name, playerId, token, fingerprint;
+    }
+
+    /// The world servers this device remembers, kept in one file beside the saves.
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
+    public static partial class Worlds
+    {
+        public const string Scheme = "opentown://";
+
+        [Serializable]
+        class Book
+        {
+            public List<World> worlds = new();
+        }
+
+        /// Where the list is kept, or null to keep it only while the game runs. Tests leave it null.
+        public static string File;
+        static Book book;
+
+        public static List<World> All => (book ??= Read()).worlds;
+
+        public static World At(string address) => All.Find(world => world.address == address);
+
+        public static void Remember(World world)
+        {
+            All.RemoveAll(known => known.address == world.address);
+            All.Add(world);
+            Write();
+        }
+
+        public static void Forget(string address)
+        {
+            All.RemoveAll(known => known.address == address);
+            Write();
+        }
+
+        /// Clears what is held in memory, so the file is read afresh. For tests.
+        public static void Reset() => book = null;
+
+        static Book Read()
+        {
+            try
+            {
+                if (File != null && System.IO.File.Exists(File)) return JsonUtility.FromJson<Book>(System.IO.File.ReadAllText(File)) ?? new Book();
+            }
+            catch (Exception problem) when (problem is IOException or ArgumentException or UnauthorizedAccessException)
+            {
+                Debug.LogWarning($"Couldn't read the list of world servers: {problem.Message}");
+            }
+            return new Book();
+        }
+
+        static void Write()
+        {
+            if (File == null) return;
+            try
+            {
+                System.IO.File.WriteAllText(File, JsonUtility.ToJson(book, true));
+            }
+            catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
+            {
+                Debug.LogWarning($"Couldn't keep the list of world servers: {problem.Message}");
+            }
+        }
+
+        /// A link to a world server from its parts.
+        public static string Link(string address, string invite = "", string pin = "", bool tls = true) =>
+            $"{Scheme}{address}/?" + string.Join("&", new[] { pin.Length > 0 ? $"fp={pin}" : null, invite.Length > 0 ? $"invite={invite}" : null, tls ? null : "tls=off" }.Where(part => part != null));
+
+        /// Reads a world server's address as typed (`host` or `host:port`) or as an invite link, which can also
+        /// carry the certificate's fingerprint, an invite code, and `tls=off` for testing. Null if it makes no sense.
+        public static (string host, int port, string pin, string invite, bool tls)? Parse(string text)
+        {
+            text = (text ?? "").Trim();
+            if (text.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase)) text = text[Scheme.Length..];
+            var (place, query) = text.IndexOf('?') is var mark and >= 0 ? (text[..mark], text[(mark + 1)..]) : (text, "");
+            var parts = place.TrimEnd('/').Split(':');
+            var port = Session.DefaultPort;
+            if (parts.Length > 2 || parts[0].Length is 0 or > 128 || parts[0].Any(letter => !(char.IsLetterOrDigit(letter) || letter is '.' or '-'))) return null;
+            if (parts.Length == 2 && (!int.TryParse(parts[1], out port) || port is < 1 or > 65535)) return null;
+            string Value(string key) => query.Split('&').Select(pair => pair.Split('=')).Where(pair => pair.Length == 2 && pair[0] == key).Select(pair => Uri.UnescapeDataString(pair[1])).FirstOrDefault() ?? "";
+            return (parts[0].ToLowerInvariant(), port, Value("fp").ToLowerInvariant(), Value("invite"), Value("tls") != "off");
+        }
+    }
+}

@@ -74,7 +74,8 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Sound.cs` — sound effects (`Sfx`), synthesised on first use; `Sound.Play(kind, place)` for events, `Sound.Loop` for engines. Only the first player's camera listens.
   - `Wire.cs` — the pieces under online play: `Wire` (reading and writing the shapes that are sent), `Link` (one framed TCP connection), `Peer` (a player on another device as the host sees them) and `Beat` (the pace a copy glides at between updates).
   - `Palette.cs` — the colours more than one builder uses (asphalt, paving, grass, steel and so on). Take a shared colour from here; keep one-off colours local.
-  - `Net.cs`, `PlayerNet.cs` — online play. The host runs the whole town; a joining device (`Game.Joining`) builds the same town, sends its `Controls`, and draws what the host describes 20 times a second. On that device every character and vehicle is a `Puppet` moved by `Mirror`, which reads exactly what the matching `Describe` wrote. TCP on port 47600; hosts announce themselves by UDP broadcast on 47601. For players on other networks, `Tools/relay.py` (run on a machine both can reach, port 47700) pairs a host and a joiner by a five-letter code and then only copies bytes; `Session.Publish` and a `CODE@relay` join address use it. `Session.Version` must go up whenever what is sent changes.
+  - `Net.cs`, `PlayerNet.cs` — online play. The host runs the whole town; a joining device (`Game.Joining`) builds the same town, sends its `Controls`, and draws what the host describes 20 times a second. On that device every character and vehicle is a `Puppet` moved by `Mirror`, which reads exactly what the matching `Describe` wrote. TCP on port 47600; hosts announce themselves by UDP broadcast on 47601 for others on the same network. Over the internet a town belongs to a world server (`Server/`, `docs/vworld.md`): a device sends it `Enter` over TLS with a token or an invite, and the server tells its town to `Admit` the player. `Session.Version` must go up whenever what is sent changes.
+  - `Worlds.cs` — `ServerConfig` (what a world server hands the game it starts with `-vworld -config <file>`), and `Worlds`, the servers this device has joined: address, who it is there, its token and the certificate it showed, in `Worlds.json` beside the saves. `Worlds.Parse` reads an address or an `opentown://` invite link.
   - `TouchPad.cs` — on-screen stick and buttons for a touchscreen, named for what they do.
   - `Jobs.cs` — `TaxiService` (fares for whoever drives a taxi) and `DeliveryJob` (timed rounds to `TownLayout.Addresses`; parcels from the post office, pizzas from the diner).
   - `Missions.cs` — `Mission` (title, reward, optional time limit, a list of `Step`s made afresh each run) and `Missions`, which runs one per player from the notice board in the park (`Missions.Board`). Each mission opens when the one before is done; finished ids are saved with the character. A new mission is an entry in `Missions.Write`; `Lend` ties a summoned person or vehicle to the mission's life.
@@ -82,7 +83,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Blast.cs` — the explosion effect. `Game.Explode` applies the damage; `Game.Upkeep` keeps the town stocked.
   - `Controls.cs` — reads gamepad and keyboard directly.
 - `Assets/Editor/Builder.cs` — `Builder.IosSimulator` and `Builder.IosDevice`, the iOS build entry points the `unity` CLI calls.
-- `Tools/` — `relay.py` (the relay for play across networks) and `osm_import.py` (the map importer). `MapData/` holds the importer's inputs.
+- `Tools/` — `osm_import.py` (the map importer) and `roof_colours.py`. `MapData/` holds the importer's inputs.
 - `Assets/Tests/` — PlayMode tests that drive real input through `InputTestFixture`.
 - `Assets/Scenes/SampleScene.unity` — template scene; the game does not depend on its contents.
 
@@ -123,6 +124,8 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - The auto shop is a safe zone like the workplaces, so a test must damage a vehicle before placing it there.
 - A new `VehicleKind` goes at the end of the enum (saves store the number), and tests' `Parked` needs a bay for it.
 - A parked vehicle's origin rests about 5 cm below the ground, so a zone that vehicles are tested against must start below y = 0 (`AutoShop.Zone`).
+- `Game.Dedicated` is a world server's town: no local player (`Mine` is null, so guard it), no saves, no beacon, loopback only, and it accepts `Admit` but never `Hello`. A player's own town is the reverse and must ignore `Admit`, or a device on the network could choose its home.
+- A device pins a world server's certificate by its SHA-256: from the invite link, or the first one seen. A different one later is refused, not accepted.
 - Anything a player sees that the host decides must be written in a `Describe` and read in the matching `Mirror`, in the same order, or a joined device shows stale or garbled state. New HUD state goes in `Player.DescribeHud`.
 - Anything a player is busy with (shift, fare, round, mission) tells them through `Player.Instruct(by, title, task, quit, progress, until)` and clears it with `Dismiss(by)`. That one `Briefing` draws both the box at the side and the status line with its clock; never write those strings by hand. Pass `yields: true` for background work, as missions do.
 - A player's vehicle is slowed by grass and sand in proportion to the wheels off the paving (`Vehicle.Grip`, `TownLayout.IsPaved`). What counts as paved is collected at start-up from every flat, non-green slab on the ground, so a new lot or path is paved just by being built. Tests set `game.RoughGround = false` in `Setup` because they drive across country.
@@ -157,7 +160,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 | Auto shop menu (stopped inside, in your own vehicle) | I | D-pad up |
 | Sit (bench, chair, couch); again to stand | Enter | Y |
 | Panels (mirror, wardrobe, clothes store, characters) | W / S choose, A / D change, Enter select; or click a row | Stick, Y |
-| Game menu: let others join, join a town on the network, display, credits, save and quit | Tab, or click the cog (top right) when the pointer is free | Start |
+| Game menu: let others join, join a town on the network or a world server, display, credits, save and quit | Tab, or click the cog (top right) when the pointer is free | Start |
 | Free or recapture the mouse pointer | Esc, then click | |
 
 ## Status
@@ -188,7 +191,7 @@ A save is one character: looks, clothes, cash, what they carry, home upgrades an
 
 Benches in the park and along the shore, chairs at desks and diner tables, and the couch can be sat on; from the home's desk chair the computer's list is in reach. Townspeople passing a free bench in their own block sometimes rest on it (`Game.RestChance`, `RestTime`). Each vehicle for sale has its price floating over it.
 
-Online: from the game menu a town can be opened to others on the same network, who see it listed in their own menu (or type its address) and join with their current character. Up to four players in all, each in their own home; a joined device keeps its own character's save. Launching with `-host` opens the town at once and `-join <address>` starts in someone else's. On a touchscreen (iPad, iPhone) a stick, look-drag and labelled buttons replace the keys, and panel rows and the map take taps.
+Online: from the game menu a town can be opened to others on the same network, who see it listed in their own menu (or type its address) and join with their current character. Over the internet, the menu's "World server" row takes a server's address or an invite link, and "Invite code" the code its owner gave; after the first visit the world is listed by name and needs neither. Up to four players in all, each in their own home; a joined device keeps its own character's save. Launching with `-host` opens the town at once and `-join <address>` starts in someone else's. On a touchscreen (iPad, iPhone) a stick, look-drag and labelled buttons replace the keys, and panel rows and the map take taps.
 
 More work: driving a taxi (one waits at the rank by the vehicle store; they are also for sale) finds fares waiting at a kerb, marked on the map, and pays $20 plus 15 cents a metre on arrival. A parcel round from the post office or a pizza round from the diner gives four deliveries and four minutes: $30 a door and a bonus for time left. The sea gives fish ($20) and now and then tuna ($80); the river trout ($30) and pike ($60); the lake bass ($35) and catfish ($70).
 
@@ -208,7 +211,7 @@ While driving, the HUD shows speed in mph and a bar for the vehicle's condition.
 
 Deferred ideas live in `TODO.md`. `docs/cambridge-plan.md` is the plan for attaching Central Square and The Port (Cambridge, Massachusetts) south of the grid. `docs/world-model.md` is the audit of how the town is defined and the agreed direction toward a data-driven map and an OpenStreetMap import.
 
-Not done yet: tvOS and Windows builds, a relay server actually deployed for internet play (the relay and the game's side of it exist and are tested locally), missions with a story or characters, planes, music, real art. Product name, company name and bundle ID are placeholders. The Apple team ID and bundle ID are not checked in: set `OPENTOWN_APPLE_TEAM` and `OPENTOWN_BUNDLE_ID` before building for a real device, and put `ProjectSettings.asset` back afterwards (see `docs/runbook.md`).
+Not done yet: tvOS and Windows builds, a world server actually deployed for internet play (the game's side is done and tested against a stand-in gateway; the server needs a Linux build of the game), missions with a story or characters, planes, music, real art. Product name, company name and bundle ID are placeholders. The Apple team ID and bundle ID are not checked in: set `OPENTOWN_APPLE_TEAM` and `OPENTOWN_BUNDLE_ID` before building for a real device, and put `ProjectSettings.asset` back afterwards (see `docs/runbook.md`).
 
 ## Only the user can
 

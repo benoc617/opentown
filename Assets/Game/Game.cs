@@ -42,14 +42,21 @@ namespace OpenTown
         public const string Home = "https://github.com/benoc617/opentown";
         /// The address typed into the game menu for joining a town directly.
         public string JoinAddress = "";
-        /// A relay server for playing with people on other networks; kept between runs.
-        public string RelayAddress
+        /// The world server last typed into the game menu, for playing over the internet; kept between runs.
+        public string ServerAddress
         {
-            get => relayAddress ??= PlayerPrefs.GetString("relay", "");
-            set => PlayerPrefs.SetString("relay", relayAddress = value.Trim());
+            get => serverAddress ??= PlayerPrefs.GetString("server", "");
+            set => PlayerPrefs.SetString("server", serverAddress = value.Trim());
         }
 
-        string relayAddress;
+        string serverAddress;
+        /// An invite code typed into the game menu, used once to get into a world server.
+        public string InviteCode = "";
+
+        /// Set when the game was started by a world server to be its town: nobody plays at this machine.
+        public static ServerConfig Server;
+        /// True for a world server's town. A device playing in one is not that, whatever else is set.
+        public bool Dedicated => Server != null && !IsClient;
 
         /// How solid the on-screen display is drawn, from 0.2 to 1; kept between runs.
         public float HudOpacity
@@ -85,11 +92,21 @@ namespace OpenTown
             // "-host" opens the town to other devices from the start; "-join <address>" starts in someone else's.
             var options = System.Environment.GetCommandLineArgs();
             hostAtStart = System.Array.IndexOf(options, "-host") >= 0;
+            Worlds.File = System.IO.Path.Combine(Application.persistentDataPath, "Worlds.json");
+            // "-vworld -config <file>" is how a world server starts the game as its town: no one plays here,
+            // nothing is saved here, and the server says where to listen and how fast to run.
+            var config = System.Array.IndexOf(options, "-config");
+            if (System.Array.IndexOf(options, "-vworld") >= 0 && config >= 0 && config + 1 < options.Length)
+            {
+                Server = JsonUtility.FromJson<ServerConfig>(System.IO.File.ReadAllText(options[config + 1]));
+                (Saves.Folder, Worlds.File, hostAtStart, Session.Port) = (null, null, false, Server.port);
+                Application.targetFrameRate = Server.frameRate > 0 ? Server.frameRate : 30;
+            }
             // "-stats", or OPENTOWN_STATS=1 where arguments don't reach the game (iOS), logs frame rate and memory
             // every few seconds, for measuring on a device with no profiler.
             stats = System.Array.IndexOf(options, "-stats") >= 0 || System.Environment.GetEnvironmentVariable("OPENTOWN_STATS") == "1";
             var join = System.Array.IndexOf(options, "-join");
-            if (join >= 0 && join + 1 < options.Length) Joining = (options[join + 1], "");
+            if (join >= 0 && join + 1 < options.Length && Server == null) Joining = (options[join + 1], "");
             if (FindAnyObjectByType<Game>() == null) new GameObject("Game").AddComponent<Game>();
         }
 
@@ -172,13 +189,15 @@ namespace OpenTown
                 Layout.Sea.Puppet = true;
                 return;
             }
-            SyncPlayers();
-            Populate(Walkers, Drivers);
+            // A world server's town has nobody at this machine, and is as busy as the server asks.
+            if (!Dedicated) SyncPlayers();
+            if (Dedicated) Populate(Server.walkers, Server.drivers);
+            else Populate(Walkers, Drivers);
             // A rowboat anyone may take waits at each river dock and on the lake.
             foreach (var mooring in Layout.Moorings) Vehicle.Spawn(this, VehicleKind.Rowboat, mooring, 0);
-            if (Notice != null) Mine.Say(Notice);
+            if (Notice != null && Mine != null) Mine.Say(Notice);
             Notice = null;
-            if (hostAtStart) Net.Host(true);
+            if (hostAtStart || Dedicated) Net.Host(true);
             hostAtStart = false;
         }
 
@@ -191,10 +210,7 @@ namespace OpenTown
         {
             SaveAll();
             Resume = Mine.SaveId;
-            // Five letters and no dots is a town's code on the relay, not an address.
-            var code = address.Trim();
-            var target = code.Length == 5 && code.All(char.IsLetter) && RelayAddress.Length > 0 ? $"{code}@{RelayAddress}" : code;
-            Restart((target, Record(Mine)), null);
+            Restart((address.Trim(), Record(Mine)), null);
         }
 
         /// Goes back to playing alone in this device's own town.
@@ -210,9 +226,11 @@ namespace OpenTown
         }
 
         /// Adds a player in the first free home: someone at this device, or with a peer, someone on another.
-        public Player AddPlayer(Peer remote)
+        /// A world server may say which home; then it is that one or nothing.
+        public Player AddPlayer(Peer remote, int? wanted = null)
         {
-            var home = Layout.Homes.Find(free => Players.All(player => player.Home != free));
+            bool Free(Home house) => Players.All(player => player.Home != house);
+            var home = wanted is { } index ? (index < Layout.Homes.Count && Free(Layout.Homes[index]) ? Layout.Homes[index] : null) : Layout.Homes.Find(Free);
             if (home == null) return null;
             var player = Player.Spawn(this, home);
             player.Remote = remote;
@@ -318,13 +336,17 @@ namespace OpenTown
                 foreach (var coin in Cash) coin.Rotate(0, 120 * Time.deltaTime, 0);
                 return;
             }
-            SyncPlayers();
-            if (Time.unscaledTime >= nextSave)
+            if (Dedicated) Beat();
+            else
             {
-                nextSave = Time.unscaledTime + SaveInterval;
-                SaveAll();
+                SyncPlayers();
+                if (Time.unscaledTime >= nextSave)
+                {
+                    nextSave = Time.unscaledTime + SaveInterval;
+                    SaveAll();
+                }
+                CaptureMouse();
             }
-            CaptureMouse();
             foreach (var coin in Cash) coin.Rotate(0, 120 * Time.deltaTime, 0);
             Upkeep();
         }
@@ -626,6 +648,27 @@ namespace OpenTown
         }
 
         void OnApplicationQuit() => SaveAll();
+
+        float beatAt;
+
+        /// Tells the world server this town is alive: a small file rewritten every second, swapped into place
+        /// so it is never read half-written.
+        void Beat()
+        {
+            if (Time.unscaledTime < beatAt || string.IsNullOrEmpty(Server.status)) return;
+            beatAt = Time.unscaledTime + 1;
+            try
+            {
+                var draft = Server.status + ".new";
+                System.IO.File.WriteAllText(draft, $"{{\"version\": {Session.Version}, \"map\": \"default\", \"mapHash\": \"\", \"players\": {Players.Count}}}");
+                if (System.IO.File.Exists(Server.status)) System.IO.File.Replace(draft, Server.status, null);
+                else System.IO.File.Move(draft, Server.status);
+            }
+            catch (System.IO.IOException problem)
+            {
+                Debug.LogWarning($"Couldn't write the heartbeat: {problem.Message}");
+            }
+        }
 
         /// True once someone has chosen to quit from the menu.
         public bool Closing { get; private set; }

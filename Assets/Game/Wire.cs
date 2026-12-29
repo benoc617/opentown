@@ -64,15 +64,22 @@ namespace OpenTown
         public bool Alive { get; private set; } = true;
 
         readonly TcpClient socket;
-        readonly NetworkStream stream;
+        readonly NetworkStream plain;
+        readonly Stream stream;
         byte[] inbox = new byte[1 << 16];
         int filled;
+        // Under encryption the socket can't say what is waiting, so one read is always left pending.
+        readonly byte[] chunk;
+        System.Threading.Tasks.Task<int> reading;
 
-        public Link(TcpClient socket)
+        /// A connection, optionally wrapped in an encrypted stream that has already shaken hands.
+        public Link(TcpClient socket, Stream secure = null)
         {
             this.socket = socket;
             (socket.NoDelay, socket.SendTimeout) = (true, 250);
-            stream = socket.GetStream();
+            plain = socket.GetStream();
+            stream = secure ?? plain;
+            if (secure != null) chunk = new byte[1 << 15];
         }
 
         /// Sends one message: its length, its kind, then whatever write puts after.
@@ -108,12 +115,24 @@ namespace OpenTown
             var messages = new List<(byte, BinaryReader)>();
             try
             {
+                while (Alive && chunk != null)
+                {
+                    reading ??= stream.ReadAsync(chunk, 0, chunk.Length);
+                    if (!reading.IsCompleted) break;
+                    var read = reading.IsFaulted || reading.IsCanceled ? 0 : reading.Result;
+                    reading = null;
+                    // Nothing read is how a closed connection shows itself.
+                    if (read <= 0) Alive = false;
+                    while (filled + read > inbox.Length) Array.Resize(ref inbox, inbox.Length * 2);
+                    Buffer.BlockCopy(chunk, 0, inbox, filled, Mathf.Max(0, read));
+                    filled += Mathf.Max(0, read);
+                }
                 // Readable with nothing to read is how a closed connection shows itself.
-                if (socket.Client.Poll(0, SelectMode.SelectRead) && socket.Available == 0) Alive = false;
-                while (Alive && stream.DataAvailable)
+                if (chunk == null && socket.Client.Poll(0, SelectMode.SelectRead) && socket.Available == 0) Alive = false;
+                while (Alive && chunk == null && plain.DataAvailable)
                 {
                     if (filled == inbox.Length) Array.Resize(ref inbox, inbox.Length * 2);
-                    var got = stream.Read(inbox, filled, inbox.Length - filled);
+                    var got = plain.Read(inbox, filled, inbox.Length - filled);
                     if (got <= 0) Alive = false;
                     filled += Mathf.Max(0, got);
                 }

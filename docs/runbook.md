@@ -159,15 +159,20 @@ Two copies on one Mac: start one with `-host` and one with `-join 127.0.0.1`. Ac
 network the host appears in the other's game menu. The game listens on TCP 47600 and announces itself
 by UDP broadcast on 47601; macOS asks once whether to accept incoming connections.
 
-Across networks, run the relay somewhere both sides can reach and put its address in the game menu's
-Relay row:
+Over the internet a town is run by a world server, not by a player: see `docs/vworld-runbook.md` for
+setting one up. To join one, open the game menu, put the server's address or the invite link you were
+sent in the "World server" row and, the first time, the code in "Invite code", then choose "Join".
+After that the world is listed by name. From a command line, `-join` takes the invite link.
+
+To run the game as a world server's town by hand (the server normally does this itself), give it a
+config file naming a port, an address to listen on and a heartbeat file:
 
 ```bash
-python3 Tools/relay.py --port 47700
+Builds/Mac/OpenTown.app/Contents/MacOS/OpenTown -batchmode -nographics -vworld -config /tmp/town.json
 ```
 
-It is not deployed anywhere yet. Raise `Session.Version` in `Net.cs` whenever what is sent changes,
-including the map: devices on different versions refuse each other.
+Raise `Session.Version` in `Net.cs` whenever what is sent changes, including the map: devices and
+servers on different versions refuse each other.
 
 ## Re-importing Central Square
 

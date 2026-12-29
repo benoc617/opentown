@@ -295,31 +295,48 @@ namespace OpenTown
                         new()
                         {
                             // Selected, not nudged: a sideways push meant for walking must not shut everyone out.
-                            Label = "Let others join", Value = game.Net.Role != NetRole.Host ? "Off" : game.Net.Code != null ? $"On    code {game.Net.Code}" : $"On    {Session.Address()}",
+                            Label = "Let others join", Value = game.Net.Role != NetRole.Host ? "Off" : $"On    {Session.Address()}",
                             Hint = game.Net.Role == NetRole.Host ? "Select to stop hosting; anyone visiting goes home" : "Select to let others join",
                             Pick = () =>
                             {
                                 var opening = game.Net.Role != NetRole.Host;
                                 game.Net.Host(opening);
                                 if (opening && game.Net.Role != NetRole.Host) player.Say("Couldn't open the town: another program is using the network port");
-                                // With a relay set, the town is also given a code for players on other networks.
-                                if (game.Net.Role == NetRole.Host && game.RelayAddress.Length > 0 && !game.Net.Publish(game.RelayAddress)) player.Say("Couldn't reach the relay; hosting on this network only");
                             },
                         },
                     };
                     rows.AddRange(game.Net.Found.Select(found => new Row { Label = $"Join {found.Value}", Value = found.Key, Pick = () => game.Join(found.Key) }));
                     rows.Add(new Row
                     {
-                        Label = "Address or code", Value = (game.JoinAddress.Length > 0 ? game.JoinAddress : "none") + (player.Typing ? "_" : ""),
-                        Hint = "Select to write a town's address, or its five-letter code on the relay", Pick = () => player.Edit("Address", () => game.JoinAddress, typed => game.JoinAddress = typed, 40),
+                        Label = "Address", Value = (game.JoinAddress.Length > 0 ? game.JoinAddress : "none") + (player.Typing ? "_" : ""),
+                        Hint = "Select to write the address of a town on this network", Pick = () => player.Edit("Address", () => game.JoinAddress, typed => game.JoinAddress = typed, 40),
                     });
                     if (game.JoinAddress.Length > 0) rows.Add(new Row { Label = $"Join {game.JoinAddress}", Pick = () => game.Join(game.JoinAddress) });
+                    // Over the internet a town is a world server's: reached by its address, and the first time by an invite.
+                    foreach (var world in Worlds.All)
+                        rows.Add(new Row { Label = $"Play in {world.name}", Value = world.address, Hint = "A world server this device has joined before", Pick = () => game.Join(Worlds.Link(world.address)) });
                     rows.Add(new Row
                     {
-                        Label = "Relay", Value = game.RelayAddress.Length > 0 ? game.RelayAddress : "none",
-                        Hint = "For playing with people on other networks: the address of a relay server",
-                        Pick = () => player.Edit("Relay", () => game.RelayAddress, typed => game.RelayAddress = typed, 60),
+                        Label = "World server", Value = (game.ServerAddress.Length > 0 ? game.ServerAddress : "none") + (player.Typing ? "_" : ""),
+                        Hint = "For playing over the internet: a world server's address, or the invite link you were sent",
+                        Pick = () => player.Edit("World server", () => game.ServerAddress, typed => game.ServerAddress = typed, 200),
                     });
+                    if (Worlds.Parse(game.ServerAddress) is { } door)
+                    {
+                        var known = Worlds.At($"{door.host}:{door.port}") != null;
+                        if (!known && door.invite.Length == 0)
+                            rows.Add(new Row
+                            {
+                                Label = "Invite code", Value = game.InviteCode.Length > 0 ? game.InviteCode : "none",
+                                Hint = "The code the world's owner gave you. It is only needed the first time",
+                                Pick = () => player.Edit("Invite code", () => game.InviteCode, typed => game.InviteCode = typed.Trim().ToUpperInvariant(), 40),
+                            });
+                        rows.Add(new Row
+                        {
+                            Label = $"Join {door.host}", Hint = "Take this character into that world",
+                            Pick = () => game.Join(Worlds.Link($"{door.host}:{door.port}", door.invite.Length > 0 ? door.invite : game.InviteCode, door.pin, door.tls)),
+                        });
+                    }
                     rows.Add(new Row { Label = "Display", Value = $"{UnityEngine.Mathf.RoundToInt(game.HudOpacity * 100)}% solid", Hint = "How see-through the health, map, prompts and buttons are drawn", Change = by => game.HudOpacity += by * 0.1f });
                     if (Saves.On) rows.Add(new Row { Label = "Switch character", Hint = "Put this character away and choose or make another", Pick = () => game.Switch(player) });
                     rows.Add(new Row { Label = "About and credits", Hint = "Who and what this game is built on, and where its source is", Pick = () => player.Open(Credits(game, player)) });

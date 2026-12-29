@@ -48,7 +48,7 @@ photographed. `docs/texture-sources.md` explains what was considered and why.
 
 **Engine and tools.** Made with [Unity](https://unity.com/) 6, its Universal Render Pipeline, Input
 System and Test Framework. Unity is a trademark of Unity Technologies; OpenTown is not sponsored by
-or affiliated with Unity Technologies. The relay and the map importer are plain Python 3.
+or affiliated with Unity Technologies. The world server and the map importer are plain Python 3.
 
 **Places and names.** Central Square's streets, public buildings and businesses appear under their
 real names. The game is not endorsed by or affiliated with the City of Cambridge or anyone named in
