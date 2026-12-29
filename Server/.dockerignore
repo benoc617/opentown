@@ -5,3 +5,5 @@ deploy
 compose.yaml
 gameserver/**/*_BurstDebugInformation_DoNotShip
 gameserver/**/*_BackUpThisFolder_ButDontShipItWithYourGame
+.local
+Makefile

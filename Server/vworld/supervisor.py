@@ -20,6 +20,8 @@ class Supervisor:
         self.status_path = os.path.join(run, "status.json")
         self.process = None
         self.started, self.restarts, self.backoff = 0.0, 0, 1
+        # The settings the running game was started with.
+        self.launched = {}
         self.stopping, self.was_ready = False, False
         self.wake = None
 
@@ -38,7 +40,12 @@ class Supervisor:
             return None
         fresh = time.time() - written < self.game["heartbeat_timeout"]
         alive = self.process is not None and self.process.returncode is None
-        return status if fresh and alive and isinstance(status.get("version"), int) else None
+        return status if fresh and alive and isinstance(status, dict) and isinstance(status.get("version"), int) else None
+
+    def uptime(self):
+        """Seconds the game process has been running, or None."""
+        alive = self.process is not None and self.process.returncode is None
+        return int(time.monotonic() - self.started) if alive else None
 
     def ready(self):
         return self.status() is not None
@@ -66,14 +73,15 @@ class Supervisor:
     async def _once(self):
         if os.path.exists(self.status_path):
             os.remove(self.status_path)
+        self.launched = {k: self.world.settings[k] for k in ("map", "walkers", "drivers")}
         with open(self.config_path, "w", encoding="utf-8") as file:
             json.dump({"port": self.game["port"], "bind": "127.0.0.1", "status": self.status_path,
-                       "frameRate": self.game["frame_rate"], **{k: self.world.settings[k] for k in ("map", "walkers", "drivers")}}, file)
+                       "frameRate": self.game["frame_rate"], **self.launched}, file)
         self.started, self.was_ready = time.monotonic(), False
         if not self.game["binary"]:
             log("standin_game", "warning", note="No real town: set game.binary to the Unity server build")
-        # The admin token is the control plane's alone.
-        environment = {k: v for k, v in os.environ.items() if not k.startswith("VWORLD_ADMIN")}
+        # The admin token and any cloud credentials are the control plane's alone.
+        environment = {k: v for k, v in os.environ.items() if not k.startswith(("VWORLD_ADMIN", "AWS_"))}
         self.process = await asyncio.create_subprocess_exec(
             *self.command(), env=environment, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
             start_new_session=True, limit=1 << 20)

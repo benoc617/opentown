@@ -3,9 +3,11 @@
 A server anyone can run that keeps a world going for players on the internet. This is the design;
 `docs/vworld-runbook.md` is how to operate it.
 
-**State of play.** The server side (`Server/`) is built and tested. The game cannot use it yet: it
-needs the changes in section 8, and a Linux server build of the game. Until then the server runs a
-**stand-in** in place of the game, which has no town.
+**State of play.** The server side (`Server/`) is built and tested against a **stand-in** game, which
+has no town. The game's side (section 8) is written, and a macOS build of the game has been run behind
+this server on one machine: a second copy joined over TLS with an invite, came back with its token,
+and refused the server after its certificate was replaced. There is no Linux server build of the game
+yet, so the container has only run the stand-in. Nothing has been run on AWS.
 
 ## 1. Goals and non-goals
 
@@ -24,8 +26,8 @@ Goals:
 Non-goals, for now: more than four players in a world, many worlds in one process, a public list of
 worlds, central accounts, saving the town itself (traffic, coins, fish), voice or text chat.
 
-vworld replaces `Tools/relay.py` for internet play. The relay lets a player's own game be reached
-from outside; vworld removes the need for a player to host at all.
+vworld replaces the old relay for internet play. The relay let a player's own game be reached from
+outside; vworld removes the need for a player to host at all.
 
 ## 2. Architecture
 
@@ -38,7 +40,8 @@ that is not simulation.
  players ──TCP+TLS 47600──▶ gateway ──TCP 47610, loopback──▶ game (Unity, headless)
                               │  ▲                              │
  owner ── CLI ──HTTP 47800──▶ admin                     status file, every second
-         (loopback)           │                                 │
+ owner ── browser ──HTTP 47802▶ pages                           │
+         (both loopback)      │                                 │
  load balancer ─HTTP 8080──▶ health ◀────────── supervisor ◀────┘
                               │
                         /data (world.json, characters/, tls/, backups/)
@@ -49,6 +52,7 @@ that is not simulation.
 | 47600 | all | The game protocol, inside TLS | To players |
 | 8080 | all | `/healthz` (server alive), `/readyz` (game ready). No data | To the load balancer only |
 | 47800 | loopback | Admin API | Never |
+| 47802 | loopback | Management pages | By port forwarding, or a load balancer with its own sign-in (section 7) |
 | 47610 | loopback | Gateway to game, unencrypted | Never |
 
 All of it is one container: the control plane is process 1 and starts the game as a child.
@@ -69,9 +73,10 @@ The cost is one extra copy of the traffic inside the container, which is negligi
 
 ### Why Python's standard library
 
-It matches `Tools/relay.py`, has nothing to install or keep patched beyond the base image, and the
+It has nothing to install or keep patched beyond the base image, and the
 work is moving bytes and editing a JSON file. The one outside tool is `openssl`, already in the base
-image, to make the certificate.
+image, which makes the certificate and checks a load balancer's signature (the library has no
+elliptic-curve verification).
 
 ### Joining
 
@@ -98,9 +103,11 @@ On by default. Without it anyone on the path could read a player's token and bec
 - The server makes its own certificate on first start. No domain name or certificate authority is
   needed.
 - Devices **pin** the fingerprint: from the invite link, or else the first one they see.
+- TLS 1.2 or later, with forward-secret AEAD ciphers only; an RSA 3072 certificate valid ten years.
+  `rotate-certificate` replaces it, after which every device needs to trust the new fingerprint.
 - The load balancer passes TCP straight through, so TLS ends in the server.
-- `VWORLD_TLS=off` exists for testing and private networks (a VPN). The game as it is today cannot
-  speak TLS; that is change 10.
+- `VWORLD_TLS=off` exists for testing and private networks (a VPN). Invite links then end in
+  `&tls=off`.
 - Losing `/data/tls` changes the fingerprint and every device refuses the world until told to trust
   it again. It is in the backups.
 
@@ -161,21 +168,41 @@ from the role. `owner` and `admin` are recorded so that in-game administration c
 | Capacity | `max_players`, 1 to 4 |
 | Guessing | After 10 failed attempts a minute an address is refused |
 
+Limits on the game port, all in the server settings' `limits`. An address is one IPv4 address or one
+IPv6 /64; the first five apply before the TLS handshake.
+
+| Limit | Default |
+|---|---|
+| Connections waiting to be let in: all, and per address | 32, 4 |
+| Connections open: all, and per address | 64, 8 |
+| New connections a minute per address | 60 |
+| Time for the TLS handshake, then for `Enter` | 10 s each |
+| Joins a minute by one member | 20 |
+| Size of `Enter`; of each later message | 64 KB; 128 bytes |
+| Silence from a player before they are dropped | 10 s |
+| Input from one player | 100 KB a second |
+
+Every field of `Enter` has a length limit, and anything malformed closes the connection. Tokens are
+256 random bits and invite codes 50; only their SHA-256 hashes are stored, and they are compared in
+constant time.
+
 ### Threat model
 
 | Attacker | Can | Cannot |
 |---|---|---|
-| Hostile client with no invite | Open connections; tie up the 32 waiting places for a while | Reach the game or the admin API; guess codes at any useful rate |
-| Hostile member | Play badly within the game's rules; send any legal input | Send anything but `Input` to the game; name another home; alter their stored character (`characters: world`) |
+| Hostile client with no invite | Open a few connections per address; with many addresses, fill the 32 waiting places for seconds at a time | Reach the game, the admin API or the pages; guess codes at a useful rate |
+| Hostile member | Play badly within the game's rules; send any legal input | Send anything but `Input` to the game; name another home; alter their stored character (`characters: world`); run script in an admin's browser with their name |
 | Hostile member, `characters: bring` or `import` | Arrive with any cash and goods up to the game's limits | Choose the file name it is stored under on the server |
 | Hostile network, TLS on, fingerprint known | Delay or drop traffic | Read or change it, or pose as the server |
 | Hostile network on a first join by address only | Pose as the server (trust on first use) | The same after the first join, or with an invite link |
 | Hostile network, TLS off | Everything: read tokens, play as anyone | |
-| Hostile world admin | See members' addresses and names; edit their characters; give themselves any member's token; see the character a device sends on joining | Reach the device's files or other worlds' tokens, **once change 11 is made** |
+| Hostile web page in an admin's browser | Send requests to the pages' port | Read a page or change anything: no session cookie goes with them, forms need the session's token and origin, and unknown host names are refused |
+| Someone who can reach the pages but has no token | Try five tokens, then wait 15 minutes | Guess a 256-bit token |
+| Hostile world admin | See members' addresses and names; edit their characters; give themselves any member's token; see the character a device sends on joining; download backups, with the private key | Reach the device's files or other worlds' tokens (change 11) |
+| Compromised game process | Anything the control plane can: it runs as the same user and can read the data and the admin token | Use the task's cloud credentials by their environment variables, which it is not given |
 
-**A hole that exists today (change 11).** A joined game writes the `Save` record it is sent to a file
-named by the record's `Id`, without checking it (`Session.Keep`, `Saves.Write`). A hostile host can
-write a `.json` file anywhere the game can write.
+Change 11, which stops a hostile host writing files on a joined device, is in the game as of this
+writing.
 
 Not defended: network floods (use the cloud's protection), and anyone with access to the server's
 disk or cloud account.
@@ -188,6 +215,7 @@ disk or cloud account.
   characters/<id>.json  one per member, in the game's CharacterSave format
   tls/cert.pem, key.pem
   admin.token         only when no token is supplied
+  audit.jsonl         who did what; rolls over at 1 MB, one old file kept
   backups/*.tar.gz
   lock                stops a second server using the same data
 ```
@@ -215,10 +243,13 @@ file stops a second server, which matters when a rolling update would overlap tw
 the file alone; upgrades of old schemas belong in `store.validate`. Characters carry the game's own
 `CharacterSave.Version`.
 
-**Backup.** `vworld backup` writes `world.json`, characters and certificate to `backups/`;
-`vworld restore` puts them back with the server running (everyone is disconnected first). Backups on
-the same disk do not survive losing the disk: also snapshot the volume (runbook). A backup contains
-the certificate's private key; treat it as a secret.
+**Backup.** A backup is `world.json`, characters and certificate in one archive in `backups/`. The
+server makes one when the newest is over a day old (`backup.every_hours`, 0 for never) and keeps the
+last 14 it made itself (`backup.keep`); ones made by hand are never pruned. A restore runs with the
+server up: everyone is disconnected, the world as it was is backed up first, then the archive is put
+back. Backups on the same disk do not survive losing the disk: the AWS templates have the volume's
+own backups and an optional copy to S3 (runbook). A backup contains the certificate's private key;
+treat it as a secret.
 
 ## 5. Homes and capacity
 
@@ -262,8 +293,50 @@ which map their homes and vehicles belong to once there is more than one.
 
 ## 7. Admin interface
 
-`vworld <command>` inside the container (`kubectl exec`, `ecs execute-command`, `docker exec`). It
-calls the HTTP API on loopback with the admin token.
+Two ways in, both loopback only, both calling the same code (`vworld/admin.py`). Every action that
+could change something is written to the audit log with who did it: `api <address>` or
+`admin <address>` (or the load balancer's identity and the address).
+
+### Management pages (port 47802)
+
+| Page | Shows | Does |
+|---|---|---|
+| Overview | World, address, link format, game state and uptime, protocol version, players, certificate, last backup, disk | |
+| Players | Members with role, home, last seen, online; guests; address bans | Kick, ban, unban, set role and home, new code, remove |
+| Invites | Unused invites | Create (role, home, uses, expiry), revoke; the full link is shown once |
+| Settings | Name, access, character mode, capacity, walkers, drivers, map | Saves them; says when the game needs a restart |
+| Operations | Backups | Save, restart game, back up, download, restore (type `RESTORE`), replace certificate (type `ROTATE`) |
+| Logs | The last 2,000 log lines, by level | |
+| Audit | Recent actions | |
+
+Plain HTML that works without JavaScript; one script adds a confirm prompt and a copy button.
+
+**Signing in.** The admin token is exchanged for a session cookie (`HttpOnly`, `SameSite=Strict`,
+`Secure` when a trusted proxy says the browser used TLS). Sessions are held in memory, end after 15
+idle minutes or 8 hours, and are dropped by a restart. Five wrong tokens lock an address out for 15
+minutes. Every form carries a per-session CSRF token, and a form sent from another origin or to an
+unexpected host name is refused. Pages are sent with a Content-Security-Policy that allows only the
+server's own script and style, no framing and no caching, and all output is escaped.
+
+**Reaching them on AWS**, in order of preference:
+
+1. **No exposure (recommended).** Forward a port through Session Manager (`ECS Exec`) or
+   `kubectl port-forward`. Access is then governed by IAM, and nothing new listens to the network.
+2. **An Application Load Balancer** with TLS, an allow-listed range and Cognito (or OIDC) sign-in,
+   made by the ECS template when given a certificate. With `ui.alb_mode: require` the server checks
+   the load balancer's signed `x-amzn-oidc-data` header (signature, signer ARN, expiry, and
+   `alb_users` if set) and **still asks for the admin token**. With `accept`, which needs
+   `alb_users`, that identity is the sign-in. Connections from loopback never need the header: they
+   already came through a shell or a forwarded port.
+
+Behind a load balancer the server's own settings are `ui.host 0.0.0.0`, `ui.allow_remote`,
+`ui.hosts`, `ui.trusted_proxies` and `ui.alb_*`. The server will not bind either port beyond loopback
+without `allow_remote`.
+
+### CLI and API (port 47800)
+
+`vworld <command>` inside the container (`kubectl exec`, `ecs execute-command`, `docker exec`) calls
+the API on loopback with `Authorization: Bearer <admin token>`.
 
 | CLI | API |
 |---|---|
@@ -274,36 +347,42 @@ calls the HTTP API on loopback with the admin token.
 | `role`, `home`, `kick`, `ban`, `unban <member>` | `POST /v1/members/<member>/<action>` |
 | `remove <member> --yes` | `DELETE /v1/members/<member>` |
 | `ban-address`, `unban-address` | `POST`, `DELETE /v1/bans` |
-| `set <setting> <value>` | `POST /v1/settings` |
+| `set <setting> <value>`, including `name` | `POST /v1/settings` |
 | `save` | `POST /v1/save` |
 | `backup`, `backups`, `restore <file> --yes` | `POST`, `GET /v1/backups`, `POST /v1/restore` |
+| `rotate-certificate --yes` | `POST /v1/rotate-certificate` |
+| `logs [--level]`, `audit` | `GET /v1/logs`, `GET /v1/audit` |
 | `restart-game`, `shutdown` | `POST /v1/restart-game`, `POST /v1/shutdown` |
 
 `health` asks the health port instead. Under an orchestrator `shutdown` only restarts; to stop a
 world, scale it to zero.
 
-**Authentication.** `Authorization: Bearer <admin token>`, from `VWORLD_ADMIN_TOKEN`, or a file
-named by `VWORLD_ADMIN_TOKEN_FILE`, or one made in `/data/admin.token`. Never publish port 47800 or
-47610, never put the token in an image or ConfigMap, and treat shell access to the container as full
-control. The server refuses to bind the API beyond loopback unless `admin.allow_remote` is set.
+**The admin token** comes from `VWORLD_ADMIN_TOKEN` (how ECS and Kubernetes inject a secret), or a
+file named by `VWORLD_ADMIN_TOKEN_FILE`, or one made in `/data/admin.token`. It must be at least 16
+characters and is never logged. Changing it takes a restart. Treat it, and shell access to the
+container, as full control.
 
-**Configuration** is in two places. Server settings (ports, TLS, game binary, limits) are read at
-start from `VWORLD_CONFIG` and the environment; see `Server/server.example.json`. World settings
-(access, characters, capacity, traffic) live in `world.json` and are changed with `set`.
+**Configuration** is in two places. Server settings (ports, TLS, game binary, limits, pages, backups)
+are read at start from `VWORLD_CONFIG` and the environment; `vworld/config.py` lists them all. World
+settings (name, access, characters, capacity, traffic) live in `world.json`.
 
 | Environment | Meaning |
 |---|---|
 | `VWORLD_CONFIG` | Server settings file |
-| `VWORLD_DATA_DIR` | Where the world is kept |
+| `VWORLD_DATA_DIR`, `VWORLD_RUN_DIR` | Where the world is kept; scratch files |
 | `VWORLD_WORLD_NAME` | Name given to a new world |
 | `VWORLD_PUBLIC_ADDRESS` | `host:port` written into invite links |
 | `VWORLD_TLS` | `on` or `off` |
 | `VWORLD_GAME_BINARY` | The Unity server program; empty runs the stand-in |
+| `VWORLD_UI_HOST`, `_ALLOW_REMOTE`, `_HOSTS`, `_TRUSTED_PROXIES` | Where the pages listen and for whom |
+| `VWORLD_UI_ALB_MODE`, `_ALB_ARN`, `_ALB_USERS` | Trusting a load balancer's identity |
+| `VWORLD_BACKUP_HOURS` | How old the newest backup may get |
 
 ## 8. Game-side changes
 
-Written against the working copy of 28 December 2026 (`Session.Version` 6). **A** is needed for a
-real town to run under the server, **B** for a player to join it.
+Written when `Session.Version` was 6; it was 13 when this work began and is 14 with these changes. The
+server takes the number from the game's heartbeat. **A** is needed for a real town to run under the
+server, **B** for a player to join it.
 
 The contract the game must keep is what `Server/standin/game.py` does.
 
@@ -337,7 +416,7 @@ make no beacon. In `Serve`: skip the announcement block when `beacon` is null (i
 `Application.Quit(1)` so the control plane sees it.
 
 **5. Admit.** (Required.) Add `Enter = 8, Admit = 9, Credential = 10` and raise `Session.Version` to
-7 (or one more than it then is). In `Serve`, when `Game.Server` is set, accept **only** `Admit` from
+14. In `Serve`, when `Game.Server` is set, accept **only** `Admit` from
 a new peer: read `int32 version`, `sbyte home`, `string save`. As `Admit()` does now, but call
 `game.AddPlayer(peer, home < 0 ? null : home)`, refuse with "That game is full" or the version
 message, and load the save only if not empty. A player host must ignore `Admit`, or a device on the
@@ -366,9 +445,9 @@ behave with `-nographics`; this has not been tried.
 **9. Remember worlds, and a way in.** (Required.)
 - `persistentDataPath/Worlds.json`: a list of `{address, worldId, playerId, token, fingerprint,
   name}`.
-- In `Panels.Network`, under its own rows: "World server" (address, `host` or `host:port`, default
-  port 47600, **limit 128** — load balancer names are long), "Invite code", "Join world", and a row
-  per remembered world. Keep the five-letter relay code path as it is.
+- In `Panels.Network`, in place of the relay's rows: "World server" (address, `host` or `host:port`,
+  default port 47600, **limit 128** — load balancer names are long), "Invite code", "Join world", and
+  a row per remembered world.
 - Accept an `opentown://` link in the address row and in `-join`, taking host, port, `fp` and
   `invite` from it.
 
@@ -432,18 +511,28 @@ charge but not the load balancer's.
 
 | Stage | Work | Usable afterwards |
 |---|---|---|
-| 0. Done | Control plane, image, manifests, stand-in | Deploy it, make invites, check it end to end with the probe. No play |
+| 0. Done | Control plane, management pages, image, AWS templates, stand-in | Deploy it, make invites, check it end to end with the probe. No play |
 | 1 | Changes 1 to 7; build the image with `--target unity` | A real town runs unattended in the cloud. Measure CPU, memory, traffic |
 | 2 | Changes 8, 9, 11, 12, with TLS off | Friends on a VPN play in a persistent world |
-| 3 | Change 10 | Play over the public internet. The relay can be retired |
+| 3 | Change 10 | Play over the public internet |
 | 4 | Changes 13 to 15, 19 | Sturdier and cheaper |
 | 5 | Changes 16 to 18 | Bigger groups, other towns, in-game administration |
 
 ## Known gaps in the server
 
-- No automatic scheduled backups and no pruning of old ones.
-- No metrics beyond logs and `status`.
+- Never run on AWS; see the runbook for what that leaves unverified.
+- A player's link pins a certificate, and the game keeps the fingerprint it first saw for an address.
+  After `rotate-certificate` (or losing `/data/tls`) each member needs a new invite link: a link with
+  an invite replaces the remembered fingerprint and token; one without is refused.
+- Changing the admin token needs a restart. There is one token, so the audit log tells admins apart
+  only by address, or by identity behind a load balancer.
+- A stolen `world.json` allows offline guessing of the 50-bit codes of unexpired invites.
+- A distributed flood can still fill the 32 waiting places; there is no protection below that.
+- The game process runs as the same user as the control plane and can read its data.
+- Backups are not encrypted by the server; rely on the volume's and bucket's encryption.
+- The pages have no TLS of their own: use port forwarding, or a load balancer that terminates TLS.
+  Cookies on `localhost` are shared between ports, so another local web server is sent the session
+  cookie.
+- The image still has Python's Debian base: a shell and core tools, though no package manager.
+- No metrics beyond logs and `status`. Log and audit pages hold only recent entries.
 - `characters: bring` trusts the device, limited only by the game's own checks.
-- The certificate lasts ten years and there is no rotate command: delete `/data/tls`, restart, and
-  send everyone a new link.
-- The admin token cannot be rotated without a restart.

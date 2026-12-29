@@ -17,6 +17,11 @@ ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 ID = re.compile(r"[0-9a-f]{32}\Z")
 BACKUP = re.compile(r"(characters/[0-9a-f]{32}\.json|world\.json|tls/(cert|key)\.pem)\Z")
 MAX_SAVE = 32768
+MAX_NAME = 48
+MAX_INVITES = 200
+BACKUP_NAME = re.compile(r"\d{8}-\d{6}-[0-9a-f]{4}(-auto)?\.tar\.gz\Z")
+# Limits on what is read out of an archive, far above anything a real world makes.
+MAX_WORLD, MAX_FILES = 8 << 20, 5000
 
 SETTINGS = {
     "access": ("invite", "invite", "open"),
@@ -40,8 +45,8 @@ def tidy_code(code):
     return "".join(letter for letter in code.upper() if letter.isalnum())
 
 
-def clean_name(name):
-    return "".join(letter for letter in str(name) if letter.isprintable()).strip()[:24]
+def clean_name(name, longest=24):
+    return "".join(letter for letter in str(name) if letter.isprintable()).strip()[:longest]
 
 
 def write_atomically(path, data):
@@ -88,17 +93,20 @@ class World:
         return self.data["members"]
 
     def set(self, key, value):
-        if key not in SETTINGS:
-            raise Refused(f"No such setting: {key}")
-        allowed = SETTINGS[key][1:] if isinstance(SETTINGS[key][0], str) else SETTINGS[key][1]
-        if isinstance(allowed, range):
-            try:
-                value = int(value)
-            except (TypeError, ValueError):
-                raise Refused(f"{key} must be a number") from None
-        if value not in allowed:
-            raise Refused(f"{value!r} is not allowed for {key}")
-        self.settings[key] = value
+        self.configure({key: value})
+
+    def configure(self, changes):
+        """Changes settings and the world's name together: all of them, or none."""
+        settings, name = {}, self.data["name"]
+        for key, value in changes.items():
+            if key == "name":
+                name = clean_name(value, MAX_NAME)
+                if not name:
+                    raise Refused("The world needs a name")
+            else:
+                settings[key] = setting(key, value)
+        self.settings.update(settings)
+        self.data["name"] = name
         self.save()
 
     # ---- Members and invitations ----
@@ -124,6 +132,9 @@ class World:
         check_home(role, home)
         if not 1 <= int(uses) <= 100 or not 0 < float(hours) <= 24 * 90:
             raise Refused("uses must be 1-100 and hours at most 2160")
+        self.prune_invites()
+        if len(self.data["invites"]) >= MAX_INVITES:
+            raise Refused("Too many unused invites; revoke some first")
         code = "".join(secrets.choice(ALPHABET) for _ in range(10))
         number = secrets.token_hex(4)
         self.data["invites"][number] = {
@@ -132,6 +143,11 @@ class World:
         }
         self.save()
         return f"{code[:5]}-{code[5:]}", number
+
+    def prune_invites(self):
+        invites = self.data["invites"]
+        for number in [n for n, invite in invites.items() if invite["expires"] <= time.time()]:
+            del invites[number]
 
     def find_invite(self, code):
         wanted, now = digest(tidy_code(code)), time.time()
@@ -269,47 +285,104 @@ class World:
             look["Name"] = member["name"]
         write_atomically(self._character(player_id), json.dumps(save))
 
+    def size(self):
+        """Bytes the world takes on disk."""
+        total = 0
+        for folder, _, files in os.walk(self.folder):
+            for name in files:
+                try:
+                    total += os.path.getsize(os.path.join(folder, name))
+                except OSError:
+                    pass
+        return total
+
     # ---- Backups ----
 
-    def backup(self):
+    def backup(self, automatic=False):
         folder = os.path.join(self.folder, "backups")
-        os.makedirs(folder, exist_ok=True)
-        name = time.strftime("%Y%m%d-%H%M%S", time.gmtime()) + f"-{secrets.token_hex(2)}.tar.gz"
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        name = time.strftime("%Y%m%d-%H%M%S", time.gmtime()) + f"-{secrets.token_hex(2)}{'-auto' if automatic else ''}.tar.gz"
         buffer = io.BytesIO()
         with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
             for part in ("world.json", "characters", "tls"):
                 path = os.path.join(self.folder, part)
                 if os.path.exists(path):
                     archive.add(path, arcname=part, filter=lambda info: info if info.isdir() or BACKUP.match(info.name) else None)
-        with open(os.path.join(folder, name), "wb", opener=lambda p, f: os.open(p, f, 0o600)) as file:
+        # Renamed into place, so a copier never picks up half an archive.
+        draft = os.path.join(folder, name + ".new")
+        with open(draft, "wb", opener=lambda p, f: os.open(p, f, 0o600)) as file:
             file.write(buffer.getvalue())
+        os.replace(draft, os.path.join(folder, name))
         return name
 
     def backups(self):
+        """Oldest first."""
         folder = os.path.join(self.folder, "backups")
-        return sorted(n for n in os.listdir(folder) if n.endswith(".tar.gz")) if os.path.isdir(folder) else []
+        return sorted(n for n in os.listdir(folder) if BACKUP_NAME.match(n)) if os.path.isdir(folder) else []
 
-    def restore(self, name):
-        """Puts members and characters back as a backup had them. Nobody may be playing."""
+    def backup_path(self, name):
         if name not in self.backups():
             raise Refused(f"No backup called {name}")
-        files = {}
-        with tarfile.open(os.path.join(self.folder, "backups", name), "r:gz") as archive:
-            for info in archive:
-                if info.isfile() and BACKUP.match(info.name):
+        return os.path.join(self.folder, "backups", name)
+
+    def prune_backups(self, keep):
+        """Drops the oldest automatic backups. Ones made by hand are never touched."""
+        for name in [n for n in self.backups() if n.endswith("-auto.tar.gz")][:-keep]:
+            os.remove(self.backup_path(name))
+
+    def restore(self, name):
+        """Puts members and characters back as a backup had them, and returns a backup of how they were.
+
+        Nobody may be playing."""
+        path, files = self.backup_path(name), {}
+        try:
+            with tarfile.open(path, "r:gz") as archive:
+                for info in archive:
+                    if not (info.isfile() and BACKUP.match(info.name)):
+                        continue
+                    if info.size > MAX_WORLD or len(files) >= MAX_FILES:
+                        raise Refused("That backup is larger than any world")
                     files[info.name] = archive.extractfile(info).read().decode("utf-8")
-        if "world.json" not in files:
-            raise Refused("That backup has no world.json")
-        data = json.loads(files["world.json"])
+            if "world.json" not in files:
+                raise Refused("That backup has no world.json")
+            data = json.loads(files["world.json"])
+        except (tarfile.TarError, EOFError, ValueError) as problem:
+            raise Refused(f"That backup can't be read: {problem}") from None
         validate(data)
-        characters = os.path.join(self.folder, "characters")
-        for old in os.listdir(characters):
-            os.remove(os.path.join(characters, old))
-        for path, content in files.items():
-            target = os.path.join(self.folder, *path.split("/"))
+        safety = self.backup(automatic=True)
+        # A certificate without its key would stop the server starting.
+        if not {"tls/cert.pem", "tls/key.pem"} <= set(files):
+            files.pop("tls/cert.pem", None)
+            files.pop("tls/key.pem", None)
+        for part, content in files.items():
+            target = os.path.join(self.folder, *part.split("/"))
             os.makedirs(os.path.dirname(target), exist_ok=True)
             write_atomically(target, content)
+        characters = os.path.join(self.folder, "characters")
+        for old in os.listdir(characters):
+            if f"characters/{old}" not in files:
+                os.remove(os.path.join(characters, old))
         self.data = data
+        return safety
+
+
+def _no_constant(name):
+    raise ValueError(name)
+
+
+def setting(key, value):
+    """The value a setting would take, or a refusal."""
+    if key not in SETTINGS:
+        raise Refused(f"No such setting: {key}")
+    allowed = SETTINGS[key][1:] if isinstance(SETTINGS[key][0], str) else SETTINGS[key][1]
+    if isinstance(allowed, range):
+        try:
+            value = int(value)
+        except (TypeError, ValueError):
+            raise Refused(f"{key} must be a number") from None
+    if value not in allowed:
+        raise Refused(f"{value!r} is not allowed for {key}")
+    return value
 
 
 def parse_save(record):
@@ -317,7 +390,8 @@ def parse_save(record):
     if len(record) > MAX_SAVE:
         return None
     try:
-        save = json.loads(record)
+        # NaN and Infinity are not JSON, and the game could not read them back.
+        save = json.loads(record, parse_constant=_no_constant)
     except (ValueError, RecursionError):
         return None
     if not isinstance(save, dict):
@@ -351,8 +425,17 @@ def validate(data):
         if not isinstance(data.get(key), kind):
             raise Refused(f"world.json: {key} is missing or the wrong type")
     for key, rule in SETTINGS.items():
-        data["settings"].setdefault(key, rule[0])
+        data["settings"][key] = setting(key, data["settings"].setdefault(key, rule[0]))
     for player_id, member in data["members"].items():
         fields = {"id", "name", "role", "home", "banned", "token"}
-        if not ID.match(player_id) or not fields <= set(member) or member["id"] != player_id or member["role"] not in ROLES:
+        if (not ID.match(player_id) or not isinstance(member, dict) or not fields <= set(member) or member["id"] != player_id
+                or member["role"] not in ROLES or not isinstance(member["name"], str) or member["home"] not in (None, *range(HOMES))):
             raise Refused(f"world.json: member {player_id} is malformed")
+    for number, invite in data["invites"].items():
+        if not isinstance(invite, dict) or not {"hash", "name", "role", "home", "member", "uses", "expires"} <= set(invite):
+            raise Refused(f"world.json: invite {number} is malformed")
+    try:
+        for network in data["bans"]:
+            ipaddress.ip_network(network)
+    except (ValueError, TypeError):
+        raise Refused("world.json: bans are malformed") from None

@@ -5,13 +5,25 @@ services:
     image: opentown-vworld:local
     ports:
       - "47600:47600"
-      # Health only, and only from this machine.
+      # Health and the management pages, only from this machine.
       - "127.0.0.1:8080:8080"
+      - "127.0.0.1:47802:47802"
     environment:
       VWORLD_WORLD_NAME: "My OpenTown world"
       VWORLD_PUBLIC_ADDRESS: "localhost:47600"
+      # A published port arrives on the container's network side, not its loopback.
+      VWORLD_UI_HOST: "0.0.0.0"
+      VWORLD_UI_ALLOW_REMOTE: "on"
+      VWORLD_UI_HOSTS: "localhost"
     volumes:
       - world:/data
+    read_only: true
+    tmpfs:
+      - /run/vworld:uid=10001,gid=10001,mode=0700
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
     restart: unless-stopped
     stop_grace_period: 60s
 volumes:

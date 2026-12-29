@@ -1,0 +1,8 @@
+# Copies the backups to S3 with a sidecar. The bucket, its encryption and lifecycle, and the role the
+# service account takes are yours to make: docs/vworld-runbook.md.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - serviceaccount.yaml
+patches:
+  - path: sidecar.yaml

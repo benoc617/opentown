@@ -9,6 +9,7 @@ import urllib.request
 
 from . import config
 from .app import admin_token, serve
+from .log import LEVELS
 from .store import ROLES, SETTINGS, Refused
 
 
@@ -43,12 +44,15 @@ def parser():
     add("ban-address", "ban an IP address or range", arg("address"))
     add("unban-address", "lift an address ban", arg("address"))
     add("remove", "delete a member and their character", player, arg("--yes", action="store_true", help="confirm"))
-    add("set", "change a world setting", arg("setting", choices=list(SETTINGS)), arg("value"))
+    add("set", "change a world setting", arg("setting", choices=["name", *SETTINGS]), arg("value"))
     add("save", "write members and settings now")
     add("backup", "make a backup in the data folder")
     add("backups", "list backups")
     add("restore", "put a backup back", arg("backup"), arg("--yes", action="store_true", help="confirm"))
     add("restart-game", "restart the game process")
+    add("rotate-certificate", "replace the TLS certificate; every player needs a new link", arg("--yes", action="store_true", help="confirm"))
+    add("logs", "recent log lines", arg("--level", choices=LEVELS, default="info"))
+    add("audit", "who did what")
     add("shutdown", "stop the server")
     return top
 
@@ -56,7 +60,7 @@ def parser():
 def request(args):
     """The HTTP call each command stands for."""
     name = args.command
-    if name in ("status", "members", "invites", "backups"):
+    if name in ("status", "members", "invites", "backups", "audit"):
         return "GET", f"/v1/{name}", None
     if name == "invite":
         return "POST", "/v1/invites", {k: getattr(args, k) for k in ("name", "role", "home", "uses", "hours", "member")}
@@ -73,6 +77,8 @@ def request(args):
         return "POST", "/v1/settings", {args.setting: args.value}
     if name == "backup":
         return "POST", "/v1/backups", {}
+    if name == "logs":
+        return "GET", f"/v1/logs?level={args.level}", None
     if name == "restore":
         return "POST", "/v1/restore", {"backup": args.backup}
     return "POST", f"/v1/{name}", {}
@@ -83,7 +89,8 @@ def running_token(settings):
     try:
         with open(os.path.join(settings["run_dir"], "admin.token"), encoding="utf-8") as file:
             return file.read()
-    except FileNotFoundError:
+    except (FileNotFoundError, PermissionError):
+        # `ecs execute-command` runs as root, which without capabilities can't read another user's file.
         return admin_token(settings["data_dir"], create=False)
 
 
@@ -114,8 +121,8 @@ def main(argv=None):
             url = f"http://127.0.0.1:{settings['health']['port']}/{'readyz' if args.ready else 'healthz'}"
             code, reply = call(url, "GET", None, "")
         else:
-            if args.command in ("remove", "restore") and not args.yes:
-                print(f"`{args.command}` deletes data; add --yes to confirm", file=sys.stderr)
+            if args.command in ("remove", "restore", "rotate-certificate") and not args.yes:
+                print(f"`{args.command}` can't simply be undone; add --yes to confirm", file=sys.stderr)
                 return 2
             admin = settings["admin"]
             host = "127.0.0.1" if admin["host"] == "0.0.0.0" else admin["host"]

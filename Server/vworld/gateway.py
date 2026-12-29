@@ -1,11 +1,12 @@
 """The public port. Checks who is knocking, then carries their messages to and from the game."""
 import asyncio
-import collections
+import contextlib
 import json
 import secrets
 import time
 
 from . import wire
+from .limits import Window, source
 from .log import log
 from .store import HOMES, ID, Refused, clean_name, parse_save
 
@@ -16,8 +17,8 @@ INPUT_BYTES_PER_SECOND = 100_000
 
 
 class Visit:
-    def __init__(self, member, home, writer):
-        self.member, self.home, self.writer = member, home, writer
+    def __init__(self, member, home, address):
+        self.member, self.home, self.address = member, home, address
         self.since = time.time()
         self.leaving = False
         self.kick = asyncio.Event()
@@ -29,19 +30,48 @@ class Visit:
         self.kick.set()
 
 
+class Slot:
+    """One connection's share of the limits, held from accept to close."""
+
+    def __init__(self, gateway, address):
+        self.gateway, self.address, self.key = gateway, address, source(address)
+        self.waiting = True
+        gateway.pending[self.key] = gateway.pending.get(self.key, 0) + 1
+        gateway.open[self.key] = gateway.open.get(self.key, 0) + 1
+
+    def greeted(self):
+        if self.waiting:
+            self.waiting = False
+            _count_down(self.gateway.pending, self.key)
+
+    def release(self):
+        self.greeted()
+        _count_down(self.gateway.open, self.key)
+
+
+def _count_down(counts, key):
+    counts[key] -= 1
+    if not counts[key]:
+        del counts[key]
+
+
 class Gateway:
     def __init__(self, settings, world, supervisor):
         self.limits, self.game_port = settings["limits"], settings["game"]["port"]
         self.world, self.supervisor = world, supervisor
         self.visits = {}
-        self.pending = 0
-        self.failures = collections.defaultdict(collections.deque)
+        # Connections by address: those not yet let in, and all of them.
+        self.pending, self.open = {}, {}
+        self.connects = Window(self.limits["connects_per_minute"], 60)
+        self.failures = Window(self.limits["failures_per_minute"], 60)
+        self.joins = Window(self.limits["joins_per_minute"], 60)
+        self.rejections = Window(1, 60)
         self.spending = set()
         self.closing = False
 
     def online(self):
         return [{"id": v.member["id"], "name": v.member["name"], "role": v.member["role"], "home": v.home + 1,
-                 "seconds": int(time.time() - v.since)} for v in self.visits.values()]
+                 "seconds": int(time.time() - v.since), "address": v.address} for v in self.visits.values()]
 
     async def kick(self, player_id, reason):
         visit = self.visits.get(player_id)
@@ -56,17 +86,35 @@ class Gateway:
             visit.end(reason)
         await asyncio.gather(*(visit.done.wait() for visit in visits))
 
-    async def handle(self, reader, writer):
-        address = (writer.get_extra_info("peername") or ("unknown",))[0]
+    @contextlib.asynccontextmanager
+    async def closed(self, reason):
+        """Everyone out, and nobody in until the block is done."""
+        self.closing = True
         try:
-            if self.pending >= self.limits["pending"] or self.world.address_banned(address):
+            await self.kick_all(reason)
+            yield
+        finally:
+            self.closing = False
+
+    def reserve(self, address):
+        """A Slot for a new connection, or None to drop it before spending a TLS handshake on it."""
+        key, limits = source(address), self.limits
+        if (self.world.address_banned(address) or not self.connects.take(key)
+                or sum(self.pending.values()) >= limits["pending"] or self.pending.get(key, 0) >= limits["pending_per_address"]
+                or sum(self.open.values()) >= limits["connections"] or self.open.get(key, 0) >= limits["per_address"]):
+            # Once a minute for each address, so a flood can't flood the log too.
+            if self.rejections.take(key):
                 log("connection_rejected", "warning", address=address)
-                return
-            self.pending += 1
+            return None
+        return Slot(self, address)
+
+    async def handle(self, reader, writer, slot):
+        address = slot.address
+        try:
             try:
                 joined = await asyncio.wait_for(self._greet(reader, address), self.limits["handshake_seconds"])
             finally:
-                self.pending -= 1
+                slot.greeted()
             if joined:
                 await self._play(joined, reader, writer, address)
         except Refused as refusal:
@@ -76,8 +124,12 @@ class Gateway:
             log("bad_client", "warning", address=address, error=str(problem) or "too slow")
         except (ConnectionError, OSError) as problem:
             log("connection_lost", address=address, error=str(problem))
+        except Exception as problem:  # a bug in one visit must not go unrecorded
+            log("visit_failed", "error", address=address, error=repr(problem))
         finally:
             writer.close()
+            # A device that stops reading would otherwise hold its unsent data, and the connection, forever.
+            asyncio.get_running_loop().call_later(5, writer.transport.abort)
 
     async def _greet(self, reader, address):
         message = await wire.read_frame(reader, self.limits["max_handshake_bytes"])
@@ -87,32 +139,23 @@ class Gateway:
             raise Refused("This is an OpenTown world server; join it from the server row of the game menu")
         return wire.read_enter(message[1])
 
-    def _failed(self, address):
-        self.failures[address].append(time.monotonic())
-
-    def _throttled(self, address):
-        times = self.failures.get(address)
-        while times and time.monotonic() - times[0] > 60:
-            times.popleft()
-        if times is not None and not times:
-            del self.failures[address]
-        return bool(times) and len(times) >= self.limits["failures_per_minute"]
-
     def _identify(self, hello, address):
         """Who this is, and the invite they are spending if any."""
-        if self._throttled(address):
+        if self.failures.over(source(address)):
             raise Refused("Too many failed attempts; wait a minute")
         credential = hello["credential"]
         if credential == wire.TOKEN:
             member = self.world.authenticate(hello["player_id"], hello["secret"])
             if member is None:
-                self._failed(address)
+                self.failures.add(source(address))
                 raise Refused("This world doesn't know this device; ask for a new invite")
             return member, None
         if credential == wire.INVITE:
             number = self.world.find_invite(hello["secret"])
-            if number is None or number in self.spending:
-                self._failed(address)
+            if number in self.spending:
+                raise Refused("That invite is being used right now; try again")
+            if number is None:
+                self.failures.add(source(address))
                 raise Refused("That invite code is wrong, used up or out of date")
             return self.world.invitee(number, hello["name"]), number
         if credential == wire.NO_CREDENTIAL and self.world.settings["access"] == "open":
@@ -157,8 +200,10 @@ class Gateway:
             raise Refused("You are banned from this world")
         if member["id"] in self.visits:
             raise Refused("You are already in this world; try again in a few seconds")
+        if not self.joins.take(member["id"]):
+            raise Refused("Joining too often; wait a minute")
         home, yielding = self._place(member)
-        visit = self.visits[member["id"]] = Visit(member, home, writer)
+        visit = self.visits[member["id"]] = Visit(member, home, address)
         if invite:
             self.spending.add(invite)
         try:

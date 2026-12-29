@@ -1,10 +1,14 @@
 # syntax=docker/dockerfile:1
 # `docker build Server` gives a stand-in world; `--target unity` adds the real game from gameserver/.
 FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS base
+# Nothing here installs packages at run time, and nothing needs to become another user.
 RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin vworld \
- && install -d -o vworld -g vworld /data \
+ && install -d -o vworld -g vworld -m 0700 /data \
+ && install -d -o vworld -g vworld -m 1777 /run/vworld \
  && printf '#!/bin/sh\nPYTHONPATH=/opt/vworld exec python -m vworld "$@"\n' > /usr/local/bin/vworld \
- && chmod 755 /usr/local/bin/vworld
+ && chmod 755 /usr/local/bin/vworld \
+ && rm -rf /usr/local/lib/python3.12/site-packages/pip* /usr/local/lib/python3.12/ensurepip /usr/local/bin/pip* /usr/bin/apt* /usr/bin/dpkg* \
+ && find / -xdev -type f -perm /6000 -exec chmod a-s {} +
 WORKDIR /opt/vworld
 COPY vworld ./vworld
 COPY standin ./standin
@@ -16,9 +20,12 @@ RUN python -m unittest discover -s tests -t . && touch /tmp/tested
 FROM base AS runtime
 # Ties the image to the tests: it can't be built unless they pass.
 COPY --from=test /tmp/tested /opt/vworld/.tested
-ENV PYTHONUNBUFFERED=1
+# Everything written goes to /data, /run/vworld or /tmp, so the rest of the filesystem can be read-only.
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 HOME=/run/vworld VWORLD_RUN_DIR=/run/vworld/private
 USER 10001:10001
-VOLUME /data
+# Declared so that Fargate gives the mounts these folders' ownership. /run/vworld is open to all because a
+# mount may belong to root; what is private goes in a folder the server makes inside it.
+VOLUME ["/data", "/run/vworld", "/tmp"]
 EXPOSE 47600 8080
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s CMD ["vworld", "health"]
 ENTRYPOINT ["vworld"]

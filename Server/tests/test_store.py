@@ -24,6 +24,18 @@ class Settings(unittest.TestCase):
                     load(bad)
 
 
+class Exposure(unittest.TestCase):
+    def test_the_pages_stay_local_unless_opened_on_purpose(self):
+        opened = config.load(None, {"VWORLD_UI_HOST": "0.0.0.0", "VWORLD_UI_ALLOW_REMOTE": "on", "VWORLD_UI_HOSTS": "a.example, b.example",
+                                    "VWORLD_BACKUP_HOURS": "6"})
+        self.assertEqual((config.load(None, {})["ui"]["host"], opened["ui"]["hosts"], opened["backup"]["every_hours"]),
+                         ("127.0.0.1", ["a.example", "b.example"], 6))
+        for bad in ({"VWORLD_UI_HOST": "0.0.0.0"}, {"VWORLD_UI_ALB_MODE": "require"}, {"VWORLD_UI_TRUSTED_PROXIES": "nonsense"},
+                    {"VWORLD_UI_ALB_MODE": "accept", "VWORLD_UI_ALB_ARN": "arn:aws:x"}):
+            with self.assertRaises(config.ConfigError, msg=bad):
+                config.load(None, bad)
+
+
 class Worlds(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -80,6 +92,42 @@ class Worlds(unittest.TestCase):
         self.world.restore(backup)
         self.assertEqual(json.loads(self.world.character(player)), {"Id": player, "Look": {"Name": "Ada"}, "Cash": 7})
         self.assertEqual(self.world.member("Ada")["id"], player)
+
+    def test_only_old_automatic_backups_are_pruned_and_bad_archives_change_nothing(self):
+        player, _, _ = self.join(name="Ada")
+        by_hand = self.world.backup()
+        automatic = []
+        for stamp in ("20200101", "20200102", "20200103"):
+            name = f"{stamp}-000000-abcd-auto.tar.gz"
+            os.rename(self.world.backup_path(self.world.backup(automatic=True)), os.path.join(self.folder, "backups", name))
+            automatic.append(name)
+        self.world.prune_backups(2)
+        self.assertEqual(self.world.backups(), [*automatic[1:], by_hand])
+
+        junk = "20200104-000000-abcd.tar.gz"
+        with open(os.path.join(self.folder, "backups", junk), "wb") as file:
+            file.write(b"not an archive")
+        for wrong in (junk, "../world.json", "nothing.tar.gz"):
+            with self.assertRaises(Refused):
+                self.world.restore(wrong)
+        self.assertEqual(self.world.member("Ada")["id"], player)
+        self.world.remove("Ada")
+        safety = self.world.restore(by_hand)
+        self.assertIn(safety, self.world.backups())
+        self.assertEqual(self.world.member("Ada")["id"], player)
+
+    def test_unreadable_characters_and_tampered_settings_are_refused(self):
+        player, _, _ = self.join(name="Ada")
+        for record in ('{"Cash": NaN}', "[1]", "x" * 40000, "[" * 20000):
+            with self.assertRaises(Refused):
+                self.world.keep_character(player, record)
+        path = os.path.join(self.folder, "world.json")
+        for tampered in (dict(self.world.data, bans=["nonsense"]), dict(self.world.data, settings={"max_players": 99}),
+                         dict(self.world.data, invites={"a": {}})):
+            with open(path, "w") as file:
+                json.dump(tampered, file)
+            with self.assertRaises(Refused):
+                World.open(self.folder, "x")
 
     def test_a_newer_world_file_is_left_alone(self):
         path = os.path.join(self.folder, "world.json")

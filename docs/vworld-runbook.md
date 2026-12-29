@@ -1,41 +1,42 @@
 # OpenTown vworld: runbook
 
-How to run a world server. For what it is and why, see `docs/vworld.md`.
+How to run a world server, from nothing to a running world. For what it is and why, see
+`docs/vworld.md`.
 
-Run commands from the repository's root. Replace the words in capitals.
+Run commands from the repository's root unless a step says otherwise. Replace the words in capitals.
 
-**Read this first.** The game itself cannot run on the server or join it yet (`docs/vworld.md`,
-section 8). Today you can deploy the server with its **stand-in** game, which proves the
-infrastructure, invites and admin work. No real player can play on it.
+**Read this first.** There is no Linux server build of the game yet. Until there is, a deployment runs
+the **stand-in** game: invites, the management pages, backups and the whole infrastructure work, but
+there is no town to play in.
 
 | Mark | Meaning |
 |---|---|
-| **[verified]** | Run and seen to work on 28 December 2026 |
-| **[unverified]** | Written but never run. Expect to fix something |
+| **[verified]** | Run and seen to work on a Mac with Docker |
+| **[unverified]** | Written and checked by linting at most. Expect to fix something |
 | **[owner]** | Needs your licence, sign-in, approval or money |
 
-Nothing that touches AWS or Kubernetes has been run.
+**Nothing that touches AWS or a Kubernetes cluster has been run.** The CloudFormation template passes
+`cfn-lint`; the Kubernetes manifests render and pass a schema check.
 
 | Placeholder | Example |
 |---|---|
 | `ACCOUNT_ID` | Your 12-digit AWS account number |
 | `REGION` | `us-east-1` |
-| `VERSION` | Your own label for an image, such as `v7-1` |
+| `VERSION` | Your own label for an image, such as `v14-1`. Never reuse one |
 
-## 0. Try it on your own machine
+## What only you can do
 
-Needs Docker. **[verified]**, except the compose file, which was only syntax-checked.
+- Install Unity's **Linux Dedicated Server Build Support** and build the server program.
+- Sign in to AWS and accept what it costs (`docs/vworld.md`, section 9: roughly $100 a month on ECS).
+- Choose a domain, if you want one, and point it at the server.
+- Make the Cognito user pool and certificate, if you want the pages behind a load balancer.
 
-Build the image. The tests run as part of the build.
+## 1. Try it on your own machine
+
+Needs Docker. The tests run as part of the image build. **[verified]**
 
 ```bash
-docker build -t opentown-vworld:local Server
-```
-
-Run it:
-
-```bash
-docker run -d --name vworld -p 47600:47600 -p 127.0.0.1:8080:8080 -e VWORLD_PUBLIC_ADDRESS=127.0.0.1:47600 -v vworld-data:/data opentown-vworld:local
+docker compose -f Server/compose.yaml up -d --build
 ```
 
 Check that it is ready (after a few seconds):
@@ -44,39 +45,39 @@ Check that it is ready (after a few seconds):
 curl http://127.0.0.1:8080/readyz
 ```
 
-Make an invite and copy the `code`:
+Read the admin token:
 
 ```bash
-docker exec vworld vworld invite Probe
+docker compose -f Server/compose.yaml exec world cat /data/admin.token
 ```
 
-Join as a test player. This needs Python 3.9 or later on your machine.
+Open <http://localhost:47802>, sign in with it, and make an invite on the **Invites** page. Copy the
+link, then join as a test player (needs Python 3.9 or later):
 
 ```bash
-cd Server && python3 -m vworld.probe 127.0.0.1:47600 --invite CODE
+cd Server && python3 -m vworld.probe 'INVITE_LINK'
 ```
 
-The last line should say the world is sending state. Then delete the test member:
+The last line should say the world is sending state. Remove the test member on the **Players** page.
+
+Stop it (the world stays in its volume):
 
 ```bash
-docker exec vworld vworld remove Probe --yes
+docker compose -f Server/compose.yaml down
 ```
 
-Stop it (the world stays in the `vworld-data` volume):
+Without Docker, and with a build of the game for this machine (**[verified]** on a Mac with
+`GAME=Builds/Mac/OpenTown.app/Contents/MacOS/OpenTown`):
 
 ```bash
-docker rm -f vworld
+make -C Server run-local GAME=/PATH/TO/OpenTown.app/Contents/MacOS/OpenTown
 ```
 
-`docker compose -f Server/compose.yaml up -d` does the same with less typing. **[unverified]**
+## 2. Build the game server program
 
-## 1. Build the game server program
+**[unverified]** **[owner]** It needs the `Builder.LinuxServer` method (`docs/vworld.md`, change 1).
 
-**[unverified]** Not possible yet: it needs change 1 in `docs/vworld.md` (the `Builder.LinuxServer`
-method) and the other A changes.
-
-1. **[owner]** In Unity Hub: Installs → 6000.7.1f1 → Add modules → **Linux Dedicated Server Build
-   Support**. It is a large download. (Only Mac, Windows, iOS and tvOS support are installed now.)
+1. In Unity Hub: Installs → 6000.7.1f1 → Add modules → **Linux Dedicated Server Build Support**.
 2. Close the Unity editor on this project.
 3. Build:
 
@@ -91,14 +92,15 @@ The `--target` name is a guess; `unity build --help` lists the real ones.
 
 The server and the players' apps must be built from the same commit.
 
-## 2. Build the image and push it to ECR
+## 3. Push the image to ECR
 
-**[owner]** Needs AWS sign-in; the registry and storage cost a little.
+**[unverified]** **[owner]** `make -C Server ecr-commands ACCOUNT=ACCOUNT_ID REGION=REGION VERSION=VERSION`
+prints these filled in; it runs nothing.
 
 Create the repository (once):
 
 ```bash
-aws ecr create-repository --repository-name opentown-vworld --region REGION
+aws ecr create-repository --repository-name opentown-vworld --region REGION --image-scanning-configuration scanOnPush=true --image-tag-mutability IMMUTABLE
 ```
 
 Sign Docker in to it:
@@ -107,39 +109,119 @@ Sign Docker in to it:
 aws ecr get-login-password --region REGION | docker login --username AWS --password-stdin ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com
 ```
 
-Build for x86. With the real game (needs step 1): **[unverified]**
+Build with the real game (needs step 2):
 
 ```bash
 docker build --platform linux/amd64 --target unity -t ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION Server
 ```
 
-Or with the stand-in, to try the infrastructure: **[verified]** as a local build
+Or with the stand-in, to try the infrastructure:
 
 ```bash
 docker build --platform linux/amd64 -t ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION Server
 ```
 
-Push: **[unverified]**
+Push:
 
 ```bash
 docker push ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION
 ```
 
-Then deploy with **either** section 3 (EKS) or section 4 (ECS). If you have no Kubernetes cluster,
-use ECS.
+Then deploy with section 4 (ECS, recommended) or section 5 (EKS, if you already run a cluster).
 
-## 3. Deploy on EKS
+## 4. Deploy on ECS (Fargate)
 
-All **[unverified]** and **[owner]**. The manifests were only checked with `kubectl kustomize`.
+All **[unverified]** and **[owner]**.
 
-You need a cluster with:
+The stack makes the cluster, task, service, network load balancer, security groups, encrypted file
+system, roles, log group and admin token. You supply a VPC and two **public** subnets in different
+availability zones, and install the
+[Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html).
 
-- an x86 node with 2 CPUs and 4 GB free,
-- the **AWS Load Balancer Controller**,
-- the **Amazon EBS CSI driver** add-on.
+```bash
+aws cloudformation deploy --region REGION --stack-name opentown-world --template-file Server/deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides VpcId=VPC_ID PublicSubnetA=SUBNET_A PublicSubnetB=SUBNET_B Image=ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION
+```
 
-(EKS Auto Mode has its own names for the last two; change `loadBalancerClass` in `service.yaml` and
-`provisioner` in `storageclass.yaml`.)
+Get the address players use, and the cluster's name:
+
+```bash
+aws cloudformation describe-stacks --region REGION --stack-name opentown-world --query "Stacks[0].Outputs" --output table
+```
+
+| Parameter | Use |
+|---|---|
+| `WorldName` | The name a new world is given |
+| `PlayerCidr=YOUR.IP/32` | Only let that range reach the game port |
+| `CopyBackupsToS3=true` | A second container copies backups to an encrypted bucket; `S3BackupDays` keeps them (section 9) |
+| `ReadOnlyRoot=false` | If `execute-command` will not start a session |
+| `Cpu`, `Memory`, `LogDays`, `DesiredCount` | Size, log retention, 0 to pause |
+
+A DNS name of your own (a CNAME to the load balancer's) is kinder to type, and it survives a rebuild
+of the stack. To put it in invite links, change `VWORLD_PUBLIC_ADDRESS` in the template.
+
+### Open the management pages (recommended way)
+
+Nothing is exposed: the port is forwarded through Session Manager, and IAM decides who may.
+
+Find the task:
+
+```bash
+aws ecs list-tasks --region REGION --cluster CLUSTER
+```
+
+Get the container's runtime id:
+
+```bash
+aws ecs describe-tasks --region REGION --cluster CLUSTER --tasks TASK_ID --query "tasks[0].containers[?name=='world'].runtimeId" --output text
+```
+
+Forward the port (leave this running):
+
+```bash
+aws ssm start-session --region REGION --target ecs:CLUSTER_TASK_ID_RUNTIME_ID --document-name AWS-StartPortForwardingSession --parameters '{"portNumber":["47802"],"localPortNumber":["47802"]}'
+```
+
+Read the admin token (the secret's ARN is the `AdminTokenSecret` output):
+
+```bash
+aws secretsmanager get-secret-value --region REGION --secret-id SECRET_ARN --query SecretString --output text
+```
+
+Open <http://localhost:47802>.
+
+To run a command in the container instead:
+
+```bash
+aws ecs execute-command --region REGION --cluster CLUSTER --task TASK_ID --container world --interactive --command "vworld status"
+```
+
+### Or: behind a load balancer with sign-in
+
+Use this only if admins cannot have AWS access. You need, first:
+
+- an ACM certificate for a name such as `admin.play.example.com`;
+- a Cognito user pool with a domain, and an app client **with a secret**, the authorization-code flow,
+  scopes `openid email`, and the callback `https://admin.play.example.com/oauth2/idpresponse`;
+- two subnets for the load balancer. An `internal` one (the default) needs subnets with a route to a
+  NAT gateway, or it cannot reach Cognito.
+
+Then update the stack from above with these parameters:
+
+```bash
+aws cloudformation deploy --region REGION --stack-name opentown-world --template-file Server/deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides AdminCertificateArn=CERT_ARN AdminDomain=admin.play.example.com "AdminSubnets=SUBNET_C,SUBNET_D" AdminCidr=YOUR_RANGE/24 VpcCidr=VPC_RANGE/16 CognitoUserPoolArn=POOL_ARN CognitoClientId=CLIENT_ID CognitoDomain=COGNITO_DOMAIN_PREFIX AdminUsers=you@example.com
+```
+
+Point the name at the `AdminBalancerName` output. You sign in to Cognito, then give the admin token.
+`AdminScheme=internet-facing` is possible; `AdminCidr` still limits who can connect.
+
+## 5. Deploy on EKS
+
+All **[unverified]** and **[owner]**.
+
+You need a cluster with an x86 node with 2 CPUs and 4 GB free, the **AWS Load Balancer Controller**
+and the **Amazon EBS CSI driver**. (EKS Auto Mode has its own names for both: change
+`loadBalancerClass` in `service.yaml` and `provisioner` in `storageclass.yaml`.) The NetworkPolicy
+does nothing unless the cluster enforces them.
 
 Point `kubectl` at the cluster:
 
@@ -147,8 +229,8 @@ Point `kubectl` at the cluster:
 aws eks update-kubeconfig --name CLUSTER --region REGION
 ```
 
-In `Server/deploy/eks/kustomization.yaml`, set `newName` and `newTag` to your image. In
-`configmap.yaml`, set the world's name.
+In `Server/deploy/eks/kustomization.yaml` set `newName` and `newTag` to your image; in
+`configmap.yaml` set the world's name.
 
 Create the namespace:
 
@@ -180,93 +262,51 @@ Get the public address (`EXTERNAL-IP`; it takes a few minutes):
 kubectl -n opentown get service vworld
 ```
 
-Put it in `configmap.yaml` as `"public_address": "THAT-NAME:47600"`, so invite links are complete.
-Then apply again:
+Put it in `configmap.yaml` as `"public_address": "THAT-NAME:47600"`, apply again, and restart (the
+server reads its settings only at start):
 
 ```bash
 kubectl apply -k Server/deploy/eks
 ```
 
-Restart, because the server reads its settings only at start:
-
 ```bash
 kubectl -n opentown rollout restart statefulset/vworld
 ```
 
-A short DNS name of your own (a CNAME to that address) is kinder to anyone typing it. **[owner]**
+**Management pages:** forward the port (leave this running), then open <http://localhost:47802>:
 
-**Admin commands on EKS** start with:
+```bash
+kubectl -n opentown port-forward vworld-0 47802:47802
+```
+
+Read the admin token:
+
+```bash
+kubectl -n opentown get secret vworld-admin -o jsonpath='{.data.token}' | base64 -d
+```
+
+**Commands** start with:
 
 ```bash
 kubectl -n opentown exec vworld-0 -- vworld status
 ```
 
-## 4. Deploy on ECS (Fargate)
+For the pages behind an ALB instead, set the `ui` settings in `docs/vworld.md` section 7 and add your
+own Ingress; no manifest is provided.
 
-All **[unverified]** and **[owner]**. `Server/deploy/ecs/stack.yaml` has never been validated by
-CloudFormation.
+## 6. Invite players
 
-It creates the cluster, task, service, load balancer, security groups, file system, roles, log group
-and admin token. You supply a VPC and two **public** subnets in different availability zones.
+Make yourself the owner first: on the **Invites** page, role `owner`, home 1. Then invite others. The
+link is shown once, works once unless you say otherwise, and expires in a week. Send it over something
+private.
 
-Deploy:
-
-```bash
-aws cloudformation deploy --region REGION --stack-name opentown-world --template-file Server/deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides VpcId=VPC_ID PublicSubnetA=SUBNET_A PublicSubnetB=SUBNET_B Image=ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION
-```
-
-Get the address, cluster and service names:
-
-```bash
-aws cloudformation describe-stacks --region REGION --stack-name opentown-world --query "Stacks[0].Outputs" --output table
-```
-
-Traffic path, and what each security group allows:
-
-| Group | Lets in |
-|---|---|
-| Load balancer | 47600 from anyone (narrow with `PlayerCidr=YOUR.IP/32`) |
-| Task | 47600 and 8080 from the load balancer only |
-| Storage | 2049 from the task only |
-
-**Admin commands on ECS** need the
-[Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
-on your machine **[owner]**. Find the task:
-
-```bash
-aws ecs list-tasks --region REGION --cluster CLUSTER
-```
-
-Then run a command in it:
-
-```bash
-aws ecs execute-command --region REGION --cluster CLUSTER --task TASK_ID --container world --interactive --command "vworld status"
-```
-
-Below, `vworld ...` means: run this through the `kubectl exec` or `execute-command` line above (or
-`docker exec vworld` locally). The commands themselves are **[verified]** in Docker.
-
-## 5. Create the first world and owner
-
-The world is created, empty, the first time the server starts. Make yourself its owner:
-
-```
-vworld invite YOUR-NAME --role owner --home 1
-```
-
-The reply holds a `code` and a `link`. They are shown once, work once and expire in a week.
-
-## 6. Invite a player
-
-```
-vworld invite Sam
-```
-
-Send them the link, or the address and code, over something private.
+The same from a command line, where `vworld ...` means: through the `execute-command`, `kubectl exec`
+or `docker compose ... exec world` line. These commands are **[verified]** in Docker.
 
 | Want | Command |
 |---|---|
-| Give them a home (1 to 4) | `vworld invite Sam --home 2`, or later `vworld home Sam 2` |
+| The owner | `vworld invite YOUR-NAME --role owner --home 1` |
+| A player, with a home | `vworld invite Sam --home 2`, or later `vworld home Sam 2` |
 | One code for several people | `vworld invite --uses 3` |
 | A new device, or lost access | `vworld invite --for Sam` |
 | Unused codes; cancel one | `vworld invites`, then `vworld revoke ID` |
@@ -278,33 +318,28 @@ Send them the link, or the address and code, over something private.
 | Fewer players | `vworld set max_players 2` |
 | Let players bring their own characters | `vworld set characters import` (or `bring`) |
 | Less traffic, to save CPU | `vworld set drivers 6`, then `vworld restart-game` |
+| Who did what | `vworld audit` |
 
 Assigned homes are kept for their members. If all four are assigned, nobody else can join.
 
-## 7. What the player types in the game
+**In the game** (**[verified]** from the command line with `-join LINK`; the menu rows are not yet
+tried against a real server): open the game menu, paste the link under **World server**, or enter the
+address there and the code under **Invite code**, and choose **Join**.
 
-**Not in the game yet** (changes 8 to 10). The planned steps:
+## 7. Upgrade
 
-1. Open the game menu (Tab, Start, or the cog).
-2. **World server**: the address, such as `play.example.com`.
-3. **Invite code**: the code, such as `ABCDE-FGHJK`.
-4. **Join world**. The world is remembered; next time pick it from the menu.
+Server and players must run the same game version. Otherwise players see "This world runs game version
+X and yours is Y". Upgrade both together. **[unverified]**
 
-Or paste the invite link into **World server**.
+1. Back up (**Operations** page, or `vworld backup`).
+2. Build and push the image from the new commit with a new `VERSION` (sections 2 and 3).
+3. Deploy it. Players are disconnected for a minute or two.
 
-## 8. Upgrade to a new game version
+On ECS, pass only what changes; the other parameters keep their values:
 
-Server and players must run the same `Session.Version`. Otherwise players see "This world runs game
-version X and yours is Y". Upgrade the server and the players' apps together.
-
-1. Back up:
-
+```bash
+aws cloudformation deploy --region REGION --stack-name opentown-world --template-file Server/deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides Image=ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION
 ```
-vworld backup
-```
-
-2. Build the server program and image from the new commit (sections 1 and 2) with a new `VERSION`.
-3. Deploy it. Players are disconnected for a minute or two. **[unverified]**
 
 On EKS, change `newTag` in `kustomization.yaml`, then:
 
@@ -312,69 +347,158 @@ On EKS, change `newTag` in `kustomization.yaml`, then:
 kubectl apply -k Server/deploy/eks
 ```
 
-On ECS, run the `cloudformation deploy` command from section 4 with the new `Image`.
+To go back, deploy the previous tag the same way. If the newer version changed the world file and the
+old one refuses it, restore the backup from step 1.
 
-To go back, deploy the previous tag the same way.
+## 8. Back up and restore
 
-## 9. Back up and restore
+The server makes a backup daily on the world's own disk and keeps 14. You can also make, download and
+restore them on the **Operations** page, or: **[verified]** in Docker
 
-Make a backup, and list them: **[verified]** in Docker
-
-```
-vworld backup
-```
-
-```
-vworld backups
+```bash
+docker compose -f Server/compose.yaml exec world vworld backups
 ```
 
-Restore one. Everyone is disconnected, then members and characters return to how they were:
+(`vworld backup` makes one; `vworld restore FILE.tar.gz --yes` puts one back. Restoring disconnects
+everyone and first backs up the world as it was.)
 
+A backup holds the server's private key. Keep it as you would a password.
+
+## 9. Copies away from the disk
+
+All **[unverified]** and **[owner]**.
+
+**ECS, the whole file system:** the stack turns on EFS automatic backups (AWS Backup, daily, 35 days).
+Restore them from the AWS Backup console. A restore makes a new directory or file system; copy the
+files back, or point the stack at it.
+
+**ECS, archives in S3:** deploy with `CopyBackupsToS3=true`. A second container syncs `backups/` to
+the `BackupBucket` output every 15 minutes, encrypted, expiring after `S3BackupDays`. To restore one,
+fetch it back onto the disk, keeping its name:
+
+```bash
+aws ecs execute-command --region REGION --cluster CLUSTER --task TASK_ID --container backup-copy --interactive --command "aws s3 cp s3://BUCKET/backups/FILE.tar.gz /data/backups/FILE.tar.gz"
 ```
-vworld restore FILE.tar.gz --yes
-```
 
-Backups sit on the world's own disk, so copy them off or snapshot the disk too.
+Then restore it on the **Operations** page. If the whole stack is gone, deploy a new one and do the
+same, naming the old bucket (its role needs `s3:GetObject` there).
 
-**EKS**, copy one to your machine: **[unverified]**
+**EKS, archives by hand:**
 
 ```bash
 kubectl -n opentown cp vworld-0:/data/backups/FILE.tar.gz ./FILE.tar.gz
 ```
 
-To copy it back:
-
 ```bash
 kubectl -n opentown cp ./FILE.tar.gz vworld-0:/data/backups/FILE.tar.gz
 ```
 
-For disk snapshots use AWS Backup or Data Lifecycle Manager on the EBS volume. **[owner]**
-
-**ECS**: the stack turns on EFS automatic backups (AWS Backup, daily). Restore them from the AWS
-Backup console. **[unverified]** **[owner]**
-
-A backup holds the server's private key. Keep it as you would a password.
-
-## 10. Read the logs
-
-One JSON object per line. The game's own output has `"event": "game_output"`.
-
-Docker **[verified]**:
+**EKS, archives in S3:** needs the EKS Pod Identity Agent add-on. Make the bucket (new buckets are
+private and encrypted by default):
 
 ```bash
-docker logs -f vworld
+aws s3 mb s3://BUCKET --region REGION
 ```
 
-EKS **[unverified]**:
+Expire old copies:
 
 ```bash
-kubectl -n opentown logs -f vworld-0
+aws s3api put-bucket-lifecycle-configuration --bucket BUCKET --lifecycle-configuration '{"Rules":[{"ID":"expire","Status":"Enabled","Filter":{},"Expiration":{"Days":90}}]}'
+```
+
+Make the role:
+
+```bash
+aws iam create-role --role-name opentown-backup --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"pods.eks.amazonaws.com"},"Action":["sts:AssumeRole","sts:TagSession"]}]}'
+```
+
+Let it write to the bucket:
+
+```bash
+aws iam put-role-policy --role-name opentown-backup --policy-name copy --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::BUCKET"},{"Effect":"Allow","Action":"s3:PutObject","Resource":"arn:aws:s3:::BUCKET/backups/*"}]}'
+```
+
+Give it to the pod:
+
+```bash
+aws eks create-pod-identity-association --cluster-name CLUSTER --namespace opentown --service-account vworld --role-arn arn:aws:iam::ACCOUNT_ID:role/opentown-backup
+```
+
+Set `BUCKET_NAME` in `Server/deploy/eks/backup-s3/sidecar.yaml`, uncomment `components` in
+`kustomization.yaml`, and apply.
+
+## 10. Rotate the admin token
+
+Everyone signed in to the pages is signed out. **[unverified]** **[owner]**
+
+**ECS.** Put a new value in the secret:
+
+```bash
+aws secretsmanager put-secret-value --region REGION --secret-id SECRET_ARN --secret-string "$(openssl rand -hex 32)"
+```
+
+Then restart the task, which reads it:
+
+```bash
+aws ecs update-service --region REGION --cluster CLUSTER --service SERVICE --force-new-deployment
+```
+
+**EKS.** Replace the secret:
+
+```bash
+kubectl -n opentown create secret generic vworld-admin --from-literal=token="$(openssl rand -hex 32)" --dry-run=client -o yaml | kubectl apply -f -
+```
+
+```bash
+kubectl -n opentown rollout restart statefulset/vworld
+```
+
+**Docker**, when the server made its own token **[unverified]**:
+
+```bash
+docker compose -f Server/compose.yaml exec world rm /data/admin.token
+```
+
+```bash
+docker compose -f Server/compose.yaml restart world
+```
+
+## 11. Replace the TLS certificate
+
+Do this if the key may have leaked (for example a backup did). It lasts ten years otherwise.
+
+Every player is locked out until their device trusts the new certificate. Replace it on the
+**Operations** page, or with `vworld rotate-certificate --yes` (**[verified]** in Docker).
+
+Then, for each member:
+
+1. Make a new code for them (**Players** page, "New code", or `vworld invite --for NAME`).
+2. Send them the new link.
+3. They join with the new link. Its invite makes the game take the link's fingerprint in place of
+   the one it remembered; without a new link the game refuses the server. **[verified]** for the
+   refusal; the new-link path is covered only by reading the code.
+
+## 12. Logs
+
+One JSON object per line. The game's own output has `"event": "game_output"`. The **Logs** page shows
+recent lines.
+
+Docker:
+
+```bash
+docker compose -f Server/compose.yaml logs -f world
 ```
 
 ECS **[unverified]**:
 
 ```bash
 aws logs tail /opentown/opentown-world --region REGION --follow
+```
+
+EKS **[unverified]**:
+
+```bash
+kubectl -n opentown logs -f vworld-0
 ```
 
 | Event | Meaning |
@@ -384,46 +508,65 @@ aws logs tail /opentown/opentown-world --region REGION --follow
 | `joined`, `left` | A player, with their home |
 | `refused` | A join turned down, and why |
 | `bad_client` | Something that doesn't speak the protocol (port scanners do this) |
+| `connection_rejected` | An address over its connection limits, or banned (logged once a minute) |
+| `audit` | Something an admin did |
+| `ui_locked` | Five wrong admin tokens from one address |
 | `game_exited`, `game_hung`, `game_restart_wait` | The game crashed or froze; it is restarted with a growing pause, up to a minute |
 | `standin_game` | **You are running the stand-in, not the game** |
 
-## 11. Common failures
+## 13. Common failures
 
 | What you see | Likely cause | Do |
 |---|---|---|
-| "This world runs game version X and yours is Y" | Different builds | Section 8 |
+| "This world runs game version X and yours is Y" | Different builds | Section 7 |
 | "This world doesn't know this device" | Token lost, or the member was removed or re-invited | `vworld invite --for NAME` |
 | "That invite code is wrong, used up or out of date" | As it says | Make a new one |
 | "That world is full" | Four on, or the free homes are assigned to others | `vworld status`; `vworld home NAME none` |
 | "Your home is in use by ..." | Two members share a home | Wait, or move one |
 | "The world is starting up" | Game not ready | Read the logs for `game_exited` or `game_hung` |
-| "Too many failed attempts" | Rate limit | Wait a minute |
-| Device reports a different certificate | `/data/tls` was lost or replaced | Restore a backup, or send a new link |
-| Cannot connect at all | Security group, or the load balancer has no healthy target | Check `/readyz` and the target group's health |
-| `Another server is already using /data` | Two tasks or pods on one world | Keep one replica; let the old one stop |
-| Build fails at `test -x /opt/game/OpenTownServer.x86_64` | No game build in `Server/gameserver/` | Section 1 |
-| `game_exited` at once, with the real game | Missing system library, or wrong CPU type | Build with `--platform linux/amd64`; read `game_output` |
+| "Too many failed attempts", "Joining too often" | Rate limit | Wait a minute |
+| Device reports a different certificate | The certificate was replaced, or `/data/tls` lost | Restore a backup, or section 11 |
+| Cannot connect at all | Security group, or no healthy target | Check `/readyz` and the target group's health |
+| Pages say "Unknown host name" | The name is not in `ui.hosts` | Add it, or use `localhost` |
+| Pages say "Not allowed" | Load balancer identity refused | Check `AdminUsers`, and the `ui_identity_refused` log line |
+| `Another server is already using /data` | Two tasks or pods on one world | Keep one; let the old one stop |
+| `... belongs to another user` at start | `VWORLD_RUN_DIR` is someone else's | Point it at a folder of its own |
+| Build fails at `test -x /opt/game/OpenTownServer.x86_64` | No game build in `Server/gameserver/` | Section 2 |
+| `game_exited` at once, with the real game | Missing system library, read-only path, or wrong CPU type | Build with `--platform linux/amd64`; read `game_output` |
 | Pod `Pending` | No node with room, or no EBS CSI driver | `kubectl -n opentown describe pod vworld-0` |
 | Service stuck with no `EXTERNAL-IP` | Load Balancer Controller missing or lacks permission | `kubectl -n opentown describe service vworld` |
 
-## 12. Stop paying
+## 14. Tear it down
 
-**[unverified]** **[owner]**
+All **[unverified]** and **[owner]**. These delete things for good; download any backup you want first.
 
-**EKS.** This removes the server and the load balancer. The world's volume is kept (and billed).
+**To pause on ECS**, deploy with `DesiredCount=0`. The load balancer is still billed.
 
-```bash
-kubectl delete -k Server/deploy/eks
-```
-
-Deleting the `opentown` namespace also removes the claim; the EBS volume still remains until deleted
-in the AWS console.
-
-**ECS.** To pause a world, deploy again with `DesiredCount=0` added to the parameters. The load
-balancer is still billed. To remove everything except the world's file system:
+**ECS.** Delete the stack. The file system and backup bucket are kept:
 
 ```bash
 aws cloudformation delete-stack --region REGION --stack-name opentown-world
 ```
 
-Delete the retained EFS file system and the ECR images yourself when you no longer want them.
+Delete the world's file system:
+
+```bash
+aws efs delete-file-system --region REGION --file-system-id FILE_SYSTEM_ID
+```
+
+Empty and delete the bucket in the S3 console (it is versioned). AWS Backup's recovery points expire
+on their own schedule, or delete them in its console.
+
+**EKS.** Delete the server and load balancer (this deletes the namespace and the claim too):
+
+```bash
+kubectl delete -k Server/deploy/eks
+```
+
+The disk is retained. Find it under EC2 → Volumes and delete it, then the released PersistentVolume.
+
+**Both.** Delete the images:
+
+```bash
+aws ecr delete-repository --region REGION --repository-name opentown-vworld --force
+```

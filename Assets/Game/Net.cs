@@ -90,7 +90,10 @@ namespace OpenTown
             if (Worlds.Parse(address) is not { } door) throw new ArgumentException("Not a world server's address");
             var key = $"{door.host}:{door.port}";
             var known = Worlds.At(key);
-            var pin = known?.fingerprint is { Length: > 0 } remembered ? remembered : door.pin;
+            // An invite is a fresh introduction from the owner: its fingerprint stands and the old token stays home.
+            // Without one, only the certificate seen before will do, or the token could be handed to an impostor.
+            var fresh = door.invite.Length > 0;
+            var pin = !fresh && known?.fingerprint is { Length: > 0 } remembered ? remembered : door.pin;
             var socket = new TcpClient();
             if (!socket.ConnectAsync(door.host, door.port).Wait(3000)) throw new SocketException();
             System.Net.Security.SslStream secure = null;
@@ -107,7 +110,7 @@ namespace OpenTown
                 });
                 if (!secure.AuthenticateAsClientAsync(door.host).Wait(5000)) throw new IOException("The server didn't answer in time");
             }
-            In = new World { address = key, fingerprint = shown ?? "", playerId = known?.playerId ?? "", token = known?.token ?? "", name = known?.name ?? key, worldId = known?.worldId ?? "" };
+            In = new World { address = key, fingerprint = shown ?? "", playerId = fresh ? "" : known?.playerId ?? "", token = fresh ? "" : known?.token ?? "", name = known?.name ?? key, worldId = known?.worldId ?? "" };
             link = new Link(socket, secure);
             var mine = hello.Length > 0 ? JsonUtility.FromJson<CharacterSave>(hello) : null;
             brought = mine?.Id;
@@ -415,7 +418,7 @@ namespace OpenTown
                         // Who we are in this world. A new token comes once, when an invite is spent, so it is kept at once.
                         (In.worldId, In.name, In.playerId) = (reader.ReadString(), reader.ReadString(), reader.ReadString());
                         var (role, token) = (reader.ReadString(), reader.ReadString());
-                        if (token.Length > 0) In.token = token;
+                        if (token.Length > 0) (In.token, game.InviteCode) = (token, "");
                         if (In.token.Length > 0) Worlds.Remember(In);
                         Debug.Log($"In the world {In.name} as {role}");
                     }

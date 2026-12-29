@@ -11,6 +11,19 @@ public static class Builder
 
     public static void IosDevice() => Ios(iOSSdkVersion.DeviceSDK, "Builds/iOS");
 
+    /// The headless Linux game a world server's image runs. Needs Unity's Linux Dedicated Server build support.
+    public static void LinuxServer()
+    {
+        var scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray();
+        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+        {
+            scenes = scenes, locationPathName = "Server/gameserver/OpenTownServer.x86_64",
+            target = BuildTarget.StandaloneLinux64, subtarget = (int)StandaloneBuildSubtarget.Server,
+        });
+        Debug.Log($"Linux server build: {report.summary.result}, {report.summary.totalErrors} errors");
+        if (Application.isBatchMode) EditorApplication.Exit(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded ? 0 : 1);
+    }
+
 #if UNITY_IOS
     /// iOS asks the player before an app may find or serve games on the local network, and shows this reason.
     [UnityEditor.Callbacks.PostProcessBuild]

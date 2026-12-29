@@ -1,0 +1,47 @@
+# Nothing here touches AWS: the deploy targets only print commands for you to run.
+IMAGE ?= opentown-vworld
+VERSION ?= local
+ACCOUNT ?= <ACCOUNT_ID>
+REGION ?= <REGION>
+STACK ?= opentown-world
+REGISTRY = $(ACCOUNT).dkr.ecr.$(REGION).amazonaws.com
+PYTHON ?= python3
+
+.PHONY: test lint build build-real run stop run-local ecr-commands deploy-commands
+
+test:
+	$(PYTHON) -m unittest discover -s tests -t .
+
+# Needs cfn-lint on the path (pip install cfn-lint).
+lint:
+	cfn-lint deploy/ecs/stack.yaml
+	kubectl kustomize deploy/eks > /dev/null
+
+build:
+	docker build -t $(IMAGE):$(VERSION) .
+
+# Needs the Linux server build in gameserver/.
+build-real:
+	docker build --platform linux/amd64 --target unity -t $(IMAGE):$(VERSION) .
+
+run:
+	docker compose up -d --build
+	@echo "Pages: http://localhost:47802  Token: docker compose exec world cat /data/admin.token"
+
+stop:
+	docker compose down
+
+# Without Docker. GAME=/path/to/a/server/build runs the real game; without it, the stand-in.
+run-local:
+	VWORLD_DATA_DIR="$(CURDIR)/.local/data" VWORLD_RUN_DIR="$(CURDIR)/.local/run" VWORLD_PUBLIC_ADDRESS=127.0.0.1:47600 \
+	VWORLD_GAME_BINARY="$(GAME)" $(PYTHON) -m vworld serve
+
+ecr-commands:
+	@echo 'aws ecr create-repository --repository-name $(IMAGE) --region $(REGION) --image-scanning-configuration scanOnPush=true --image-tag-mutability IMMUTABLE'
+	@echo 'aws ecr get-login-password --region $(REGION) | docker login --username AWS --password-stdin $(REGISTRY)'
+	@echo 'docker build --platform linux/amd64 --target unity -t $(REGISTRY)/$(IMAGE):$(VERSION) .'
+	@echo 'docker push $(REGISTRY)/$(IMAGE):$(VERSION)'
+
+deploy-commands:
+	@echo 'aws cloudformation deploy --region $(REGION) --stack-name $(STACK) --template-file deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides VpcId=<VPC_ID> PublicSubnetA=<SUBNET_A> PublicSubnetB=<SUBNET_B> Repository=$(IMAGE) Image=$(REGISTRY)/$(IMAGE):$(VERSION)'
+	@echo 'aws cloudformation describe-stacks --region $(REGION) --stack-name $(STACK) --query "Stacks[0].Outputs" --output table'

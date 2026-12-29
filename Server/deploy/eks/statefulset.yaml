@@ -33,13 +33,14 @@ spec:
             - name: VWORLD_ADMIN_TOKEN
               valueFrom:
                 secretKeyRef: { name: vworld-admin, key: token }
+          # The management pages and admin API listen on loopback only: reach them with `kubectl port-forward`.
           ports:
             - { name: play, containerPort: 47600 }
             - { name: health, containerPort: 8080 }
           # A first guess for one Unity server with four players; measure and adjust.
           resources:
             requests: { cpu: "1500m", memory: 3Gi }
-            limits: { memory: 4Gi }
+            limits: { cpu: "2", memory: 4Gi }
           startupProbe:
             httpGet: { path: /healthz, port: health }
             periodSeconds: 5
@@ -53,12 +54,19 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: ["ALL"] }
+            readOnlyRootFilesystem: true
           volumeMounts:
             - { name: data, mountPath: /data }
             - { name: config, mountPath: /etc/vworld, readOnly: true }
+            - { name: run, mountPath: /run/vworld }
+            - { name: tmp, mountPath: /tmp }
       volumes:
         - name: config
           configMap: { name: vworld }
+        - name: run
+          emptyDir: { medium: Memory, sizeLimit: 64Mi }
+        - name: tmp
+          emptyDir: { sizeLimit: 256Mi }
   volumeClaimTemplates:
     - metadata:
         name: data

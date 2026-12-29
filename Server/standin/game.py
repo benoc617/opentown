@@ -12,7 +12,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from vworld import wire  # noqa: E402
 
-VERSION = int(os.environ.get("STANDIN_VERSION", "7"))
+VERSION = int(os.environ.get("STANDIN_VERSION", "14"))
 SAVE_EVERY = float(os.environ.get("STANDIN_SAVE_EVERY", "2"))
 homes = {}
 

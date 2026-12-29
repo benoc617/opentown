@@ -54,7 +54,7 @@ class Reader:
     def sbyte(self):
         return self.unpack("b")[0]
 
-    def text(self):
+    def text(self, longest=LARGEST):
         length = 0
         for shift in range(0, 35, 7):
             piece = self.byte()
@@ -63,6 +63,8 @@ class Reader:
                 break
         else:
             raise BadMessage("string length too long")
+        if length > longest:
+            raise BadMessage("string too long")
         try:
             return self.take(length).decode("utf-8")
         except UnicodeDecodeError as problem:
@@ -102,10 +104,10 @@ def enter(version, map_hash, credential, player_id, secret, name, save):
 
 def read_enter(body):
     reader = Reader(body)
-    message = dict(version=reader.int32(), map_hash=reader.text(), credential=reader.byte(),
-                   player_id=reader.text(), secret=reader.text(), name=reader.text(), save=reader.text())
-    if reader.at != len(body):
-        raise BadMessage("trailing bytes")
+    message = dict(version=reader.int32(), map_hash=reader.text(128), credential=reader.byte(),
+                   player_id=reader.text(64), secret=reader.text(128), name=reader.text(256), save=reader.text())
+    if reader.at != len(body) or message["credential"] not in (NO_CREDENTIAL, TOKEN, INVITE):
+        raise BadMessage("bad Enter")
     return message
 
 

@@ -7,6 +7,10 @@ resources:
   - configmap.yaml
   - statefulset.yaml
   - service.yaml
+  - networkpolicy.yaml
+# To copy backups to S3, fill in backup-s3/sidecar.yaml and uncomment.
+# components:
+#   - backup-s3
 images:
   - name: opentown-vworld
     newName: ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld

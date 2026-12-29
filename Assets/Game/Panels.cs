@@ -323,12 +323,11 @@ namespace OpenTown
                     });
                     if (Worlds.Parse(game.ServerAddress) is { } door)
                     {
-                        var known = Worlds.At($"{door.host}:{door.port}") != null;
-                        if (!known && door.invite.Length == 0)
+                        if (door.invite.Length == 0)
                             rows.Add(new Row
                             {
                                 Label = "Invite code", Value = game.InviteCode.Length > 0 ? game.InviteCode : "none",
-                                Hint = "The code the world's owner gave you. It is only needed the first time",
+                                Hint = "The code the world's owner gave you. It is only needed the first time, or if they send a new one",
                                 Pick = () => player.Edit("Invite code", () => game.InviteCode, typed => game.InviteCode = typed.Trim().ToUpperInvariant(), 40),
                             });
                         rows.Add(new Row

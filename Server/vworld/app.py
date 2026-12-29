@@ -1,35 +1,20 @@
 """Starts everything, and stops it cleanly on SIGTERM."""
 import asyncio
 import fcntl
-import hashlib
 import os
 import secrets
 import signal
-import ssl
-import subprocess
+import socket
+import time
 
-from . import web
+from . import tls, web
 from .admin import Admin
+from .audit import Audit
 from .gateway import Gateway
 from .log import log
-from .store import World
+from .store import Refused, World
 from .supervisor import Supervisor
-
-
-def certificate(folder):
-    """The world's own TLS certificate, made once. Devices remember its fingerprint."""
-    tls = os.path.join(folder, "tls")
-    cert, key = os.path.join(tls, "cert.pem"), os.path.join(tls, "key.pem")
-    if not os.path.exists(cert) or not os.path.exists(key):
-        os.makedirs(tls, mode=0o700, exist_ok=True)
-        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650", "-subj", "/CN=opentown-world",
-                        "-keyout", key, "-out", cert], check=True, capture_output=True)
-        os.chmod(key, 0o600)
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.minimum_version = ssl.TLSVersion.TLSv1_2
-    context.load_cert_chain(cert, key)
-    with open(cert, encoding="ascii") as file:
-        return context, hashlib.sha256(ssl.PEM_cert_to_DER_cert(file.read())).hexdigest()
+from .ui import Pages
 
 
 def admin_token(folder, environment=None, create=True):
@@ -47,14 +32,25 @@ def admin_token(folder, environment=None, create=True):
     return token
 
 
+def private_folder(path):
+    """Makes a folder only this user can open; one another user made first can't be trusted."""
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(path, 0o700)
+    except PermissionError:
+        raise SystemExit(f"{path} belongs to another user") from None
+
+
 class App:
     def __init__(self, settings):
         self.settings = settings
         self.servers = []
-        self.fingerprint = ""
+        self.context, self.fingerprint = None, ""
+        self.visitors, self.tasks = set(), []
 
     async def start(self):
         settings, folder = self.settings, self.settings["data_dir"]
+        os.umask(0o077)
         os.makedirs(folder, exist_ok=True)
         # Two servers writing one world would undo each other, as when a rolling update overlaps.
         self.lock = open(os.path.join(folder, "lock"), "w")
@@ -65,47 +61,116 @@ class App:
             raise SystemExit(f"Another server is already using {folder}")
         self.stop = asyncio.Event()
         self.world = World.open(folder, settings["world_name"])
-        context = None
+        self.audit = Audit(folder)
         if settings["tls"]:
-            context, self.fingerprint = certificate(folder)
+            self.load_certificate()
         else:
             log("tls_off", "warning", note="Tokens and play travel unencrypted")
         token = admin_token(folder)
-        if not token:
-            raise SystemExit("The admin token file is missing or empty")
+        if len(token) < 16:
+            raise SystemExit("The admin token is missing or shorter than 16 characters")
+        private_folder(settings["run_dir"])
         self.supervisor = Supervisor(settings, self.world)
         # For the CLI, whose shell (`ecs execute-command`, say) may not inherit the server's environment.
         with open(os.path.join(settings["run_dir"], "admin.token"), "w", encoding="utf-8", opener=lambda p, f: os.open(p, f, 0o600)) as file:
             file.write(token)
         self.gateway = Gateway(settings, self.world, self.supervisor)
+        self.operations = Admin(self)
 
-        health, admin, listen = settings["health"], settings["admin"], settings["listen"]
-        self.health = await web.serve(health["host"], health["port"], self._health)
-        self.admin = await web.serve(admin["host"], admin["port"], Admin(self).route, token)
-        tls = {"ssl": context, "ssl_handshake_timeout": settings["limits"]["handshake_seconds"]} if context else {}
-        self.players = await asyncio.start_server(self.gateway.handle, listen["host"], listen["port"], **tls)
-        self.servers = [self.health, self.admin, self.players]
+        health, admin, ui, listen = settings["health"], settings["admin"], settings["ui"], settings["listen"]
+        self.health = await web.serve(health["host"], health["port"], self._health, largest=0)
+        self.admin = await web.serve(admin["host"], admin["port"], web.api(self.operations.route, token))
+        self.servers = [self.health, self.admin]
+        self.pages = None
+        if ui["enabled"]:
+            self.pages = Pages(self, token)
+            self.ui = await web.serve(ui["host"], ui["port"], self.pages.handle, largest=16384)
+            self.servers.append(self.ui)
+        family = socket.AF_INET6 if ":" in listen["host"] else socket.AF_INET
+        self.players = socket.create_server((listen["host"], listen["port"]), family=family)
+        self.players.setblocking(False)
         self.running = asyncio.ensure_future(self.supervisor.run())
+        self.tasks = [asyncio.ensure_future(self._accept()), asyncio.ensure_future(self._back_up())]
         log("listening", world=self.world.data["name"], players=self.port(self.players), health=self.port(self.health),
-            admin=self.port(self.admin), fingerprint=self.fingerprint)
+            admin=self.port(self.admin), ui=self.port(self.ui) if self.pages else None, fingerprint=self.fingerprint)
+
+    def load_certificate(self):
+        """Read again after a rotation or restore; new connections use it."""
+        self.context, self.fingerprint = tls.load(self.world.folder)
 
     @staticmethod
     def port(server):
-        return server.sockets[0].getsockname()[1]
+        """The port a server, or the players' bare listening socket, is on."""
+        return getattr(server, "sockets", [server])[0].getsockname()[1]
 
-    async def _health(self, method, path, body):
-        if path == "/healthz":
-            return 200, {"status": "ok"}
-        if path == "/readyz":
+    async def _accept(self):
+        """Accepts by hand, so the limits apply before a connection costs a TLS handshake."""
+        loop = asyncio.get_running_loop()
+        while True:
+            try:
+                connection, peer = await loop.sock_accept(self.players)
+            except OSError as problem:
+                log("accept_failed", "error", error=str(problem))
+                await asyncio.sleep(0.5)
+                continue
+            slot = self.gateway.reserve(peer[0])
+            if slot is None:
+                connection.close()
+                continue
+            visitor = asyncio.ensure_future(self._visitor(connection, slot))
+            self.visitors.add(visitor)
+            visitor.add_done_callback(self.visitors.discard)
+
+    async def _visitor(self, connection, slot):
+        loop = asyncio.get_running_loop()
+        reader = asyncio.StreamReader()
+        protocol = asyncio.StreamReaderProtocol(reader)
+        secured = {}
+        if self.context:
+            secured = {"ssl": self.context, "ssl_handshake_timeout": self.settings["limits"]["handshake_seconds"]}
+        try:
+            try:
+                transport, _ = await loop.connect_accepted_socket(lambda: protocol, connection, **secured)
+            except (OSError, asyncio.TimeoutError) as problem:
+                connection.close()
+                log("bad_client", "warning", address=slot.address, error=f"handshake: {problem}"[:200])
+                return
+            await self.gateway.handle(reader, asyncio.StreamWriter(transport, protocol, reader, loop), slot)
+        finally:
+            slot.release()
+
+    async def _back_up(self):
+        """Makes a backup when the newest is older than the interval, so restarts don't multiply them."""
+        every, keep = self.settings["backup"]["every_hours"] * 3600, self.settings["backup"]["keep"]
+        while every:
+            try:
+                times = [os.path.getmtime(self.world.backup_path(name)) for name in self.world.backups()]
+                if time.time() - max(times, default=0) >= every:
+                    log("scheduled_backup", file=self.world.backup(automatic=True))
+                    self.world.prune_backups(keep)
+            except (OSError, Refused) as problem:
+                log("backup_failed", "error", error=str(problem))
+            await asyncio.sleep(min(every, 600))
+
+    async def _health(self, request):
+        if request.method == "GET" and request.path == "/healthz":
+            return web.as_json(200, {"status": "ok"})
+        if request.method == "GET" and request.path == "/readyz":
             ready = self.supervisor.ready() and not self.gateway.closing
-            return (200 if ready else 503), {"status": "ready" if ready else "not ready"}
-        raise web.NotFound
+            return web.as_json(200 if ready else 503, {"status": "ready" if ready else "not ready"})
+        return web.as_json(404, {"error": "no such thing"})
 
     async def shutdown(self):
         log("stopping")
         self.gateway.closing = True
+        for task in self.tasks:
+            task.cancel()
+        await asyncio.gather(*self.tasks, return_exceptions=True)
         self.players.close()
         await self.gateway.kick_all("The world is shutting down")
+        for visitor in list(self.visitors):
+            visitor.cancel()
+        await asyncio.gather(*self.visitors, return_exceptions=True)
         await self.supervisor.stop()
         await asyncio.wait([self.running], timeout=5)
         self.world.save()

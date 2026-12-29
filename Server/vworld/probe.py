@@ -14,10 +14,10 @@ from . import wire
 
 
 def parse_address(address):
-    """(host, port, fingerprint, invite) from `host[:port]` or an `opentown://` link."""
+    """(host, port, fingerprint, invite, tls) from `host[:port]` or an `opentown://` link."""
     link = urlsplit(address if "://" in address else f"opentown://{address}")
     query = parse_qs(link.query)
-    return link.hostname, link.port or 47600, query.get("fp", [""])[0], query.get("invite", [""])[0]
+    return link.hostname, link.port or 47600, query.get("fp", [""])[0], query.get("invite", [""])[0], query.get("tls") != ["off"]
 
 
 async def connect(host, port, fingerprint="", tls=True):
@@ -36,9 +36,9 @@ async def connect(host, port, fingerprint="", tls=True):
 
 
 async def probe(args):
-    host, port, fingerprint, invite = parse_address(args.address)
+    host, port, fingerprint, invite, tls = parse_address(args.address)
     invite = args.invite or invite
-    reader, writer, found = await connect(host, port, fingerprint, not args.plain)
+    reader, writer, found = await connect(host, port, fingerprint, tls and not args.plain)
     print(f"connected to {host}:{port}" + (f", certificate {found}" if found else " without TLS"))
     writer.write(wire.enter(args.version, args.map_hash, wire.INVITE if invite else wire.NO_CREDENTIAL, "", invite.replace("-", ""), "Probe", ""))
     try:
@@ -68,7 +68,7 @@ def main(argv=None):
     top = argparse.ArgumentParser(prog="vworld.probe", description=__doc__.splitlines()[0])
     top.add_argument("address", help="host[:port] or an opentown:// invite link")
     top.add_argument("--invite", default="")
-    top.add_argument("--version", type=int, default=7, help="the game's Session.Version")
+    top.add_argument("--version", type=int, default=14, help="the game's Session.Version")
     top.add_argument("--map-hash", default="")
     top.add_argument("--plain", action="store_true", help="the server has TLS off")
     try:

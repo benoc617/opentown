@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: vworld
+spec:
+  template:
+    spec:
+      serviceAccountName: vworld
+      containers:
+        - name: backup-copy
+          image: public.ecr.aws/aws-cli/aws-cli:2.22.0@sha256:de60944022e023e69cc50e3cfc91766d0788c27586b01fb77806bc435b484a35
+          command: [/bin/sh, -c]
+          args:
+            - >-
+              copy() { aws s3 sync /data/backups "s3://$BUCKET/backups" --exclude '*' --include '*.tar.gz' --sse AES256 --only-show-errors; };
+              trap 'copy; exit 0' TERM;
+              while true; do copy; sleep 900 & wait $!; done
+          env:
+            - { name: BUCKET, value: BUCKET_NAME }
+            - { name: HOME, value: /tmp }
+          resources:
+            requests: { cpu: 10m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
