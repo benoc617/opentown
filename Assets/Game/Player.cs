@@ -252,6 +252,7 @@ namespace OpenTown
             if (this == game.Mine) TouchPad.Modal = Panel != null;
             var controls = Remote != null ? Remote.Take() : Controls.Read(Pad, this == game.Mine);
             Notice();
+            if (TapsPrompt(controls)) controls.Interact = true;
             // With the pointer free, clicking the cog does what its key does.
             if (this == game.Mine && !game.MouseHeld && controls.Click && OverGear(controls.Pointer)) controls.Menu = true;
             if (controls.Menu && Panel == null && Remote == null) Open(Panels.Network(game, this));

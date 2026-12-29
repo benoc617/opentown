@@ -21,8 +21,19 @@ namespace OpenTown
         Device Settled => Application.isMobilePlatform && Touchscreen.current != null ? Device.Touch : Pad != null ? Device.Pad : Device.Keys;
         Device? used;
 
+        /// The middle of the prompt at the bottom of this player's view, in screen coordinates.
+        public Vector2 PromptOnScreen => new(View.pixelRect.center.x, View.pixelRect.yMin + HudUnit * 2.7f);
+
+        /// True if this click or tap landed on the prompt, which then does what its button would.
+        public bool TapsPrompt(Controls controls)
+        {
+            if (Prompt == null || !PromptActs || !controls.Click || Panel != null || MapOpen) return false;
+            var off = controls.Pointer - PromptOnScreen;
+            return Mathf.Abs(off.y) < HudUnit * 1.2f && Mathf.Abs(off.x) < HudUnit * Mathf.Max(5, 1.5f + Prompt.Length * 0.33f);
+        }
+
         /// Notes which control was just used, so hints and buttons follow it.
-        void Notice()
+        public void Notice()
         {
             if (this != game.Mine) return;
             var keys = Keyboard.current;

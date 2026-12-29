@@ -1355,6 +1355,17 @@ namespace OpenTown.Tests
             yield return null;
             Assert.That(player.Panel, Is.Null);
 
+            // A tap on the prompt itself does what the Use button would: here, getting on the bicycle.
+            var bicycle = game.Vehicles.First(vehicle => vehicle.Kind == VehicleKind.Bicycle);
+            player.Teleport(bicycle.transform.position + bicycle.transform.right * (bicycle.HalfWidth + 1.5f), 0);
+            yield return null;
+            Assert.That(player.Prompt, Does.Contain("Bicycle"));
+            BeginTouch(5, player.PromptOnScreen, queueEventOnly: true);
+            yield return null;
+            EndTouch(5, player.PromptOnScreen, queueEventOnly: true);
+            yield return null;
+            Assert.That(player.Vehicle, Is.EqualTo(bicycle));
+
             // Hints follow whichever control was used last: the screen just now, then the keyboard.
             Assert.That(player.Uses, Is.EqualTo(Device.Touch));
             yield return Tap(keys.wKey);

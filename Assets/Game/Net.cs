@@ -508,6 +508,8 @@ namespace OpenTown
             Mine.Pad = pad;
             if (Mine != null) TouchPad.Modal = Mine.Panel != null;
             var input = Controls.Read(pad, true);
+            Mine.Notice();
+            if (Mine.TapsPrompt(input)) input.Interact = true;
             // The menu is this device's own: while it is open nothing goes to the host.
             if (!game.MouseHeld && input.Click && Mine.OverGear(input.Pointer)) input.Menu = true;
             if (input.Menu && !Mine.Local) Mine.Open(Panels.Network(game, Mine));
