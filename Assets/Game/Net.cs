@@ -20,7 +20,7 @@ namespace OpenTown
         public static int Port = DefaultPort;
         static int BeaconPort => Port + 1;
         /// Goes up whenever what is sent changes, so two builds that would misread each other don't try.
-        public const int Version = 15;
+        public const int Version = 16;
         public const byte Hello = 1, Welcome = 2, Refuse = 3, Input = 4, State = 5, Save = 6, SoundMessage = 7;
         /// A world server's messages: a device asks to come in, the server tells the town to admit them, and
         /// the device is told who it is there. See docs/vworld.md.
@@ -32,6 +32,10 @@ namespace OpenTown
         const float SendEvery = 0.05f, SaveEvery = 2, BeaconEvery = 1, Sight = 220;
         /// A device that says nothing for this long has gone, even if its connection never closed.
         const float Silence = 6, BeaconLife = 3.5f;
+        /// How long a joining device waits to be let in: a world server may be checking with Apple.
+        const float Patience = 25;
+        /// Devices that have connected but not yet joined; more are turned away at the door.
+        const int Waiting = 8, DeviceLimit = 1 << 17;
         const string BeaconTag = "OpenTown1";
 
         public NetRole Role { get; private set; }
@@ -92,79 +96,117 @@ namespace OpenTown
         public Session(Game game, (string address, string save)? joining)
         {
             this.game = game;
+            // Game Center's word is for one join only, whether or not that join gets anywhere.
+            (signed, Game.Signed) = (Game.Signed, null);
             if (joining is not { } target) return;
             Role = NetRole.Client;
             hello = target.save ?? "";
             lastState = Time.unscaledTime;
-            try
-            {
-                if (target.address.StartsWith(Worlds.Scheme, StringComparison.OrdinalIgnoreCase)) Knock(target.address);
-                else
-                {
-                    // A town on this network, by its own address.
-                    var socket = new TcpClient();
-                    if (!socket.ConnectAsync(target.address.Trim(), Port).Wait(3000)) throw new SocketException();
-                    Greet(socket);
-                }
-            }
-            catch (Exception problem) when (problem is SocketException or AggregateException or ArgumentException or IOException or System.Security.Authentication.AuthenticationException)
-            {
-                Debug.Log($"Couldn't reach the town to join: {problem.GetBaseException().Message}");
-                link = null;
-            }
+            brought = hello.Length > 0 ? JsonUtility.FromJson<CharacterSave>(hello)?.Id : null;
+            var address = target.address.Trim();
+            var world = address.StartsWith(Worlds.Scheme, StringComparison.OrdinalIgnoreCase);
+            if (world && !Plan(address)) return;
+            var (host, port) = world ? (door.host, door.port) : (address, Port);
+            // Reaching the other end can take seconds, so it is done beside the game, not in it.
+            connecting = System.Threading.Tasks.Task.Run(() => Reach(host, port, world && door.tls));
         }
 
         /// Why joining failed, when there is more to say than that it couldn't be reached.
-        string failure;
-        string shown, brought;
-        bool byGameCenter;
+        volatile string failure;
+        volatile string shown;
+        string brought, pin = "";
+        readonly Identity signed;
+        (string host, int port, string pin, string invite, bool tls) door;
+        World known;
+        bool fresh, safe, welcomed, keeps = true, announce, byGameCenter;
+        System.Threading.Tasks.Task<(TcpClient socket, Stream secure)> connecting;
 
-        /// Asks a world server to let this device in: an encrypted connection whose certificate must be the one
-        /// remembered or named in the invite, then who we are there, or the invite that says we may come.
-        void Knock(string address)
+        /// Works out how a world server may be approached, before anything is sent. False if it may not be.
+        bool Plan(string address)
         {
-            if (Worlds.Parse(address) is not { } door) throw new ArgumentException("Not a world server's address");
-            var key = $"{door.host}:{door.port}";
-            var known = Worlds.At(key);
-            // An invite is a fresh introduction from the owner: its fingerprint stands and the old token stays home.
-            // Without one, only the certificate seen before will do, or the token could be handed to an impostor.
-            var fresh = door.invite.Length > 0;
-            var pin = !fresh && known?.fingerprint is { Length: > 0 } remembered ? remembered : door.pin;
-            var socket = new TcpClient();
-            if (!socket.ConnectAsync(door.host, door.port).Wait(3000)) throw new SocketException();
-            System.Net.Security.SslStream secure = null;
-            if (door.tls)
+            if (Worlds.Parse(address) is not { } parsed)
             {
-                secure = new System.Net.Security.SslStream(socket.GetStream(), false, (_, certificate, _, _) =>
+                failure = "That isn't a world server's address";
+                return false;
+            }
+            door = parsed;
+            known = Worlds.At($"{door.host}:{door.port}");
+            fresh = door.invite.Length > 0;
+            bool allowed;
+            (pin, allowed, safe) = Approach(known, door);
+            if (!allowed) failure = "That link turns encryption off for a server this device already knows, so it wasn't followed";
+            return allowed;
+        }
+
+        /// How a world server may be approached: the certificate to expect ("" for whichever it shows), whether
+        /// to go at all, and whether secrets may be sent.
+        public static (string pin, bool allowed, bool safe) Approach(World known, (string host, int port, string pin, string invite, bool tls) door)
+        {
+            // The certificate seen before is the one that will do. Only a link that also carries an invite, a
+            // fresh introduction from the owner, may name another; a typed code or a bare link never does.
+            var pin = door.invite.Length > 0 && door.pin.Length > 0 ? door.pin : known?.fingerprint is { Length: > 0 } remembered ? remembered : door.pin;
+            // Secrets go only over an encrypted connection, or to this same machine.
+            return (pin, door.tls || known is not { plain: false }, door.tls || door.host is "127.0.0.1" or "localhost");
+        }
+
+        /// Runs off the main thread: the connection, and for a world server the encrypted stream over it.
+        (TcpClient, Stream) Reach(string host, int port, bool tls)
+        {
+            var socket = new TcpClient();
+            try
+            {
+                if (!socket.ConnectAsync(host, port).Wait(5000)) throw new SocketException();
+                if (!tls) return (socket, null);
+                var wanted = pin;
+                var secure = new System.Net.Security.SslStream(socket.GetStream(), false, (_, certificate, _, _) =>
                 {
                     // The server signs its own certificate, so what is checked is that it is the same one as before.
                     using var hash = System.Security.Cryptography.SHA256.Create();
                     shown = string.Concat(hash.ComputeHash(certificate.GetRawCertData()).Select(part => part.ToString("x2")));
-                    if (pin.Length == 0 || pin == shown) return true;
-                    failure = "That server is not the one this device met before. Ask its owner for a new invite link";
+                    if (wanted.Length == 0 || wanted == shown) return true;
+                    failure = "That server is not the one this device met before. Ask its owner for a new invite link, or forget the world in the game menu";
                     return false;
                 });
-                if (!secure.AuthenticateAsClientAsync(door.host).Wait(5000)) throw new IOException("The server didn't answer in time");
+                if (!secure.AuthenticateAsClientAsync(host).Wait(8000)) throw new IOException("The server didn't answer in time");
+                return (socket, secure);
             }
-            In = new World { address = key, fingerprint = shown ?? "", playerId = fresh ? "" : known?.playerId ?? "", token = fresh ? "" : known?.token ?? "", name = known?.name ?? key, worldId = known?.worldId ?? "" };
+            catch
+            {
+                socket.Close();
+                throw;
+            }
+        }
+
+        /// Once the other end is reached: say who we are.
+        void Begin(TcpClient socket, Stream secure)
+        {
+            if (door.host == null)
+            {
+                Greet(socket);
+                return;
+            }
+            var key = $"{door.host}:{door.port}";
+            In = new World { address = key, fingerprint = shown ?? "", plain = !door.tls, name = known?.name ?? key, worldId = known?.worldId ?? "", playerId = "", token = "" };
+            // An invite stands in for an older token, which stays home.
+            if (!fresh && safe) (In.playerId, In.token) = (known?.playerId ?? "", known?.token ?? "");
+            // A server met for the first time is remembered at once, so its certificate is the one expected next time.
+            if (known == null && door.tls) Worlds.Remember(In);
             link = new Link(socket, secure);
             var mine = hello.Length > 0 ? JsonUtility.FromJson<CharacterSave>(hello) : null;
-            brought = mine?.Id;
-            var name = mine?.Look?.Name ?? "";
-            // Game Center's word for who this is, asked for just before coming here. An invite still comes first.
-            var signed = Game.Signed;
-            (Game.Signed, byGameCenter) = (null, signed != null);
-            if (signed != null) name = signed.Name;
+            var proof = safe ? signed : null;
+            byGameCenter = proof != null && In.token.Length == 0;
             link.Send(Enter, writer =>
             {
                 writer.Write(Version);
                 writer.Write("");
-                // A token from an earlier visit says who we are; failing that, an invite says we may come.
-                var (credential, id, secret) = signed != null ? ((byte)3, signed.Id, signed.Proof + (fresh ? "\n" + door.invite : "")) : In.token.Length > 0 ? ((byte)1, In.playerId, In.token) : door.invite.Length > 0 ? ((byte)2, "", door.invite) : ((byte)0, "", "");
+                // What this server once gave the device says most; then Game Center's word, with any invite beside it; then an invite alone.
+                var (credential, id, secret) = In.token.Length > 0 ? ((byte)1, In.playerId, In.token)
+                    : proof != null ? ((byte)3, proof.Id, proof.Proof + (fresh ? "\n" + door.invite : ""))
+                    : fresh ? ((byte)2, "", door.invite) : ((byte)0, "", "");
                 writer.Write(credential);
                 writer.Write(id);
                 writer.Write(secret);
-                writer.Write(name);
+                writer.Write(byGameCenter ? proof.Name : mine?.Look?.Name ?? "");
                 writer.Write(hello);
             });
         }
@@ -173,7 +215,6 @@ namespace OpenTown
         void Greet(TcpClient socket)
         {
             link = new Link(socket);
-            brought = hello.Length > 0 ? JsonUtility.FromJson<CharacterSave>(hello)?.Id : null;
             link.Send(Hello, writer =>
             {
                 writer.Write(Version);
@@ -224,10 +265,13 @@ namespace OpenTown
                 return;
             }
             // Whoever was visiting goes home, and their characters leave with them.
-            foreach (var peer in peers.Where(peer => peer.Player != null)) game.RemovePlayer(peer.Player);
+            foreach (var peer in peers.Where(peer => peer.Player != null))
+            {
+                Farewell(peer);
+                game.RemovePlayer(peer.Player);
+            }
             Debug.Log($"Hosting off; {peers.Count} devices let go");
             Close();
-            Role = NetRole.Solo;
         }
 
         /// Starts listening for games announcing themselves nearby.
@@ -256,7 +300,9 @@ namespace OpenTown
             beacon?.Close();
             ear?.Close();
             link?.Close();
-            (listener, beacon, ear, link) = (null, null, null, null);
+            (listener, beacon, ear, link, connecting) = (null, null, null, null, null);
+            // Nothing more is served or followed this frame: the game may be on its way to another town.
+            Role = NetRole.Solo;
         }
 
         public void Tick()
@@ -287,31 +333,40 @@ namespace OpenTown
 
         void Serve()
         {
-            while (listener.Pending()) peers.Add(new Peer { Link = new Link(listener.AcceptTcpClient()) });
+            while (listener.Pending())
+            {
+                var arrival = new Peer { Link = new Link(listener.AcceptTcpClient()) { Limit = DeviceLimit } };
+                // A crowd at the door that never comes in is turned away, so it can't use the town up.
+                if (peers.Count(peer => peer.Player == null) >= Waiting) arrival.Link.Close();
+                else peers.Add(arrival);
+            }
             foreach (var peer in peers.ToList())
             {
                 try
                 {
                     foreach (var (kind, reader) in peer.Link.Receive())
                     {
-                        peer.Heard = Time.unscaledTime;
                         // A town of a player's own takes devices as they come; a world server's town takes only
                         // those the server sends in, each to the home it names.
                         if (kind == Hello && peer.Player == null && !game.Dedicated) Let(peer, reader.ReadInt32(), null, reader.ReadString());
-                        if (kind == Admit && peer.Player == null && game.Dedicated)
+                        else if (kind == Admit && peer.Player == null && game.Dedicated)
                         {
                             var (version, home) = (reader.ReadInt32(), reader.ReadSByte());
                             Let(peer, version, home < 0 ? null : home, reader.ReadString());
                         }
-                        if (kind == Input && peer.Player != null) peer.Latch(ReadInput(reader, peer));
+                        else if (kind == Input && peer.Player != null) peer.Latch(ReadInput(reader, peer));
+                        else continue;
+                        // Only what means something counts as being heard from.
+                        peer.Heard = Time.unscaledTime;
                     }
                 }
-                catch (Exception problem) when (problem is IOException or ArgumentException or FormatException)
+                catch (Exception problem)
                 {
-                    // Anything a device sends that can't be read ends its visit.
-                    Debug.Log($"Dropping a device that sent something unreadable: {problem.Message}");
+                    // Anything a device sends that can't be read ends its visit, and only its visit.
+                    Debug.Log($"Dropping a device that sent something unreadable: {problem.GetType().Name}: {problem.Message}");
                     peer.Link.Close();
                 }
+                if (Time.unscaledTime - peer.Heard > 0.5f) peer.Still();
                 var silent = Time.unscaledTime - peer.Heard > Silence;
                 if (peer.Link.Alive && !silent) continue;
                 Debug.Log($"{(peer.Player != null ? peer.Player.Look.Name : "A device")} has gone: {(silent ? "nothing heard from it" : "connection closed")}");
@@ -345,7 +400,7 @@ namespace OpenTown
                 return;
             }
             peer.Player = player;
-            if (save.Length > 0) game.Load(player, JsonUtility.FromJson<CharacterSave>(save).Checked());
+            if (save.Length > 0 && JsonUtility.FromJson<CharacterSave>(save) is { } record) game.Load(player, record.Checked());
             peer.Link.Send(Welcome, writer => writer.Write((byte)player.Index));
             Debug.Log($"{player.Look.Name} joined from another device, in home {player.Index + 1}");
         }
@@ -358,15 +413,19 @@ namespace OpenTown
                 Swipe = new Vector2(reader.ReadSingle(), reader.ReadSingle()), Pointer = new Vector2(reader.ReadSingle(), reader.ReadSingle()),
                 Throttle = reader.ReadSingle(),
             };
+            // A number that isn't one would spread through the physics to everybody.
+            float Sane(float value, float reach) => float.IsFinite(value) ? Mathf.Clamp(value, -reach, reach) : throw new FormatException("input that isn't a number");
+            Vector2 Both(Vector2 pair, float reach) => new(Sane(pair.x, reach), Sane(pair.y, reach));
+            (input.Move, input.Look, input.Swipe, input.Pointer, input.Throttle) = (Both(input.Move, 1), Both(input.Look, 1), Both(input.Swipe, 4000), Both(input.Pointer, 20000), Sane(input.Throttle, 1));
             var held = reader.ReadUInt16();
             bool Bit(int place) => (held & 1 << place) != 0;
             (input.Jump, input.Descend, input.Interact, input.Map, input.Next, input.Previous) = (Bit(0), Bit(1), Bit(2), Bit(3), Bit(4), Bit(5));
             (input.UseLeft, input.UseRight, input.Inventory, input.Click, input.AltClick) = (Bit(6), Bit(7), Bit(8), Bit(9), Bit(10));
-            if (Bit(11)) input.Aim = reader.Point();
-            if (Bit(12)) input.RowTap = (reader.ReadSByte(), reader.ReadSByte());
+            if (Bit(11)) input.Aim = reader.Point() is var aim && float.IsFinite(aim.sqrMagnitude) ? aim : throw new FormatException("an aim that isn't a place");
+            // A row's dial turns one step either way; anything more would walk off the end of its list.
+            if (Bit(12)) input.RowTap = (Mathf.Max(0, (int)reader.ReadSByte()), Math.Sign(reader.ReadSByte()));
             peer.Device = (Device)Mathf.Clamp(reader.ReadByte(), 0, 2);
             input.Move = Vector2.ClampMagnitude(input.Move, 1);
-            input.Throttle = Mathf.Clamp(input.Throttle, -1, 1);
             return input;
         }
 
@@ -379,20 +438,33 @@ namespace OpenTown
             if (saving) nextSave = Time.unscaledTime + SaveEvery;
             foreach (var peer in peers)
             {
-                if (peer.Player == null) continue;
-                if (peer.Link.Ready) peer.Link.Send(State, writer => Describe(writer, peer.Player));
-                if (!saving) continue;
-                // The character belongs to whoever sent it in, who keeps the save. Not mid-shift: borrowed goods aren't theirs.
-                if (peer.Player.Job != null) continue;
-                var record = game.Record(peer.Player);
-                if (record != peer.Saved) peer.Link.Send(Save, writer => writer.Write(peer.Saved = record));
+                if (peer.Player == null || !peer.Link.Ready) continue;
+                try
+                {
+                    peer.Link.Send(State, writer => Describe(writer, peer.Player));
+                    // Not mid-shift: borrowed goods aren't theirs.
+                    if (saving && peer.Player.Job == null) Farewell(peer);
+                }
+                catch (Exception problem)
+                {
+                    // One player whose state can't be told must not silence everyone after them.
+                    Debug.LogWarning($"Dropping {peer.Player.Look.Name}: {problem.GetType().Name}: {problem.Message}");
+                    peer.Link.Close();
+                }
             }
+        }
+
+        /// Sends a player's device their character as it now stands: they keep the save.
+        void Farewell(Peer peer)
+        {
+            var record = game.Record(peer.Player);
+            if (record != peer.Saved) peer.Link.Send(Save, writer => writer.Write(peer.Saved = record));
         }
 
         void Broadcast(Sfx sound, Vector3 at, float volume, float reach)
         {
             foreach (var peer in peers)
-                if (peer.Player != null && Vector3.Distance(peer.Player.transform.position, at) < reach)
+                if (peer.Player != null && peer.Link.Ready && Vector3.Distance(peer.Player.transform.position, at) < reach)
                     peer.Link.Send(SoundMessage, writer =>
                     {
                         writer.Write((byte)sound);
@@ -442,7 +514,17 @@ namespace OpenTown
 
         void Follow()
         {
-            var quiet = Time.unscaledTime - lastState > Silence;
+            if (connecting != null)
+            {
+                if (!connecting.IsCompleted) return;
+                var reached = connecting;
+                connecting = null;
+                lastState = Time.unscaledTime;
+                if (reached.IsFaulted) Debug.Log($"Couldn't reach the town to join: {reached.Exception.GetBaseException().Message}");
+                else Begin(reached.Result.socket, reached.Result.secure);
+            }
+            // Until the first sight of the town, the wait is for being let in, which can take a while.
+            var quiet = Time.unscaledTime - lastState > (welcomed ? Silence : Patience);
             if (link == null || !link.Alive || quiet)
             {
                 game.Leave(failure ?? (link == null ? "Couldn't reach that game" : quiet ? "Lost touch with the game you were in" : "The game you were in has ended"));
@@ -452,39 +534,41 @@ namespace OpenTown
             {
                 foreach (var (kind, reader) in link.Receive())
                 {
-                    if (kind == Welcome) mineHome = reader.ReadByte();
+                    if (kind == Welcome) mineHome = reader.ReadByte() is var home && home < game.Layout.Homes.Count ? home : throw new FormatException("a home that isn't there");
                     if (kind == Credential && In != null)
                     {
-                        // Who we are in this world. A new token comes once, when an invite is spent, so it is kept at once.
+                        // Who we are in this world. A token comes when a code is spent, and is kept at once.
                         (In.worldId, In.name, In.playerId) = (reader.ReadString(), reader.ReadString(), reader.ReadString());
-                        var (role, token) = (reader.ReadString(), reader.ReadString());
-                        // A spent code must not ride along on a later join, where it would set aside the remembered certificate.
-                        game.InviteCode = "";
+                        var (role, token, mode) = (reader.ReadString(), reader.ReadString(), reader.ReadString());
+                        // A spent code must not ride along on a later join.
+                        (game.InviteCode, game.ServerAddress) = ("", game.ServerAddress.Contains("invite=") ? In.address : game.ServerAddress);
                         if (token.Length > 0) In.token = token;
-                        if (In.token.Length > 0 || byGameCenter) Worlds.Remember(In);
-                        Standing = role;
+                        Worlds.Remember(In);
+                        // Only a world that leaves characters with their players may write this device's save.
+                        (Standing, keeps) = (role, mode == "bring");
                         Debug.Log($"In the world {In.name} as {role}");
                     }
                     if (kind == State)
                     {
-                        lastState = Time.unscaledTime;
+                        (lastState, welcomed) = (Time.unscaledTime, true);
                         Mirror(reader);
                     }
                     if (kind == SoundMessage) Replay(reader);
-                    if (kind == Save && Saves.On) Keep(reader.ReadString(), brought);
+                    if (kind == Save && Saves.On && keeps) Keep(reader.ReadString(), brought);
                     if (kind == Pending)
                     {
                         var before = Requests.Count;
                         Requests.Clear();
-                        for (var left = reader.ReadInt32(); left > 0; left--) Requests.Add((reader.ReadString(), reader.ReadString()));
-                        if (Requests.Count > before) Mine?.Say($"{Requests[^1].name} is asking to join. Answer from the game menu");
+                        for (var left = Mathf.Min(reader.ReadInt32(), 50); left > 0; left--) Requests.Add((reader.ReadString(), reader.ReadString()));
+                        announce |= Requests.Count > before;
                     }
                     if (kind == RosterMessage)
                     {
-                        if (Board == null) Debug.Log("This player helps run the world");
-                        Board = JsonUtility.FromJson<Roster>(reader.ReadString());
+                        // Nothing in it means this player no longer helps run the world.
+                        Board = reader.ReadString() is { Length: > 0 } text ? JsonUtility.FromJson<Roster>(text) : null;
+                        if (Board == null) Requests.Clear();
                         // A promotion or demotion while playing shows here first.
-                        Standing = Board.members.Find(member => member.you)?.role ?? Standing;
+                        Standing = Board?.members.Find(member => member.you)?.role ?? (Board == null && Standing is "owner" or "admin" ? "member" : Standing);
                     }
                     if (kind == Told)
                     {
@@ -493,28 +577,43 @@ namespace OpenTown
                     }
                     if (kind == Refuse)
                     {
-                        game.Leave(reader.ReadString());
+                        var reason = reader.ReadString();
+                        // The server has forgotten this device: next time Game Center or a code must speak for it.
+                        if (In != null && reason.StartsWith("This world doesn't know this device"))
+                        {
+                            In.token = "";
+                            Worlds.Remember(In);
+                        }
+                        game.Leave(reason.Length > 200 ? reason[..200] : reason);
                         return;
                     }
                 }
             }
-            catch (Exception problem) when (problem is IOException or ArgumentException or FormatException or IndexOutOfRangeException)
+            catch (Exception problem)
             {
+                Debug.Log($"Leaving a game that sent something unreadable: {problem.GetType().Name}: {problem.Message}");
                 game.Leave("The game you were in sent something unreadable");
                 return;
             }
+            if (announce && Mine != null && Requests.Count > 0) Mine.Say($"{Requests[^1].name} is asking to join. Answer from the game menu");
+            if (Mine != null) announce = false;
             if (Mine != null) SendInput();
         }
 
         /// Writes the character the host says is ours, but only under the name this device brought: a host
         /// must not be able to choose which file it overwrites.
-        static void Keep(string record, string own)
+        void Keep(string record, string own)
         {
             var save = JsonUtility.FromJson<CharacterSave>(record);
-            if (string.IsNullOrEmpty(save?.Id) || save.Id != own) return;
+            if (string.IsNullOrEmpty(save?.Id) || save.Id != own || save.Look == null || save.Version > CharacterSave.Current) return;
+            // The character as it was before this visit is set aside once, in case the host's idea of it is wrong.
+            if (!backedUp) Saves.Backup(own);
+            backedUp = true;
             save.Played = DateTime.UtcNow.Ticks;
-            Saves.Write(save);
+            Saves.Write(save.Checked());
         }
+
+        bool backedUp;
 
         void Replay(BinaryReader reader)
         {
@@ -553,15 +652,16 @@ namespace OpenTown
 
             link.Send(Input, writer =>
             {
+                // A pointer that is nowhere reads as not a number, which the host would rightly refuse.
                 foreach (var value in new[] { input.Move.x, input.Move.y, input.Look.x, input.Look.y, input.Swipe.x, input.Swipe.y, input.Pointer.x, input.Pointer.y, input.Throttle })
-                    writer.Write(value);
+                    writer.Write(float.IsFinite(value) ? value : 0);
                 var held = new[]
                 {
                     input.Jump, input.Descend, input.Interact, input.Map, input.Next, input.Previous, input.UseLeft, input.UseRight,
                     input.Inventory, input.Click, input.AltClick, input.Aim != null, input.RowTap != null,
                 };
                 writer.Write((ushort)held.Select((on, place) => on ? 1 << place : 0).Sum());
-                if (input.Aim is { } aim) writer.Put(aim);
+                if (input.Aim is { } aim) writer.Put(float.IsFinite(aim.sqrMagnitude) ? aim : Vector3.zero);
                 if (input.RowTap is { } tap)
                 {
                     writer.Write((sbyte)tap.row);
@@ -589,7 +689,9 @@ namespace OpenTown
             foreach (var job in layout.Counters) job.Mirror(reader);
 
             var present = new HashSet<int>();
-            for (var left = reader.ReadUInt16(); left > 0; left--)
+            // More than a town could hold is a host trying to bury this device.
+            int Count() => reader.ReadUInt16() is var count && count <= 4000 ? count : throw new FormatException("too much in a town");
+            for (var left = Count(); left > 0; left--)
             {
                 var id = reader.ReadInt32();
                 var (kind, paint) = Vehicle.Peek(reader);
@@ -609,27 +711,31 @@ namespace OpenTown
             }
 
             present.Clear();
-            for (var left = reader.ReadUInt16(); left > 0; left--)
+            for (var left = Count(); left > 0; left--)
             {
                 var id = reader.ReadInt32();
                 var seat = reader.ReadByte();
                 present.Add(id);
                 if (!people.TryGetValue(id, out var character) || character == null) people[id] = character = game.AddGhost(seat - 1);
                 character.Mirror(reader, ride => vehicles.GetValueOrDefault(ride));
-                if (seat - 1 == mineHome && Mine == null) Claim((Player)character);
+                if (seat - 1 == mineHome && Mine == null && character is Player own) Claim(own);
             }
             foreach (var gone in people.Keys.Where(id => !present.Contains(id)).ToList())
             {
                 if (people[gone] != null) game.Forget(people[gone]);
                 people.Remove(gone);
             }
-            if (Mine != null) Mine.MirrorHud(reader, game);
+            if (Mine == null) return;
+            Mine.MirrorHud(reader, game);
+            // Anything left over means the two ends disagree about what a town's state is.
+            if (reader.BaseStream.Position != reader.BaseStream.Length) throw new FormatException("more in a state than this build reads");
         }
 
         void Claim(Player player)
         {
             Mine = player;
             player.Appear(true);
+            player.Listen();
         }
     }
 }

@@ -20,6 +20,8 @@ namespace OpenTown
     public class World
     {
         public string address, worldId, name, playerId, token, fingerprint;
+        /// True for a server reached without encryption, as a test one on this machine or a private network is.
+        public bool plain;
     }
 
     /// What a world server tells its owners and admins about itself, so they can run it from the game menu.
@@ -101,7 +103,11 @@ namespace OpenTown
             if (File == null) return;
             try
             {
-                System.IO.File.WriteAllText(File, JsonUtility.ToJson(book, true));
+                // Swapped into place whole: this file holds the tokens that get this device into its worlds.
+                var draft = File + ".new";
+                System.IO.File.WriteAllText(draft, JsonUtility.ToJson(book, true));
+                if (System.IO.File.Exists(File)) System.IO.File.Replace(draft, File, null);
+                else System.IO.File.Move(draft, File);
             }
             catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
             {

@@ -106,7 +106,8 @@ namespace OpenTown
             player.View.cullingMask = ~MapView.AllLayers;
             player.map = new MapView(game, player);
             // One pair of ears: in split screen everyone hears from the first player's camera.
-            player.Appear(home.Index == 0);
+            // On a joining device nobody is shown until the host says which player is this one.
+            player.Appear(home.Index == 0 && !game.IsClient);
             player.Teleport(home.Spawn, home.Yaw);
             return player;
         }

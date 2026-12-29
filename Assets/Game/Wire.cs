@@ -60,6 +60,8 @@ namespace OpenTown
     public class Link
     {
         const int Largest = 4 << 20;
+        /// The longest message this end will take. A host sets it low: nothing a device sends is big.
+        public int Limit = Largest;
 
         public bool Alive { get; private set; } = true;
 
@@ -113,9 +115,16 @@ namespace OpenTown
         public List<(byte kind, BinaryReader reader)> Receive()
         {
             var messages = new List<(byte, BinaryReader)>();
+            // Only so much is taken in at a time, so a sender faster than this reader can't make it buffer without end.
+            var budget = 1 << 20;
+            void Grow(int room)
+            {
+                if (filled + room > Limit + (1 << 16)) Alive = false;
+                while (Alive && filled + room > inbox.Length) Array.Resize(ref inbox, inbox.Length * 2);
+            }
             try
             {
-                while (Alive && chunk != null)
+                while (Alive && chunk != null && budget > 0)
                 {
                     reading ??= stream.ReadAsync(chunk, 0, chunk.Length);
                     if (!reading.IsCompleted) break;
@@ -123,18 +132,22 @@ namespace OpenTown
                     reading = null;
                     // Nothing read is how a closed connection shows itself.
                     if (read <= 0) Alive = false;
-                    while (filled + read > inbox.Length) Array.Resize(ref inbox, inbox.Length * 2);
-                    Buffer.BlockCopy(chunk, 0, inbox, filled, Mathf.Max(0, read));
-                    filled += Mathf.Max(0, read);
+                    Grow(Mathf.Max(0, read));
+                    if (!Alive) break;
+                    Buffer.BlockCopy(chunk, 0, inbox, filled, read);
+                    filled += read;
+                    budget -= read;
                 }
                 // Readable with nothing to read is how a closed connection shows itself.
                 if (chunk == null && socket.Client.Poll(0, SelectMode.SelectRead) && socket.Available == 0) Alive = false;
-                while (Alive && chunk == null && plain.DataAvailable)
+                while (Alive && chunk == null && budget > 0 && plain.DataAvailable)
                 {
-                    if (filled == inbox.Length) Array.Resize(ref inbox, inbox.Length * 2);
+                    if (filled == inbox.Length) Grow(1);
+                    if (!Alive) break;
                     var got = plain.Read(inbox, filled, inbox.Length - filled);
                     if (got <= 0) Alive = false;
                     filled += Mathf.Max(0, got);
+                    budget -= Mathf.Max(0, got);
                 }
             }
             catch (Exception problem) when (problem is IOException or SocketException or ObjectDisposedException)
@@ -147,7 +160,7 @@ namespace OpenTown
             while (filled - at >= 4)
             {
                 var length = BitConverter.ToInt32(inbox, at);
-                if (length < 1 || length > Largest)
+                if (length < 1 || length > Limit)
                 {
                     Alive = false;
                     break;
@@ -198,6 +211,9 @@ namespace OpenTown
             latched.AltClick |= kept.AltClick;
             latched.RowTap ??= kept.RowTap;
         }
+
+        /// Lets go of the controls for a device that has stopped sending, so its player doesn't run on.
+        public void Still() => (latched.Move, latched.Look, latched.Throttle, latched.Jump, latched.Descend) = (default, default, 0, false, false);
 
         /// The input for this frame; anything that counts once is then forgotten.
         public Controls Take()

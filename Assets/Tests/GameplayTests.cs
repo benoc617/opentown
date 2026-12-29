@@ -1597,6 +1597,112 @@ namespace OpenTown.Tests
             Assert.That((player.Cash, player.Home.Owns(Upgrade.TV), player.Panel), Is.EqualTo((Player.StartingCash + 100, true, (Panel)null)));
         }
 
+        static byte[] Frame(byte kind, System.Action<System.IO.BinaryWriter> fields)
+        {
+            using var memory = new System.IO.MemoryStream();
+            using var writer = new System.IO.BinaryWriter(memory);
+            writer.Write(0);
+            writer.Write(kind);
+            fields(writer);
+            var bytes = memory.ToArray();
+            System.BitConverter.GetBytes(bytes.Length - 4).CopyTo(bytes, 0);
+            return bytes;
+        }
+
+        /// A device that joins this town speaking the protocol by hand, as an ill-meaning one could.
+        System.Net.Sockets.TcpClient Dial(bool joins = true)
+        {
+            var device = new System.Net.Sockets.TcpClient("127.0.0.1", Session.Port);
+            if (joins)
+                device.GetStream().Write(Frame(Session.Hello, writer =>
+                {
+                    writer.Write(Session.Version);
+                    writer.Write("");
+                }));
+            return device;
+        }
+
+        static bool Gone(System.Net.Sockets.TcpClient device)
+        {
+            try
+            {
+                // What was sent before the door shut is read past first.
+                while (device.Client.Poll(0, System.Net.Sockets.SelectMode.SelectRead))
+                    if (device.Client.Receive(new byte[1 << 16]) == 0) return true;
+                return false;
+            }
+            catch (System.Net.Sockets.SocketException)
+            {
+                return true;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ADeviceThatSendsNonsenseIsDroppedAndTheTownCarriesOn()
+        {
+            game.Net.Host(true);
+            byte[] Input(float throttle, sbyte side) => Frame(Session.Input, writer =>
+            {
+                for (var value = 0; value < 8; value++) writer.Write(0f);
+                writer.Write(throttle);
+                writer.Write((ushort)(1 << 12));
+                writer.Write((sbyte)3);
+                writer.Write(side);
+                writer.Write((byte)0);
+            });
+            var (honest, poisoner, flooder) = (Dial(), Dial(), Dial(false));
+            yield return new WaitForSeconds(0.3f);
+            // More devices at the door than may wait there (eight, one of them already): the rest are shut out.
+            var crowd = Enumerable.Range(0, 12).Select(_ => Dial(false)).ToList();
+            yield return new WaitForSeconds(0.5f);
+            Assert.That((game.Players.Count, crowd.Count(Gone)), Is.EqualTo((3, 5)));
+
+            // A dial turned by more than a step, a number that isn't one, and a message far too long.
+            honest.GetStream().Write(Input(0.5f, -128));
+            poisoner.GetStream().Write(Input(float.NaN, 1));
+            flooder.GetStream().Write(System.BitConverter.GetBytes(1 << 30));
+            yield return new WaitForSeconds(0.5f);
+            Assert.That((game.Players.Count, Gone(honest), Gone(poisoner), Gone(flooder)), Is.EqualTo((2, false, true, true)));
+            yield return new WaitForSeconds(0.2f);
+            Assert.That(honest.Available, Is.GreaterThan(0), "the town is still being described to the device that behaved");
+            foreach (var device in crowd.Append(honest).Append(poisoner).Append(flooder)) device.Close();
+        }
+
+        [UnityTest]
+        public IEnumerator APassengerIsSetDownWhenTheVehiclesOwnerLeaves()
+        {
+            game.Net.Host(true);
+            var owner = Dial();
+            yield return new WaitForSeconds(0.3f);
+            var bicycle = game.Vehicles.Single(vehicle => vehicle.Owner == game.Players[1]);
+            yield return Board(bicycle);
+            owner.Close();
+            yield return new WaitForSeconds(0.5f);
+            var rider = game.Players[0];
+            Assert.That((game.Players.Count, rider.Riding, rider.GetComponent<CharacterController>().enabled), Is.EqualTo((1, false, true)));
+        }
+
+        [Test]
+        public void AWorldServersCertificateIsOnlyReplacedByAnInviteLinkThatNamesIt()
+        {
+            var known = new World { address = "play.example.com:47600", fingerprint = "aa", token = "t" };
+            (string pin, bool allowed, bool safe) Approach(World world, string link) => Session.Approach(world, Worlds.Parse(link).Value);
+            Assert.That(new[]
+            {
+                Approach(known, "play.example.com"),
+                // A typed code, or a link with no invite, leaves the remembered certificate in force.
+                Approach(known, "opentown://play.example.com/?invite=ABCDE-FGHJK"),
+                Approach(known, "opentown://play.example.com/?fp=bb"),
+                Approach(known, "opentown://play.example.com/?fp=bb&invite=ABCDE-FGHJK"),
+                Approach(null, "opentown://play.example.com/?fp=bb"),
+                Approach(null, "play.example.com"),
+                // Encryption can't be talked off for a server known with it, and secrets stay home without it.
+                Approach(known, "opentown://play.example.com/?tls=off"),
+                Approach(null, "opentown://play.example.com/?tls=off"),
+                Approach(null, "opentown://127.0.0.1/?tls=off"),
+            }, Is.EqualTo(new[] { ("aa", true, true), ("aa", true, true), ("aa", true, true), ("bb", true, true), ("bb", true, true), ("", true, true), ("aa", false, false), ("", true, false), ("", true, true) }));
+        }
+
         [UnityTest]
         public IEnumerator GameCenterSaysWhoIsJoiningAndAnOwnerAnswersThoseWhoAsk()
         {
@@ -1610,6 +1716,7 @@ namespace OpenTown.Tests
             for (var frame = 0; frame < 6; frame++) yield return null;
             var device = Object.FindObjectsByType<Game>(FindObjectsSortMode.None).Single(found => found.IsClient);
             var outside = gate.AcceptTcpClient();
+            while (outside.Available == 0) yield return null;
             try
             {
                 var sent = new System.IO.BinaryReader(outside.GetStream());
@@ -1631,7 +1738,7 @@ namespace OpenTown.Tests
                 }
                 Send(Session.Credential, writer =>
                 {
-                    foreach (var word in new[] { "w1", "Test world", "p1", "owner", "" }) writer.Write(word);
+                    foreach (var word in new[] { "w1", "Test world", "p1", "owner", "", "world" }) writer.Write(word);
                 });
                 Send(Session.Pending, writer =>
                 {
@@ -1651,7 +1758,9 @@ namespace OpenTown.Tests
                 Send(Session.RosterMessage, writer => writer.Write("{\"world\": \"Test world\", \"access\": \"invite\", \"characters\": \"world\", \"max_players\": 4, \"walkers\": 60, \"drivers\": 14, \"restart_needed\": false, \"members\": [{\"id\": \"m2\", \"name\": \"Robin\", \"role\": \"member\", \"home\": 0, \"online\": true, \"banned\": false, \"you\": false}], \"requests\": []}"));
                 for (var frame = 0; frame < 3; frame++) yield return null;
                 var panel = Panels.Member(device, device.Mine, "m2");
+                // Turning the dial only chooses; selecting the row is what sends it.
                 panel.Rows().Single(row => row.Label == "Home").Change(1);
+                panel.Rows().Single(row => row.Label == "Home").Pick();
                 Send(Session.Told, writer =>
                 {
                     writer.Write(true);
@@ -1691,9 +1800,11 @@ namespace OpenTown.Tests
             gate.Start();
             var character = new CharacterSave { Id = "visitor", Look = new Appearance { Name = "Visitor" }, Closet = Looks.Starter(1), Worn = Looks.Starter(1), Cash = 44 };
             Game.Joining = (Worlds.Link($"127.0.0.1:{door}", "ABCDE-FGHJK", tls: false), JsonUtility.ToJson(character));
+            var folder = Saves.Folder = System.IO.Path.Combine(Application.temporaryCachePath, "Saves-" + System.Guid.NewGuid().ToString("N"));
             var device = new GameObject("Device").AddComponent<Game>();
             yield return null;
             var outside = gate.AcceptTcpClient();
+            while (outside.Available == 0) yield return null;
             var inside = new System.Net.Sockets.TcpClient("127.0.0.1", Session.Port);
             try
             {
@@ -1726,9 +1837,9 @@ namespace OpenTown.Tests
                 }));
                 outside.GetStream().Write(Frame(Session.Credential, writer =>
                 {
-                    foreach (var word in new[] { "w1", "Test world", "p1", "member", "tok-123" }) writer.Write(word);
+                    foreach (var word in new[] { "w1", "Test world", "p1", "member", "tok-123", "world" }) writer.Write(word);
                 }));
-                for (var waited = 0f; waited < 2; waited += Time.unscaledDeltaTime)
+                for (var waited = 0f; waited < 3; waited += Time.unscaledDeltaTime)
                 {
                     Pass(inside, outside);
                     Pass(outside, inside);
@@ -1740,6 +1851,7 @@ namespace OpenTown.Tests
                 var world = Worlds.At($"127.0.0.1:{door}");
                 Assert.That((world?.name, world?.playerId, world?.token), Is.EqualTo(("Test world", "p1", "tok-123")), "the device remembers who it is there, for next time");
                 Assert.That(System.IO.File.ReadAllText(status), Does.Contain("\"players\": 1"));
+                Assert.That(System.IO.Directory.Exists(folder) ? System.IO.Directory.GetFiles(folder).Length : 0, Is.EqualTo(0), "a world that keeps characters never writes this device's own");
             }
             finally
             {

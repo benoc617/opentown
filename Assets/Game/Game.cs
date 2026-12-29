@@ -107,9 +107,11 @@ namespace OpenTown
             stats = System.Array.IndexOf(options, "-stats") >= 0 || System.Environment.GetEnvironmentVariable("OPENTOWN_STATS") == "1";
             var join = System.Array.IndexOf(options, "-join");
             // A world server is joined once the game is up, so Game Center can be asked first.
-            var world = join >= 0 && join + 1 < options.Length && options[join + 1].StartsWith(Worlds.Scheme) && GameCenter.Available;
-            if (world) joinAtStart = options[join + 1];
+            if (join >= 0 && join + 1 < options.Length && Server == null && options[join + 1].StartsWith(Worlds.Scheme)) joinAtStart = options[join + 1];
             else if (join >= 0 && join + 1 < options.Length && Server == null) Joining = (options[join + 1], "");
+            // A link opened from elsewhere on the device (a message, a web page) is followed the same way.
+            if (Application.absoluteURL is { Length: > 0 } opened && opened.StartsWith(Worlds.Scheme)) joinAtStart = opened;
+            Application.deepLinkActivated += link => joinAtStart = link.StartsWith(Worlds.Scheme) ? link : joinAtStart;
             if (FindAnyObjectByType<Game>() == null) new GameObject("Game").AddComponent<Game>();
         }
 
@@ -234,14 +236,16 @@ namespace OpenTown
                 Join(link);
                 return;
             }
-            (knocking, knockingUntil) = (link, Time.unscaledTime + 20);
+            // Long enough to sign in to Game Center on its own sheet, the first time.
+            (knocking, knockingUntil) = (link, Time.unscaledTime + 120);
             GameCenter.Begin();
             Mine.Say("Asking Game Center who you are");
         }
 
         void Knock()
         {
-            if (joinAtStart is { } waiting && Mine != null && !IsClient)
+            // A link is followed once a character has been chosen to take along.
+            if (joinAtStart is { } waiting && Mine != null && !IsClient && (Mine.SaveId != null || !Saves.On || Application.isBatchMode))
             {
                 joinAtStart = null;
                 JoinWorld(waiting);
@@ -251,9 +255,9 @@ namespace OpenTown
             if (answer is not var (who, problem)) return;
             var link = knocking;
             (knocking, Signed) = (null, who);
-            // Without Game Center an invite can still get this device in, as it does where there is none.
-            if (who != null || Worlds.Parse(link) is { invite: { Length: > 0 } }) Join(link);
-            else Mine?.Say($"Game Center: {problem}");
+            // Without Game Center's word the server still decides: an invite, or an open world, lets this device in.
+            if (who == null) Debug.Log($"Game Center: {problem}");
+            Join(link);
         }
 
         /// Goes back to playing alone in this device's own town.
@@ -562,6 +566,8 @@ namespace OpenTown
 
         void Remove(Vehicle vehicle)
         {
+            // Whoever is in it is set down first, or they would be left unable to move.
+            if (vehicle.Driver != null) vehicle.Driver.Dismount();
             Vehicles.Remove(vehicle);
             Destroy(vehicle.gameObject);
         }
@@ -669,7 +675,8 @@ namespace OpenTown
             Left = (int?)player.Pack.Left ?? -1, Right = (int?)player.Pack.Right ?? -1,
             Pack = player.Pack.Contents.SelectMany(entry => Enumerable.Repeat(entry.item, entry.count)).ToList(),
             Upgrades = HomeUpgrades.All.Where(player.Home.Owns).ToList(),
-            Garage = Vehicles.Where(v => v.Owner == player).Select(v => v.State).ToList(),
+            // A wrecked one waiting to come home is still theirs.
+            Garage = Vehicles.Where(v => v.Owner == player).Select(v => v.State).Concat(lost.Where(wreck => wreck.owner == player).Select(wreck => wreck.vehicle)).ToList(),
         });
 
         /// Writes a character's file if anything about them has changed. A shift's borrowed goods are never saved.

@@ -95,6 +95,12 @@ namespace OpenTown
             Changes++;
         }
 
+        /// Sets a copy of a character aside before someone else's idea of it is written over it.
+        public static void Backup(string id)
+        {
+            if (File.Exists(Path(id))) File.Copy(Path(id), Path(id) + ".before-visit", true);
+        }
+
         public static void Delete(string id)
         {
             File.Delete(Path(id));

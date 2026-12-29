@@ -27,7 +27,8 @@ namespace OpenTown
         /// True if this click or tap landed on the prompt, which then does what its button would.
         public bool TapsPrompt(Controls controls)
         {
-            if (Prompt == null || !PromptActs || !controls.Click || Panel != null || MapOpen) return false;
+            // Only at the device whose screen the prompt is on: a host can't tell where a visitor's is drawn.
+            if (Remote != null || Prompt == null || !PromptActs || !controls.Click || Panel != null || MapOpen) return false;
             var off = controls.Pointer - PromptOnScreen;
             return Mathf.Abs(off.y) < HudUnit * 1.2f && Mathf.Abs(off.x) < HudUnit * Mathf.Max(5, 1.5f + Prompt.Length * 0.33f);
         }
@@ -61,8 +62,17 @@ namespace OpenTown
         {
             View.enabled = shown;
             map.Enable(shown);
-            if (shown && View.GetComponent<AudioListener>() == null) View.gameObject.AddComponent<AudioListener>();
-            if (shown) Sound.Ear = View.transform;
+            // The ears may still be on a game that is on its way out, as when leaving one town for another.
+            if (shown && (Sound.Ear == null || !Sound.Ear.IsChildOf(game.transform))) Listen();
+        }
+
+        /// Makes this player's camera the one pair of ears on this device.
+        public void Listen()
+        {
+            foreach (var other in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+                if (other.gameObject != View.gameObject) DestroyImmediate(other);
+            if (View.GetComponent<AudioListener>() == null) View.gameObject.AddComponent<AudioListener>();
+            Sound.Ear = View.transform;
         }
 
         /// A sound for this player alone.

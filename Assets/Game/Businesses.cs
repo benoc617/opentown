@@ -215,6 +215,12 @@ namespace OpenTown
 
         void Update()
         {
+            // A worker who has left the town altogether leaves the counter free for the next.
+            if (Worker == null && !ReferenceEquals(Worker, null))
+            {
+                foreach (var seat in seats) Clear(seat);
+                Worker = null;
+            }
             if (Worker == null) return;
             var remaining = endsAt - Time.time;
             if (remaining <= 0 || Vector3.Distance(Worker.transform.position, center) > LeaveRange)

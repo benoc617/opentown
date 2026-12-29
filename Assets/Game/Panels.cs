@@ -283,6 +283,8 @@ namespace OpenTown
                             rows.Add(new Row { Label = $"Let {name} in", Hint = "They asked to join this world. Saying yes makes them a member", Pick = () => game.Net.Answer(id, true) });
                             rows.Add(new Row { Label = $"Turn {name} away", Pick = () => game.Net.Answer(id, false) });
                         }
+                        if (game.Net.Board == null && game.Net.Standing is "owner" or "admin")
+                            rows.Add(new Row { Label = "Running this world", Value = "not from this device yet", Hint = "Join once with a device code, from the game menu on a device that already runs it, or from the server's own pages" });
                         if (game.Net.Board != null) rows.Add(new Row { Label = $"Run {game.Net.Board.world}", Hint = "Who may play here, their homes, and the world's settings", Pick = () => player.Open(World(game, player)) });
                         rows.AddRange(new List<Row>
                         {
@@ -324,13 +326,24 @@ namespace OpenTown
                     });
                     if (game.JoinAddress.Length > 0) rows.Add(new Row { Label = $"Join {game.JoinAddress}", Pick = () => game.Join(game.JoinAddress) });
                     // Over the internet a town is a world server's: reached by its address, and the first time by an invite.
-                    foreach (var world in Worlds.All)
-                        rows.Add(new Row { Label = $"Play in {world.name}", Value = world.address, Hint = "A world server this device has joined before", Pick = () => game.JoinWorld(Worlds.Link(world.address)) });
+                    foreach (var world in Worlds.All.ToArray())
+                        rows.Add(new Row
+                        {
+                            Label = $"Play in {world.name}", Value = world.address, Hint = "A world server this device knows. Change this row to forget it, as when its owner sends a new link",
+                            Pick = () => game.JoinWorld(Worlds.Link(world.address, tls: !world.plain)), Change = _ => Worlds.Forget(world.address),
+                        });
                     rows.Add(new Row
                     {
                         Label = "World server", Value = (game.ServerAddress.Length > 0 ? game.ServerAddress : "none") + (player.Typing ? "_" : ""),
                         Hint = "For playing over the internet: a world server's address, or the invite link you were sent",
                         Pick = () => player.Edit("World server", () => game.ServerAddress, typed => game.ServerAddress = typed, 200),
+                    });
+                    // A link is long: one copied from a message can be put in whole.
+                    // The clipboard is read only when asked: a phone tells its owner each time an app looks.
+                    rows.Add(new Row
+                    {
+                        Label = "Paste a link", Hint = "Use a world server link you have copied from a message",
+                        Pick = () => game.ServerAddress = UnityEngine.GUIUtility.systemCopyBuffer is { Length: < 400 } copied && Worlds.Parse(copied) != null ? copied.Trim() : game.ServerAddress,
                     });
                     if (Worlds.Parse(game.ServerAddress) is { } door)
                     {
@@ -359,62 +372,87 @@ namespace OpenTown
 
         /// What the game is built on and whose data it uses. `README.md` says the same at more length.
         /// A world server's owner or admin runs it from here: everything goes to the server, which says what happened.
-        public static Panel World(Game game, Player player) => new()
+        public static Panel World(Game game, Player player)
         {
-            Title = "Running this world",
-            Rows = () =>
+            // Changes are made here first and sent when chosen, so a slip of the stick changes nothing.
+            string name = null, keeping = null;
+            return new Panel
             {
-                var (net, rows) = (game.Net, new List<Row>());
-                if (net.Board is not { } board) return new List<Row> { new() { Label = "Back", Pick = () => player.Open(Network(game, player)) } };
-                var owner = net.Standing == "owner";
-                if (net.Reply.Length > 0) rows.Add(new Row { Label = net.Reply });
-                foreach (var asking in board.requests)
+                Title = "Running this world",
+                Rows = () =>
                 {
-                    rows.Add(new Row { Label = $"Let {asking.name} in", Hint = "They asked to join. Saying yes makes them a member", Pick = () => net.Ask("approve", asking.id) });
-                    rows.Add(new Row { Label = $"Turn {asking.name} away", Pick = () => net.Ask("decline", asking.id) });
-                    if (owner) rows.Add(new Row { Label = $"Turn {asking.name} away for good", Hint = "They can't ask again", Pick = () => net.Ask("block", asking.id) });
-                }
-                foreach (var member in board.members)
-                    rows.Add(new Row
+                    var (net, rows) = (game.Net, new List<Row>());
+                    if (net.Board is not { } board) return new List<Row> { new() { Label = "Back", Pick = () => player.Open(Network(game, player)) } };
+                    var owner = net.Standing == "owner";
+                    if (net.Reply.Length > 0) rows.Add(new Row { Label = net.Reply });
+                    foreach (var asking in board.requests)
                     {
-                        Label = member.name + (member.you ? " (you)" : ""),
-                        Value = $"{member.role}{(member.home > 0 ? $", home {member.home}" : "")}{(member.banned ? ", banned" : member.online ? ", playing" : "")}",
-                        Hint = member.you || member.role == "owner" ? "Owners are changed from the server's own pages" : "Select to change their home or role, or to send them away",
-                        Pick = member.you || member.role == "owner" ? null : () => player.Open(Member(game, player, member.id)),
-                    });
-                if (owner)
-                {
-                    string[] access = { "invite", "open" }, keeping = { "world", "import", "bring" };
-                    rows.Add(new Row { Label = "World's name", Value = board.world + (player.Typing ? "_" : ""), Pick = () => player.Edit("World's name", () => board.world, typed => net.Ask("set", "name", typed), 40) });
-                    rows.Add(new Row
+                        rows.Add(new Row { Label = $"Let {asking.name} in", Hint = "They asked to join. Saying yes makes them a member", Pick = () => net.Ask("approve", asking.id) });
+                        rows.Add(new Row { Label = $"Turn {asking.name} away", Pick = () => net.Ask("decline", asking.id) });
+                        if (owner) rows.Add(new Row { Label = $"Turn {asking.name} away for good", Hint = "They can't ask again", Pick = () => net.Ask("block", asking.id) });
+                    }
+                    foreach (var member in board.members)
+                        rows.Add(new Row
+                        {
+                            Label = member.name + (member.you ? " (you)" : ""),
+                            Value = $"{member.role}{(member.home > 0 ? $", home {member.home}" : "")}{(member.banned ? ", banned" : member.online ? ", playing" : "")}",
+                            Hint = member.you || member.role == "owner" ? "Owners are changed from the server's own pages" : "Select to change their home or role, or to send them away",
+                            Pick = member.you || member.role == "owner" ? null : () => player.Open(Member(game, player, member.id)),
+                        });
+                    rows.Add(new Row { Label = "Add another of your devices", Hint = "Gives a code, good for fifteen minutes, to enter as the invite code on your other device", Pick = () => net.Ask("device") });
+                    if (owner)
                     {
-                        Label = "Who may come in", Value = board.access == "open" ? "Anyone, as a guest" : "Only those you let in",
-                        Change = by => net.Ask("set", "access", access[Turn(Array.IndexOf(access, board.access), by, 2, true)]),
-                    });
-                    rows.Add(new Row
-                    {
-                        Label = "Characters", Value = board.characters switch { "import" => "Brought once, then kept here", "bring" => "Each player's own", _ => "Kept by this world" },
-                        Change = by => net.Ask("set", "characters", keeping[Turn(Array.IndexOf(keeping, board.characters), by, 3, true)]),
-                    });
-                    rows.Add(new Row { Label = "Players at once", Value = $"{board.max_players}", Change = by => net.Ask("set", "max_players", $"{Math.Clamp(board.max_players + by, 1, Game.MaxPlayers)}") });
-                    rows.Add(new Row { Label = "People on foot", Value = $"{board.walkers}", Hint = "Takes effect when the town restarts", Change = by => net.Ask("set", "walkers", $"{Math.Clamp(board.walkers + by * 10, 0, 200)}") });
-                    rows.Add(new Row { Label = "Traffic", Value = $"{board.drivers}", Hint = "Takes effect when the town restarts", Change = by => net.Ask("set", "drivers", $"{Math.Clamp(board.drivers + by * 2, 0, 24)}") });
-                    rows.Add(new Row { Label = "Back up now", Hint = "Keep a copy of everyone's characters and the settings on the server", Pick = () => net.Ask("backup") });
-                    rows.Add(new Row
-                    {
-                        Label = "Restart the town", Value = board.restart_needed ? "needed for your changes" : null,
-                        Hint = "Everyone is put out for a moment and can come straight back", Pick = () => net.Ask("restart-game"),
-                    });
-                }
-                rows.Add(new Row { Label = "Back", Pick = () => player.Open(Network(game, player)) });
-                return rows;
-            },
-        };
+                        string[] access = { "invite", "open" }, modes = { "world", "import", "bring" };
+                        var typed = name ?? board.world;
+                        rows.Add(new Row { Label = "World's name", Value = typed + (player.Typing ? "_" : ""), Pick = () => player.Edit("World's name", () => name ?? board.world, text => name = text, 40) });
+                        if (name != null && name != board.world && !player.Typing)
+                            rows.Add(new Row
+                            {
+                                Label = $"Rename it {name}",
+                                Pick = () =>
+                                {
+                                    net.Ask("set", "name", name);
+                                    name = null;
+                                },
+                            });
+                        rows.Add(new Row
+                        {
+                            Label = "Who may come in", Value = board.access == "open" ? "Anyone, as a guest" : "Only those you let in",
+                            Change = by => net.Ask("set", "access", access[Turn(Array.IndexOf(access, board.access), by, 2, true)]),
+                        });
+                        var mode = keeping ?? board.characters;
+                        rows.Add(new Row
+                        {
+                            Label = "Characters", Value = (mode switch { "import" => "Brought once, then kept here", "bring" => "Each player's own", _ => "Kept by this world" }) + (mode != board.characters ? "    select to change" : ""),
+                            Hint = "Applies to players as they next come in",
+                            Change = by => keeping = modes[Turn(Math.Max(0, Array.IndexOf(modes, mode)), by, 3, true)],
+                            Pick = () =>
+                            {
+                                if (mode != board.characters) net.Ask("set", "characters", mode);
+                                keeping = null;
+                            },
+                        });
+                        rows.Add(new Row { Label = "Players at once", Value = $"{board.max_players}", Change = by => net.Ask("set", "max_players", $"{Math.Clamp(board.max_players + by, 1, Game.MaxPlayers)}") });
+                        rows.Add(new Row { Label = "People on foot", Value = $"{board.walkers}", Hint = "Takes effect when the town restarts", Change = by => net.Ask("set", "walkers", $"{Math.Clamp(board.walkers + by * 10, 0, 200)}") });
+                        rows.Add(new Row { Label = "Traffic", Value = $"{board.drivers}", Hint = "Takes effect when the town restarts", Change = by => net.Ask("set", "drivers", $"{Math.Clamp(board.drivers + by * 2, 0, 24)}") });
+                        rows.Add(new Row { Label = "Back up now", Hint = "Keep a copy of everyone's characters and the settings on the server", Pick = () => net.Ask("backup") });
+                        rows.Add(new Row
+                        {
+                            Label = "Restart the town", Value = board.restart_needed ? "needed for your changes" : null,
+                            Hint = "Everyone is put out for a moment and can come straight back", Pick = () => net.Ask("restart-game"),
+                        });
+                    }
+                    rows.Add(new Row { Label = "Back", Pick = () => player.Open(Network(game, player)) });
+                    return rows;
+                },
+            };
+        }
 
         /// One member of a world, for its owner or an admin to change.
         public static Panel Member(Game game, Player player, string id)
         {
             var sure = false;
+            (int? home, string role) wanted = (null, null);
             return new Panel
             {
                 Title = "A member of this world",
@@ -425,12 +463,27 @@ namespace OpenTown
                     if (net.Board?.members.Find(found => found.id == id) is not { } member) return new List<Row> { back };
                     string[] roles = { "member", "admin", "guest" }, homes = { "none", "1", "2", "3", "4" };
                     var rows = new List<Row> { new() { Label = member.name, Value = net.Reply.Length > 0 ? net.Reply : member.online ? "playing now" : "" } };
-                    rows.Add(new Row { Label = "Home", Value = member.home > 0 ? $"{member.home}" : "whichever is free", Change = by => net.Ask("home", id, homes[Turn(member.home, by, homes.Length, true)]) });
+                    var (home, role) = (wanted.home ?? member.home, wanted.role ?? member.role);
+                    rows.Add(new Row
+                    {
+                        Label = "Home", Value = (home > 0 ? $"{home}" : "whichever is free") + (home != member.home ? "    select to change" : ""),
+                        Change = by => wanted.home = Turn(home, by, homes.Length, true),
+                        Pick = () =>
+                        {
+                            if (home != member.home) net.Ask("home", id, homes[home]);
+                            wanted.home = null;
+                        },
+                    });
                     if (net.Standing == "owner")
                         rows.Add(new Row
                         {
-                            Label = "Role", Value = member.role, Hint = "An admin can let people in and send them away. A guest's character isn't kept",
-                            Change = by => net.Ask("role", id, roles[Turn(Math.Max(0, Array.IndexOf(roles, member.role)), by, roles.Length, true)]),
+                            Label = "Role", Value = role + (role != member.role ? "    select to change" : ""), Hint = "An admin can let people in and send them away. A guest's character isn't kept",
+                            Change = by => wanted.role = roles[Turn(Math.Max(0, Array.IndexOf(roles, role)), by, roles.Length, true)],
+                            Pick = () =>
+                            {
+                                if (role != member.role) net.Ask("role", id, role);
+                                wanted.role = null;
+                            },
                         });
                     if (member.online) rows.Add(new Row { Label = "Send them out", Hint = "They can come back", Pick = () => net.Ask("kick", id) });
                     rows.Add(new Row { Label = member.banned ? "Let them back" : "Ban", Hint = member.banned ? null : "They can't come back until you say so", Pick = () => net.Ask(member.banned ? "unban" : "ban", id) });

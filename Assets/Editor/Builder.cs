@@ -73,6 +73,8 @@ public static class Builder
         var bundle = System.Environment.GetEnvironmentVariable("OPENTOWN_BUNDLE_ID");
         if (!string.IsNullOrEmpty(bundle)) PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS, bundle);
         PlayerSettings.iOS.appleEnableAutomaticSigning = true;
+        // So a world server's link, tapped in a message, opens the game.
+        PlayerSettings.iOS.iOSUrlSchemes = new[] { "opentown" };
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
         PlayerSettings.allowedAutorotateToPortrait = PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
         PlayerSettings.allowedAutorotateToLandscapeLeft = PlayerSettings.allowedAutorotateToLandscapeRight = true;
