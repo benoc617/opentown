@@ -1348,12 +1348,17 @@ namespace OpenTown.Tests
             yield return null;
             Assert.That(player.InventoryOpen, Is.True);
             var rows = player.Panel.Rows().Count;
-            var close = Player.RowOnScreen(rows - 1) + Vector2.right * Player.HudUnit * 4;
+            var close = Player.RowOnScreen(rows - 1);
             BeginTouch(4, close, queueEventOnly: true);
             yield return null;
             EndTouch(4, close, queueEventOnly: true);
             yield return null;
             Assert.That(player.Panel, Is.Null);
+
+            // Hints follow whichever control was used last: the screen just now, then the keyboard.
+            Assert.That(player.Uses, Is.EqualTo(Device.Touch));
+            yield return Tap(keys.wKey);
+            Assert.That((player.Uses, player.Says("keys", "pad", "touch")), Is.EqualTo((Device.Keys, "keys")));
         }
 
         [UnityTest]

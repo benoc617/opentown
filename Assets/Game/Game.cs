@@ -606,10 +606,16 @@ namespace OpenTown
         /// True once someone has chosen to quit from the menu.
         public bool Closing { get; private set; }
 
-        /// Saves every character here and closes the game.
+        /// Saves every character here and closes the game. A phone or tablet only saves: there, an app that
+        /// closes itself looks like one that crashed, and the home gesture is how to leave.
         public void Quit()
         {
             SaveAll();
+            if (Application.isMobilePlatform)
+            {
+                foreach (var player in Players.Where(player => player.Remote == null)) player.Say("Saved");
+                return;
+            }
             Closing = true;
             Application.Quit();
         }

@@ -248,7 +248,10 @@ namespace OpenTown
                 Shadow();
                 return;
             }
+            // While a panel is open the touch buttons stand down, so a tap on a row isn't taken for one of them.
+            if (this == game.Mine) TouchPad.Modal = Panel != null;
             var controls = Remote != null ? Remote.Take() : Controls.Read(Pad, this == game.Mine);
+            Notice();
             // With the pointer free, clicking the cog does what its key does.
             if (this == game.Mine && !game.MouseHeld && controls.Click && OverGear(controls.Pointer)) controls.Menu = true;
             if (controls.Menu && Panel == null && Remote == null) Open(Panels.Network(game, this));

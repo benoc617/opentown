@@ -1,3 +1,4 @@
+using UnityEngine.InputSystem;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -13,7 +14,26 @@ namespace OpenTown
         public Peer Remote { get; set; }
         /// True while a panel of this device's own is open on a player the host otherwise controls.
         public bool Local { get; private set; }
-        public Device Uses => Remote != null ? Remote.Device : this == game.Mine && TouchPad.Active ? Device.Touch : Pad != null ? Device.Pad : Device.Keys;
+        /// What this player is playing with. Whoever is at this device is taken to be using whichever they last
+        /// touched: the screen, a gamepad or the keys. A phone or tablet starts out on its screen.
+        public Device Uses => Remote != null ? Remote.Device : this != game.Mine ? (Pad != null ? Device.Pad : Device.Keys) : used ?? Settled;
+
+        Device Settled => Application.isMobilePlatform && Touchscreen.current != null ? Device.Touch : Pad != null ? Device.Pad : Device.Keys;
+        Device? used;
+
+        /// Notes which control was just used, so hints and buttons follow it.
+        void Notice()
+        {
+            if (this != game.Mine) return;
+            var keys = Keyboard.current;
+            var busy = Pad != null && (Pad.leftStick.ReadValue().magnitude > 0.3f || Pad.rightStick.ReadValue().magnitude > 0.3f || Pad.leftTrigger.ReadValue() > 0.3f || Pad.rightTrigger.ReadValue() > 0.3f
+                || Pad.allControls.Any(control => control is UnityEngine.InputSystem.Controls.ButtonControl { wasPressedThisFrame: true }));
+            if (TouchPad.Touching) used = Device.Touch;
+            else if (busy) used = Device.Pad;
+            else if (keys != null && keys.anyKey.wasPressedThisFrame) used = Device.Keys;
+            // A control that has gone away can't be the one in use.
+            if ((used == Device.Pad && Pad == null) || (used == Device.Touch && Touchscreen.current == null)) used = null;
+        }
         public bool OnShift => Puppet ? shift : Job != null;
 
         bool shift;

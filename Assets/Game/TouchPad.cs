@@ -18,6 +18,8 @@ namespace OpenTown
 
         /// True once the screen has been touched; the buttons are drawn from then on.
         public static bool Active { get; private set; }
+        /// True in a frame where a finger is on the screen.
+        public static bool Touching { get; private set; }
         /// Set while a panel is open: its rows take the taps, so the buttons are put away.
         public static bool Modal;
         public static Vector2 Move { get; private set; }
@@ -61,7 +63,7 @@ namespace OpenTown
         public static bool Read()
         {
             var screen = Touchscreen.current;
-            if (screen == null) return Active = false;
+            if (screen == null) return Active = Touching = false;
             if (frame == Time.frameCount) return true;
             frame = Time.frameCount;
             (Move, Look, Tap, StickOrigin) = (default, default, null, null);
@@ -88,6 +90,7 @@ namespace OpenTown
             }
             foreach (var id in new List<int>(roles.Keys))
                 if (!live.Contains(id)) roles.Remove(id);
+            Touching = live.Count > 0;
             return true;
         }
 

@@ -155,7 +155,6 @@ namespace OpenTown
         {
             var label = Style(true, (int)(unit * 0.8f), TextAnchor.MiddleCenter);
             Rect Flip(Rect box) => new(box.x, Screen.height - box.yMax, box.width, box.height);
-            TouchPad.Modal = Panel != null;
             foreach (TouchPad.Button button in System.Enum.GetValues(typeof(TouchPad.Button)))
             {
                 if (TouchPad.Modal) break;
@@ -195,7 +194,7 @@ namespace OpenTown
             GUI.color = Faded(Color.white);
             // Changing is only mentioned where some row can be changed.
             var dials = rows.Exists(entry => entry.Change != null);
-            var keys = Typing ? "Type a name.   Enter: done"
+            var keys = Typing ? Says("Type a name.   Enter: done", "Type a name.   Enter: done", "Type on the keyboard, then tap Done")
                 : Says($"W / S: choose{(dials ? "   A / D: change" : "")}   Enter: select", $"Stick: choose{(dials ? " and change" : "")}   Y: select",
                     dials ? "Tap the middle of a row to choose it, or either end to change it" : "Tap a row to choose it");
             var words = rows[Mathf.Min(Panel.Choice, rows.Count - 1)].Hint ?? Panel.Note;
