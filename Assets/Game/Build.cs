@@ -194,7 +194,8 @@ namespace OpenTown
                     {
                         Vector3 a = face[0], b = face[i], c = face[i + 1];
                         if (Vector3.Dot(Vector3.Cross(b - a, c - a), outward) < 0) (b, c) = (c, b);
-                        foreach (var corner in new[] { a, b, c })
+                        // Both sides are drawn: a roof is seen from under its eaves as often as from above.
+                        foreach (var corner in new[] { a, b, c, a, c, b })
                         {
                             triangles.Add(corners.Count);
                             corners.Add(corner);
@@ -211,8 +212,8 @@ namespace OpenTown
                 return shell;
             }
 
-            // Eaves overhang the walls a little; the ridge runs the long way.
-            float length = half.x + 0.3f, width = half.y + 0.3f, rise = Mathf.Clamp(half.y * 0.75f, 1.2f, 4.2f);
+            // Eaves overhang the side walls a little, the ends hardly at all; the ridge runs the long way.
+            float length = half.x + 0.12f, width = half.y + 0.3f, rise = Mathf.Clamp(half.y * 0.75f, 1.2f, 4.2f);
             Vector3 P(float x, float y, float z) => new(x, y, z);
             if (kind == "mansard")
             {
@@ -240,7 +241,8 @@ namespace OpenTown
             if (kind != "hip")
                 Shell(wall, face =>
                 {
-                    foreach (var side in new[] { -1, 1 }) face(new[] { P(side * half.x, 0, -half.y), P(side * half.x, 0, half.y), P(side * half.x, rise * half.y / width, 0) }, P(side, 0, 0));
+                    // The end walls fill the roof's whole cross-section, so no sky shows along the sloping edges.
+                    foreach (var side in new[] { -1, 1 }) face(new[] { P(side * half.x, 0, -width), P(side * half.x, 0, width), P(side * half.x, rise, 0) }, P(side, 0, 0));
                 });
         }
 

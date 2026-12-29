@@ -101,11 +101,22 @@ namespace OpenTown
         public readonly List<Light> Lamps = new();
         /// The flat paved surfaces at ground level: roads, sidewalks, lots, floors.
         public readonly List<Slab> Paved = new();
+        /// Paved areas of any shape, such as parking lots, as outlines in world X and Z.
+        public readonly List<Vector2[]> Lots = new();
 
         /// True on a paved surface or anything raised off the ground, false on grass and sand.
         public bool IsPaved(Vector3 point)
         {
             if (point.y > 0.4f || West.OnApproach(point)) return true;
+            var flat = new Vector2(point.x, point.z);
+            foreach (var lot in Lots)
+            {
+                // Inside if a line drawn from the point crosses the outline an odd number of times.
+                var within = false;
+                for (int i = 0, j = lot.Length - 1; i < lot.Length; j = i++)
+                    if (lot[i].y > flat.y != lot[j].y > flat.y && flat.x < lot[i].x + (lot[j].x - lot[i].x) * (flat.y - lot[i].y) / (lot[j].y - lot[i].y)) within = !within;
+                if (within) return true;
+            }
             foreach (var slab in Paved)
             {
                 var local = slab.Turn * (point - slab.At);

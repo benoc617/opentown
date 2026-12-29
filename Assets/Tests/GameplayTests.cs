@@ -1747,7 +1747,8 @@ namespace OpenTown.Tests
             // Harvard Street and Broadway run on north into the grid, so the district is joined to it at three places.
             int Grid(int column) => column * Town.RoadLines.Length;
             Assert.That(new[] { 0, 3, 4 }.Select(column => roads.Links[Grid(column)].Count(node => roads.Nodes[node].z < -125)), Is.EqualTo(new[] { 1, 1, 1 }));
-            Assert.That(game.Layout.Names.Any(name => name.text == "Massachusetts Avenue & Essex Street"));
+            // Only landmarks and the meetings of main streets are named on screen; side streets and shops are not.
+            Assert.That(game.Layout.Names.Select(name => name.text).Intersect(new[] { "Massachusetts Avenue & Essex Street", "Dunkin'", "Columbia Street & Broadway" }), Is.EqualTo(new[] { "Columbia Street & Broadway" }));
 
             // A one-way residential street is narrow: one lane down the middle, and sidewalks closer in.
             var essex = Enumerable.Range(0, roads.Edges.Count).First(edge => roads.NarrowEdges.Contains(edge) && roads.OneWayEdges.Contains(edge));
@@ -1762,7 +1763,7 @@ namespace OpenTown.Tests
             var player = game.Players[0];
             player.Teleport(game.Layout.Boards[0], 0);
             yield return null;
-            Assert.That((player.Prompt, game.Layout.Names.Any(name => name.text == "Cambridge City Hall"), game.Layout.Names.Any(name => name.text == "Massachusetts Avenue & Prospect Street & River Street")),
+            Assert.That((player.Prompt, game.Layout.Names.Any(name => name.text == "Cambridge City Hall"), game.Layout.Names.Any(name => name.text == "Massachusetts Avenue & Prospect Street")),
                 Is.EqualTo(("Notice board", true, true)));
             Vector3 alley = (roads.Nodes[district.Node[3]] + roads.Nodes[district.Node[7]]) / 2;
             Assert.That(Vector3.Distance(roads.Walk[roads.NearestWalk(alley)].At, alley), Is.LessThan(32));
@@ -2000,6 +2001,11 @@ namespace OpenTown.Tests
             Assert.That(player.Prompt, Is.EqualTo("Shoot a basket"));
             yield return Tap(keys.enterKey);
             Assert.That(new[] { "Swish!", "Off the rim" }, Has.Member(player.Message));
+
+            // A parking lot is paved, not grass: wheels grip in the middle of one.
+            var lot = game.Layout.Lots.OrderByDescending(outline => outline.Length).First();
+            var middle = new Vector2(lot.Average(corner => corner.x), lot.Average(corner => corner.y));
+            Assert.That((game.Layout.District.Map.lots.Length > 50, game.Layout.IsPaved(new Vector3(lot[0].x * 0.02f + middle.x * 0.98f, 0, lot[0].y * 0.02f + middle.y * 0.98f))), Is.EqualTo((true, true)));
 
             // A wall's material is shared by every building of that colour and make, and carries its picture.
             var wall = Walls.Of(Color.red, Walls.Style.Brick);

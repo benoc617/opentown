@@ -10,6 +10,8 @@ namespace OpenTown
     public class DistrictMap
     {
         public string name, credit;
+        /// The streets important enough for their junctions with each other to be named on screen.
+        public string[] majors;
         public Junction[] nodes;
         public Road[] roads;
         public Outline[] buildings;
@@ -18,6 +20,7 @@ namespace OpenTown
         public Kerbside[] docks, stops;
         public Site[] stations;
         public Green[] parks;
+        public Lot[] lots;
         public Lane alley;
 
         /// A junction; one with `existing` at zero or above is a junction the town already has.
@@ -37,6 +40,8 @@ namespace OpenTown
             /// The tightest rectangle round the outline: middle X and Z, half length, half width, bearing in degrees.
             public float[] box;
         }
+        /// A parking lot: its outline as offsets from its own point, and its bay lines as pairs of end points.
+        [Serializable] public class Lot { public float x, z; public float[] outline, lines; }
         [Serializable] public class Green { public string name; public float x, z, width, depth; public bool court; }
         [Serializable] public class Site { public string name; public float x, z, r, g, b; public int floors; }
         [Serializable] public class Named { public float x, y, z; public string text; }
@@ -112,10 +117,10 @@ namespace OpenTown
             }
             foreach (var place in Map.places) layout.Names.Add((new Vector3(place.x, place.y, place.z), place.text));
 
-            // Each junction is named for the streets that meet there.
+            // Only where two main streets meet is a junction named; a label on every corner is clutter.
             for (var node = 0; node < Map.nodes.Length; node++)
             {
-                var streets = Map.roads.Where(road => road.a == node || road.b == node).Select(road => road.name).Distinct().ToList();
+                var streets = Map.roads.Where(road => road.a == node || road.b == node).Select(road => road.name).Distinct().Where(Map.majors.Contains).ToList();
                 if (Map.nodes[node].existing == -1 && streets.Count > 1) layout.Names.Add((roads.Nodes[Node[node]] + new Vector3(7.5f, 4, 7.5f), string.Join(" & ", streets)));
             }
 
@@ -129,17 +134,30 @@ namespace OpenTown
                     Build.Part(town, PrimitiveType.Cube, at + new Vector3(0, 0.75f, bike * 1.2f), new Vector3(0.9f, 0.12f, 0.12f), new Color(0.15f, 0.45f, 0.85f));
                     Build.Part(town, PrimitiveType.Cylinder, at + new Vector3(0, 0.4f, bike * 1.2f), new Vector3(0.6f, 0.04f, 0.6f), steel).transform.localRotation = Quaternion.Euler(90, 0, 0);
                 }
-                layout.Names.Add((at + Vector3.up * 2, "Bluebikes"));
             }
             foreach (var stop in Map.stops)
             {
                 var at = new Vector3(stop.x, 0, stop.z);
                 Build.Part(town, PrimitiveType.Cylinder, at + Vector3.up * 1.4f, new Vector3(0.1f, 1.4f, 0.1f), steel);
                 Build.Part(town, PrimitiveType.Cube, at + Vector3.up * 2.6f, new Vector3(0.08f, 0.6f, 0.6f), new Color(0.95f, 0.75f, 0.1f));
-                layout.Names.Add((at + Vector3.up * 3.2f, "Bus stop"));
             }
             Alley(town, layout);
             foreach (var park in Map.parks) Park(town, layout, park);
+
+            // Parking lots lie just above the grass and under the sidewalks, so a street's edge cuts cleanly across them.
+            Color tarmac = new(0.3f, 0.3f, 0.32f);
+            foreach (var lot in Map.lots)
+            {
+                var at = new Vector3(lot.x, 0, lot.z);
+                var corners = Enumerable.Range(0, lot.outline.Length / 2).Select(i => new Vector2(lot.outline[i * 2], lot.outline[i * 2 + 1])).ToArray();
+                Build.Block(town, at, corners, 0.024f, tarmac, solid: false);
+                layout.Lots.Add(corners.Select(corner => new Vector2(at.x + corner.x, at.z + corner.y)).ToArray());
+                for (var line = 0; line + 3 < lot.lines.Length; line += 4)
+                {
+                    Vector3 from = at + new Vector3(lot.lines[line], 0.027f, lot.lines[line + 1]), to = at + new Vector3(lot.lines[line + 2], 0.027f, lot.lines[line + 3]);
+                    Build.Part(town, PrimitiveType.Cube, (from + to) / 2, new Vector3(0.12f, 0.01f, Vector3.Distance(from, to)), Color.white).transform.localRotation = Quaternion.LookRotation(to - from);
+                }
+            }
         }
 
         /// A lawn with benches and, where the real park has one, a basketball court to shoot at.
@@ -209,7 +227,6 @@ namespace OpenTown
                 Build.Part(town, PrimitiveType.Cube, new Vector3(x, 4.6f, from.z), new Vector3(1.9f, 0.08f, 4.8f), new Color(tint.r, tint.g, tint.b, 0.45f));
             }
             layout.Names.Add((new Vector3(near + 2, 5.4f, from.z), "Graffiti Alley"));
-            layout.Names.Add((new Vector3(near + painted / 2, 3, from.z), Map.alley.name));
         }
     }
 }

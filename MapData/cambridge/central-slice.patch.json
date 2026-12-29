@@ -900,26 +900,6 @@
    "side": -1
   }
  ],
- "skip_amenities": [
-  "atm",
-  "toilets",
-  "charging_station",
-  "parcel_locker",
-  "bicycle_rental",
-  "police",
-  "bench",
-  "post_box",
-  "waste_basket",
-  "bicycle_parking",
-  "vending_machine",
-  "drinking_water",
-  "parking",
-  "parking_entrance",
-  "telephone",
-  "fountain",
-  "clock",
-  "recycling"
- ],
  "areas": {
   "about": "Buildings are kept if their middle falls inside one of these outlines, given in (u, l).",
   "outlines": [
@@ -1031,6 +1011,21 @@
   "z": [
    -322,
    -372
+  ]
+ },
+ "labels": {
+  "about": "What gets a name floating over it in the game. Everything else is left unlabelled: a name on every shop and corner is clutter.",
+  "landmarks": [
+   "Cambridge City Hall",
+   "Cambridge Post Office",
+   "Lafayette Square Fire Station"
+  ],
+  "major_streets": [
+   "Massachusetts Avenue",
+   "Prospect Street",
+   "Broadway",
+   "Main Street",
+   "Columbia Street"
   ]
  }
 }

@@ -18,7 +18,7 @@ try:
     patch = json.load(open(base + ".patch.json", encoding="utf-8"))
 except (OSError, ValueError, KeyError) as problem:
     sys.exit(f"Can't read the extract or its patch file: {problem}")
-missing = [key for key in ("scale", "origin", "areas", "gutters", "nodes", "roads", "alley", "towers", "buildings", "bus_stops", "skip_amenities") if key not in patch]
+missing = [key for key in ("scale", "origin", "areas", "gutters", "nodes", "roads", "alley", "towers", "buildings", "bus_stops", "labels") if key not in patch]
 if missing:
     sys.exit(f"{base}.patch.json has no {', '.join(missing)}")
 S, X0, Z0 = patch["scale"], patch["origin"]["x"], patch["origin"]["z"]
@@ -328,38 +328,60 @@ def box(ring):
     return size, [round(mid * dx - side * dz, 2), round(mid * dz + side * dx, 2), round(half, 2), round(wide, 2), round(math.degrees(math.atan2(dz, dx)), 1)]
 
 
-# A pitched roof is only built on an outline that is nearly a rectangle; anything more crooked stays flat.
+# A pitched roof is only built on an outline that fills nearly all of its rectangle; an L or a T would leave
+# roof hanging over nothing, so it stays flat.
 pitched = 0
 for building in kept:
     size, building["box"] = box(building["ring"])
-    if building["roof"] != "flat" and (area(building["ring"]) / size < 0.72 or building["box"][3] < 2.5):
+    if building["roof"] != "flat" and (area(building["ring"]) / size < 0.88 or building["box"][3] < 2.5):
         building["roof"] = "flat"
     pitched += building["roof"] != "flat"
 
+# Parking lots: paved areas with a row of bays marked down each long side where the lot is wide enough.
+lots = []
+for way in ways:
+    if way["tags"].get("amenity") != "parking" or "building" in way["tags"] or len(way.get("geometry", [])) < 4:
+        continue
+    points = [along_across(g["lat"], g["lon"]) for g in way["geometry"][:-1]]
+    uc, vc = sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points)
+    lc = vc - drift(uc)
+    if not any(inside((uc, lc), outline) for outline in patch["areas"]["outlines"]):
+        continue
+    x, z = place(uc, lc)
+    ring = simplify([(px - x, pz - z) for px, pz in (place(u, v - vc + lc) for u, v in points)])
+    if len(ring) < 3 or area(ring) < 40:
+        continue
+    _, (cx, cz, half, wide, bearing) = box(ring)
+    dx, dz = math.cos(math.radians(bearing)), math.sin(math.radians(bearing))
+    lines = []
+    if wide >= 5:
+        for step in range(int(half * 2 / 2.6)):
+            t = -half + 1.3 + step * 2.6
+            for side in (-1, 1):
+                ends = [(cx + dx * t - dz * a, cz + dz * t + dx * a) for a in (side * (wide - 0.3), side * (wide - 5))]
+                if all(inside(end, ring) for end in ends):
+                    lines += [round(c, 2) for end in ends for c in end]
+    lots.append({"x": round(x, 2), "z": round(z, 2), "outline": [round(c, 2) for p in ring for c in p], "lines": lines})
+
 # Named places: buildings by their own name, businesses by the point OpenStreetMap gives them, set on the frontage.
-places = [{"x": round(b["x"], 1), "z": round(b["z"], 1), "y": round(b["height"] + 1.5, 1), "text": b["name"]} for b in kept if b["name"]]
+places = [{"x": round(b["x"], 1), "z": round(b["z"], 1), "y": round(b["height"] + 1.5, 1), "text": b["name"]} for b in kept if b["name"] in patch["labels"]["landmarks"]]
 docks = []
 for element in osm:
     tags = element.get("tags", {})
-    kind = tags.get("amenity") or tags.get("shop") or tags.get("craft")
-    if element["type"] != "node" or "name" not in tags or not kind:
+    if element["type"] != "node" or tags.get("amenity") != "bicycle_rental":
         continue
     u, v = along_across(element["lat"], element["lon"])
     l = v - drift(u)
-    if not (-345 <= u <= 470) or abs(l) > 34:
-        continue
-    side = 1 if l > 0 else -1
-    x, z = X0 + side * (CLEAR + 0.3), place(u, l)[1]
-    if kind == "bicycle_rental":
-        docks.append({"x": X0 + side * 8.8, "z": round(z, 1), "side": side})
-    elif kind not in patch["skip_amenities"]:
-        places.append({"x": round(x, 1), "z": round(z, 1), "y": 3.2, "text": tags["name"]})
+    if -345 <= u <= 470 and abs(l) <= 34:
+        side = 1 if l > 0 else -1
+        docks.append({"x": X0 + side * 8.8, "z": round(place(u, l)[1], 1), "side": side})
 
 stops = [{"x": X0 + stop["side"] * 8.8, "z": round(place(stop["u"], 0)[1], 1), "side": stop["side"]} for stop in patch["bus_stops"]]
 out = {
     "name": name,
+    "majors": patch["labels"]["major_streets"],
     "credit": "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License",
-    "nodes": nodes, "roads": roads, "towers": towers, "places": places, "docks": docks, "stops": stops, "stations": stations, "parks": parks,
+    "nodes": nodes, "roads": roads, "towers": towers, "places": places, "docks": docks, "stops": stops, "stations": stations, "parks": parks, "lots": lots,
     "alley": {"name": alley["name"], "a": index[alley["from"]], "b": index[alley["to"]]},
     "buildings": [{"id": b["id"], "name": b["name"], "kind": b["kind"], "x": round(b["x"], 2), "z": round(b["z"], 2), "height": b["height"], "use": b["use"], "style": b["style"], "era": b["era"], "roof": b["roof"], "roofing": b["roofing"], "box": b["box"], "tr": b["tone"][0], "tg": b["tone"][1], "tb": b["tone"][2],
                    "r": b["color"][0], "g": b["color"][1], "b": b["color"][2],
@@ -385,4 +407,5 @@ for p in places:
     svg.append(f'<text x="{p["x"]}" y="{-p["z"]}" font-size="2.6" fill="#fff">{p["text"].replace("&", "&amp;").replace("<", "&lt;")}</text>')
 open(base + ".svg", "w", encoding="utf-8").write("\n".join(svg) + "</svg>")
 print(f"{sum(b['sourced'] for b in kept)} buildings matched to a city record; {pitched} with pitched roofs")
+print(f"{len(lots)} parking lots")
 print(f"{len(kept)} buildings kept ({shrunk} of them shrunk to fit), {dropped} dropped of {len(found)} in the area; {len(places)} named places; {len(nodes)} junctions, {len(roads)} roads")

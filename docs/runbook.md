@@ -117,7 +117,7 @@ again and saving the answer under the same name:
 ```
 [out:json][timeout:120][bbox:42.3575,-71.1100,42.3725,-71.0905];
 (way[highway~"^(primary|secondary|tertiary|residential|unclassified|pedestrian|living_street)$"];
- way[building]; way[leisure~"^(park|pitch|playground)$"]; node[amenity][name]; node[shop][name];
+ way[building]; way[leisure~"^(park|pitch|playground)$"]; way[amenity=parking]; node[amenity][name]; node[shop][name];
  node[railway=station]; node[railway=subway_entrance];);
 out body geom;
 ```
