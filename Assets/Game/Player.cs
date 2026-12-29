@@ -48,6 +48,8 @@ namespace OpenTown
 
         /// Where a point in the town appears on this player's map, in screen pixels.
         public Vector2 MapScreenPoint(Vector3 world) => map.ScreenAt(world);
+        /// Where this player's map draws another player's arrow.
+        public Vector3 MapMark(Player other) => map.Mark(other);
 
         /// Where the map sits on screen, in pixels from the bottom left: a corner inset, or large when open.
         public Rect MapFrame

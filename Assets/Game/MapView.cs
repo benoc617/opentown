@@ -182,14 +182,18 @@ namespace OpenTown
             // Markers grow with the span so they stay the same size on screen.
             var mark = span / (full ? 22 : 13);
             var line = span / 90;
-            for (var i = 0; i < arrows.Length; i++)
+            // An arrow per home, so someone keeps their colour whichever device or order they joined in.
+            foreach (var arrow in arrows) arrow.gameObject.SetActive(false);
+            foreach (var other in game.Players)
             {
-                arrows[i].gameObject.SetActive(i < game.Players.Count);
-                if (i >= game.Players.Count) continue;
-                var other = game.Players[i];
-                var facing = Vector3.ProjectOnPlane(other.Facing, Vector3.up);
-                Put(arrows[i], other.transform.position, 6, Vector3.one * (mark * (other == player ? 1 : 0.7f)));
-                if (facing.sqrMagnitude > 0.01f) arrows[i].rotation = Quaternion.LookRotation(facing);
+                var arrow = arrows[other.Index];
+                var at = Mark(other);
+                var away = Vector3.ProjectOnPlane(other.transform.position - at, Vector3.up);
+                // Off the small map, the arrow waits on the rim and points the way to them.
+                var facing = away.sqrMagnitude > 1 ? away : Vector3.ProjectOnPlane(other.Facing, Vector3.up);
+                arrow.gameObject.SetActive(true);
+                Put(arrow, at, other == player ? 7 : 6, Vector3.one * (mark * (other == player ? 1 : 0.85f)));
+                if (facing.sqrMagnitude > 0.01f) arrow.rotation = Quaternion.LookRotation(facing);
             }
 
             // Icons turn with the map so their pictures stay upright; plain shops are drawn as small dots.
@@ -227,6 +231,18 @@ namespace OpenTown
                 Put(legs[i], (player.Route[i] + player.Route[i + 1]) / 2, 1, new Vector3(line, 0.1f, leg.magnitude + line));
                 if (leg.sqrMagnitude > 0.01f) legs[i].rotation = Quaternion.LookRotation(leg);
             }
+        }
+
+        /// Where someone's arrow is drawn: where they are, or on the small map's rim when they are beyond it.
+        public Vector3 Mark(Player other)
+        {
+            var place = Vector3.ProjectOnPlane(other.transform.position, Vector3.up);
+            if (player.MapOpen || other == player) return place;
+            var turn = Quaternion.Euler(0, player.Yaw, 0);
+            var offset = Quaternion.Inverse(turn) * (place - Vector3.ProjectOnPlane(player.transform.position, Vector3.up));
+            var reach = MiniSpan / 2 * 0.9f;
+            var beyond = Mathf.Max(Mathf.Abs(offset.x), Mathf.Abs(offset.z)) / reach;
+            return beyond <= 1 ? place : place - turn * (offset * (1 - 1 / beyond));
         }
 
         static void Put(Transform marker, Vector3 at, float lift, Vector3 size)

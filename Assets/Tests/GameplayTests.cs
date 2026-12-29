@@ -665,6 +665,24 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
+        public IEnumerator TheMapMarksOtherPlayersAndPointsToThoseBeyondIt()
+        {
+            InputSystem.AddDevice<Gamepad>();
+            InputSystem.AddDevice<Gamepad>();
+            yield return null;
+            var (me, friend) = (game.Players[0], game.Players[1]);
+            me.Teleport(openRoad, 0);
+            friend.Teleport(openRoad + new Vector3(30, 0, 40), 0);
+            yield return null;
+            var near = me.MapMark(friend);
+            // Far off the small map, the friend's arrow waits on its rim in their direction.
+            friend.Teleport(openRoad + new Vector3(150, 0, 300), 0);
+            yield return null;
+            var (rim, toFriend) = (me.MapMark(friend) - Vector3.ProjectOnPlane(me.transform.position, Vector3.up), Vector3.ProjectOnPlane(friend.transform.position - me.transform.position, Vector3.up));
+            Assert.That((Vector3.Distance(near, openRoad + new Vector3(30, 0, 40)) < 1, Mathf.Round(Mathf.Max(Mathf.Abs(rim.x), Mathf.Abs(rim.z))), Vector3.Angle(rim, toFriend) < 1), Is.EqualTo((true, 76f, true)));
+        }
+
+        [UnityTest]
         public IEnumerator HomeDoorsOpenOnlyForTheirOwner()
         {
             InputSystem.AddDevice<Gamepad>();

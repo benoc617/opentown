@@ -248,6 +248,16 @@ namespace OpenTown
             GUI.Label(badge, "N", letter);
 
             if (!MapOpen) return;
+            // On the full map everyone else playing is named beside their arrow.
+            var name = Style(true, (int)(unit * 0.7f), TextAnchor.MiddleLeft);
+            foreach (var other in game.Players)
+            {
+                if (other == this) continue;
+                var at = map.ScreenAt(other.transform.position);
+                GUI.color = Faded(Colors[other.Index]);
+                GUI.Box(new Rect(at.x - area.x + unit * 0.9f, area.yMax - at.y - unit * 0.6f, unit * (1 + other.Look.Name.Length * 0.45f), unit * 1.2f), " " + other.Look.Name, name);
+            }
+            GUI.color = Faded(Color.white);
             // Key to the icons, down the right-hand side of the map; on a touchscreen the left, clear of the buttons.
             var entry = Style(true, (int)(unit * 0.75f), TextAnchor.MiddleLeft);
             var kinds = new[] { (MapIcon.Home, "Home"), (MapIcon.VehicleStore, "Vehicle store"), (MapIcon.FishMarket, "Fish market"), (MapIcon.Diner, "Diner"), (MapIcon.Grocery, "Grocery"), (MapIcon.Clothes, "Clothes"), (MapIcon.AutoShop, "Auto shop"), (MapIcon.Cafe, "Café"), (MapIcon.Marina, "Marina"), (MapIcon.Post, "Post office"), (MapIcon.Toys, "Toy shop"), (MapIcon.Taxi, "Taxi rank"), (MapIcon.Board, "Missions"), (MapIcon.Subway, "Subway"), (MapIcon.Shop, "Shop") };
