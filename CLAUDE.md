@@ -23,7 +23,7 @@ unity test . --mode PlayMode   # all gameplay tests, about six minutes; writes t
 unity build . --target StandaloneOSX -o "$PWD/Builds/Mac/OpenTown.app"
 ```
 
-`docs/runbook.md` has the full steps for each of these, plus the iPad simulator, online play, the relay and re-importing the map.
+`docs/runbook.md` has the full steps for each of these, plus the iPad simulator and real devices, online play, and re-importing the map.
 
 To look at the running game, drive the editor through the Pipeline package:
 

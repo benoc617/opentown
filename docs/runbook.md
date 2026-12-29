@@ -25,7 +25,7 @@ open -n Builds/Mac/OpenTown.app --args -screen-fullscreen 0 -screen-width 1280 -
 ```
 
 Add `-host` to open the town to others at once, or `-join <address>` to start in someone else's
-(`<address>` is an IP address, or `CODE@relay-host` to go through a relay). The player log is
+(`<address>` is an IP address on your network, or a world server's `opentown://` invite link). The player log is
 `~/Library/Logs/DefaultCompany/OpenTown/Player.log`. Saves are JSON files under
 `~/Library/Application Support/DefaultCompany/OpenTown/Characters`.
 
