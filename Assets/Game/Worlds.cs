@@ -22,6 +22,8 @@ namespace OpenTown
         public string address, worldId, name, playerId, token, fingerprint;
         /// True for a server reached without encryption, as a test one on this machine or a private network is.
         public bool plain;
+        /// For a world that sleeps while empty: where to ask it to wake, and the key that asking needs.
+        public string wake = "", key = "";
     }
 
     /// What a world server tells its owners and admins about itself, so they can run it from the game menu.
@@ -116,8 +118,21 @@ namespace OpenTown
         }
 
         /// A link to a world server from its parts.
-        public static string Link(string address, string invite = "", string pin = "", bool tls = true) =>
-            $"{Scheme}{address}/?" + string.Join("&", new[] { pin.Length > 0 ? $"fp={pin}" : null, invite.Length > 0 ? $"invite={invite}" : null, tls ? null : "tls=off" }.Where(part => part != null));
+        public static string Link(string address, string invite = "", string pin = "", bool tls = true, string wake = "", string key = "", string at = "") =>
+            $"{Scheme}{address}/?" + string.Join("&", new[]
+            {
+                pin.Length > 0 ? $"fp={pin}" : null, invite.Length > 0 ? $"invite={invite}" : null, tls ? null : "tls=off",
+                wake.Length > 0 ? $"wake={Uri.EscapeDataString(wake)}" : null, key.Length > 0 ? $"key={Uri.EscapeDataString(key)}" : null, at.Length > 0 ? $"at={at}" : null,
+            }.Where(part => part != null));
+
+        /// What else a link may carry: for a world that sleeps, the address that wakes it and its key; and,
+        /// once woken, where it turned out to be (`at`, which the game adds itself).
+        public static (string wake, string key, string at) Extras(string text)
+        {
+            var query = (text ?? "").IndexOf('?') is var mark and >= 0 ? text[(mark + 1)..] : "";
+            string Value(string name) => query.Split('&').Select(pair => pair.Split('=')).Where(pair => pair.Length == 2 && pair[0] == name).Select(pair => Uri.UnescapeDataString(pair[1])).FirstOrDefault() ?? "";
+            return (Value("wake"), Value("key"), Value("at"));
+        }
 
         /// Reads a world server's address as typed (`host` or `host:port`) or as an invite link, which can also
         /// carry the certificate's fingerprint, an invite code, and `tls=off` for testing. Null if it makes no sense.

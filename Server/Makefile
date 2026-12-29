@@ -7,7 +7,7 @@ STACK ?= opentown-world
 REGISTRY = $(ACCOUNT).dkr.ecr.$(REGION).amazonaws.com
 PYTHON ?= python3
 
-.PHONY: test lint build build-real run stop run-local ecr-commands deploy-commands
+.PHONY: test lint build build-real run stop run-local ecr-commands deploy-commands on-demand-commands wake-commands
 
 test:
 	$(PYTHON) -m unittest discover -s tests -t .
@@ -45,3 +45,12 @@ ecr-commands:
 deploy-commands:
 	@echo 'aws cloudformation deploy --region $(REGION) --stack-name $(STACK) --template-file deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides VpcId=<VPC_ID> PublicSubnetA=<SUBNET_A> PublicSubnetB=<SUBNET_B> Repository=$(IMAGE) Image=$(REGISTRY)/$(IMAGE):$(VERSION)'
 	@echo 'aws cloudformation describe-stacks --region $(REGION) --stack-name $(STACK) --query "Stacks[0].Outputs" --output table'
+
+on-demand-commands:
+	@echo 'aws cloudformation deploy --region $(REGION) --stack-name $(STACK) --template-file deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides Mode=on-demand VpcId=<VPC_ID> PublicSubnetA=<SUBNET_A> PublicSubnetB=<SUBNET_B> Repository=$(IMAGE) Image=$(REGISTRY)/$(IMAGE):$(VERSION)'
+	@echo 'aws cloudformation describe-stacks --region $(REGION) --stack-name $(STACK) --query "Stacks[0].Outputs" --output table'
+
+# Starts a sleeping world, or says how far it has got; repeat until "ready".
+wake-commands:
+	@echo 'WAKE_KEY="$$(aws secretsmanager get-secret-value --region $(REGION) --secret-id <WakeKeySecret output> --query SecretString --output text)"'
+	@echo 'curl -sS -X POST -H "Authorization: Bearer $$WAKE_KEY" -H "Content-Type: application/json" -d '\''{"v": 1, "wake": true}'\'' <WakeUrl output>'

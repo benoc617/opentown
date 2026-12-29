@@ -15,9 +15,8 @@ there is no town to play in.
 | **[unverified]** | Written and checked by linting at most. Expect to fix something |
 | **[owner]** | Needs your licence, sign-in, approval or money |
 
-**Nothing that touches AWS or a Kubernetes cluster has been run.** The CloudFormation template passed
-`cfn-lint` before its health check and backup copier were last changed, and has not been linted since;
-the same goes for the Kubernetes backup sidecar's schema check.
+**Nothing that touches AWS or a Kubernetes cluster has been run.** The CloudFormation template passes
+`cfn-lint`. The Kubernetes backup sidecar has not had its schema check since it was last changed.
 
 | Placeholder | Example |
 |---|---|
@@ -28,7 +27,8 @@ the same goes for the Kubernetes backup sidecar's schema check.
 ## What only you can do
 
 - Install Unity's **Linux Dedicated Server Build Support** and build the server program.
-- Sign in to AWS and accept what it costs (`docs/vworld.md`, section 9: roughly $100 a month on ECS).
+- Sign in to AWS and accept what it costs (`docs/vworld.md`, section 9: roughly $100 a month always on
+  ECS, a few dollars on demand).
 - Choose a domain, if you want one, and point it at the server.
 - Set up Game Center on Apple's side (section 6).
 - Make the Cognito user pool and certificate, if you want the pages behind a load balancer.
@@ -200,7 +200,7 @@ aws ecs execute-command --region REGION --cluster CLUSTER --task TASK_ID --conta
 
 ### Or: behind a load balancer with sign-in
 
-Use this only if admins cannot have AWS access. You need, first:
+Always-on mode only. Use this only if admins cannot have AWS access. You need, first:
 
 - an ACM certificate for a name such as `admin.play.example.com`;
 - a Cognito user pool with a domain, and an app client **with a secret**, the authorization-code flow,
@@ -216,6 +216,131 @@ aws cloudformation deploy --region REGION --stack-name opentown-world --template
 
 Point the name at the `AdminBalancerName` output. You sign in to Cognito, then give the admin token.
 `AdminScheme=internet-facing` is possible; `AdminCidr` still limits who can connect.
+
+### On demand: stopped when empty, woken by the game
+
+All **[unverified]** and **[owner]**, except as marked. The design is `docs/vworld.md`, section 10.
+
+> **The cold-start time has not been measured.** It is the time from a wake to `ready`: Fargate finding
+> room, pulling the image (mostly its size), mounting EFS, and the game building its town until it
+> writes its first heartbeat, then up to 5 seconds for the health check. The game gives up after 5
+> minutes. Time it on the first deployment.
+
+Use a new stack. (Changing `Mode` on a running one removes its load balancer and service, and every old
+link stops working.)
+
+```bash
+aws cloudformation deploy --region REGION --stack-name opentown-world --template-file Server/deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides Mode=on-demand VpcId=VPC_ID PublicSubnetA=SUBNET_A PublicSubnetB=SUBNET_B Image=ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION
+```
+
+If it fails on `ReservedConcurrentExecutions`, the account's Lambda concurrency limit is too low to
+reserve any: add `WakeConcurrency=0`, or ask AWS to raise the limit.
+
+```bash
+aws cloudformation describe-stacks --region REGION --stack-name opentown-world --query "Stacks[0].Outputs" --output table
+```
+
+| Parameter | Use |
+|---|---|
+| `IdleMinutes` (10) | Stop this long after the last player leaves |
+| `IdleWakeMinutes` (5) | Stop this long after a wake nobody joins |
+| `StartsPerHour` (6) | Wakes refused past this; 0 turns waking off |
+| `WakeConcurrency` (2) | Reserved concurrency of the wake function; 0 reserves none |
+| `PlayerCidr` | Who may reach the play port. It does not limit the wake URL |
+
+#### Wake it, and claim it
+
+Read the wake key (its secret is the `WakeKeySecret` output):
+
+```bash
+WAKE_KEY="$(aws secretsmanager get-secret-value --region REGION --secret-id WAKE_KEY_SECRET --query SecretString --output text)"
+```
+
+Wake the world, and repeat until it says `ready`:
+
+```bash
+curl -sS -X POST -H "Authorization: Bearer $WAKE_KEY" -H "Content-Type: application/json" -d '{"v": 1, "wake": true}' WAKE_URL
+```
+
+With nobody playing it stops 5 minutes after it started, so have the next two commands ready, or deploy
+with `IdleWakeMinutes=30` while setting up.
+
+```bash
+aws ecs list-tasks --region REGION --cluster CLUSTER
+```
+
+```bash
+aws ecs execute-command --region REGION --cluster CLUSTER --task TASK_ID --container world --interactive --command "vworld claim"
+```
+
+Open that link in the game (section 6, "The first owner"). The link carries the wake URL and key, so it
+works even if the world has gone back to sleep, and it stays good until used.
+
+To check a ready world without the game, make an invite (`vworld invite Probe`), then from
+`Server/`, with the `host` from `curl` and the fingerprint from the link:
+
+```bash
+python3 -m vworld.probe "opentown://HOST:47600/?fp=FINGERPRINT" --invite CODE
+```
+
+#### Pages, backups and upgrades
+
+The pages and CLI need a running task: wake the world, then forward the port as above. Reading the
+pages is not playing, so for longer work raise `IdleWakeMinutes` or join with the game.
+
+Backups work as in section 8, and a due one is also made as the world goes to sleep. A restore is the
+same `vworld restore FILE.tar.gz --yes`, run through `execute-command` while the world is awake. AWS
+Backup and the S3 copies (section 9) are as in always-on mode; the copier runs only while the world
+does, and copies once more as it stops.
+
+To upgrade, deploy with the new `Image` (section 7's command). The next wake runs it. To apply it to a
+world that is awake, stop its task; players are dropped and their next join wakes the new one:
+
+```bash
+aws ecs stop-task --region REGION --cluster CLUSTER --task TASK_ID
+```
+
+#### Replace a leaked wake key
+
+Every link changes: send new ones.
+
+```bash
+aws secretsmanager put-secret-value --region REGION --secret-id WAKE_KEY_SECRET --secret-string "$(openssl rand -hex 24)"
+```
+
+The function reads the key only when it starts afresh. Find its name:
+
+```bash
+aws cloudformation describe-stack-resource --region REGION --stack-name opentown-world --logical-resource-id WakeFunction --query StackResourceDetail.PhysicalResourceId --output text
+```
+
+Make it start afresh, then stop any running task as above:
+
+```bash
+aws lambda update-function-configuration --region REGION --function-name FUNCTION_NAME --description "key replaced"
+```
+
+#### Tear down
+
+Stop any running task first (the cluster cannot be deleted while one runs), and turn waking off or
+delete the stack at once so nobody starts another. Then follow section 14.
+
+#### Checked so far
+
+**[verified]** on a Mac with the stand-in and fake AWS clients (`make -C Server test`): stopping when
+empty, the links, and the wake function's answers. The template passes `cfn-lint`, and with default
+parameters resolves to the same resources as before. Nothing here has run on AWS. Only a deployment can
+show:
+
+- that the stack creates, including the function URL's two public permissions and reserved concurrency;
+- the cold-start time;
+- that the function's IAM rules are enough for `RunTask`, `ListTasks`, `DescribeTasks` and the address;
+- that ECS reports the health check of a task with no service, and lists stopped tasks for an hour;
+- that two wakes at once start one task;
+- that the task stays stopped after the server exits, and the copier gets its last run;
+- that `execute-command` and port forwarding work on a task started this way;
+- that EFS releases the world's lock soon enough after a crash;
+- that players reach the task's address, and the server sees their own addresses.
 
 ## 5. Deploy on EKS
 
@@ -648,7 +773,8 @@ kubectl -n opentown logs -f vworld-0
 
 All **[unverified]** and **[owner]**. These delete things for good; download any backup you want first.
 
-**To pause on ECS**, deploy with `DesiredCount=0`. The load balancer is still billed.
+**To pause on ECS**, deploy with `DesiredCount=0`. The load balancer is still billed. On demand,
+deploy with `StartsPerHour=0` and stop any running task.
 
 **ECS.** Delete the stack. The file system and backup bucket are kept:
 

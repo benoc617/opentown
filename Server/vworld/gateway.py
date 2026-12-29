@@ -87,12 +87,18 @@ class Gateway:
         # Uses of each invite held by joins still on their way in.
         self.spending = collections.Counter()
         self.closing = False
+        # Connections being let in or playing, and when the last player to get in left.
+        self.arriving, self.emptied = 0, None
         # Instructions from the game, carried out one at a time in the order they came.
         self.orders, self.managing = asyncio.Lock(), set()
 
     def online(self):
         return [{"id": v.member["id"], "name": v.member["name"], "role": v.member["role"], "home": v.home + 1,
                  "seconds": int(time.time() - v.since), "address": v.address} for v in self.visits.values()]
+
+    def joining(self):
+        """Whether anyone is on the way in."""
+        return bool(self.pending or self.arriving)
 
     async def kick(self, player_id, reason):
         visit = self.visits.get(player_id)
@@ -137,7 +143,11 @@ class Gateway:
             finally:
                 slot.greeted()
             if joined:
-                await self._play(joined, reader, writer, address)
+                self.arriving += 1
+                try:
+                    await self._play(joined, reader, writer, address)
+                finally:
+                    self.arriving -= 1
         except Refused as refusal:
             log("refused", "warning", address=address, reason=str(refusal))
             writer.write(wire.refuse(str(refusal)))
@@ -450,6 +460,8 @@ class Gateway:
         finally:
             self._let_go(visit)
             del self.visits[member["id"]]
+            if visit.writer:
+                self.emptied = time.monotonic()
             visit.done.set()
 
     def _let_go(self, visit):

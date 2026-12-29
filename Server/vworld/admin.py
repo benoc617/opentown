@@ -3,7 +3,7 @@ import asyncio
 import os
 import re
 import shutil
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from . import tls
 from .log import log, tail
@@ -30,10 +30,16 @@ class Admin:
 
     def link(self, code):
         app = self.app
-        address = app.settings["public_address"] or f"YOUR-SERVER-ADDRESS:{app.settings['listen']['port']}"
+        url, address = app.settings["wake"]["url"], app.settings["public_address"]
+        if not address:
+            # With a wake URL the address is only the world's name on a device, which never connects to it.
+            host = urlsplit(url).hostname if url else "YOUR-SERVER-ADDRESS"
+            host = f"[{host}]" if ":" in host else host
+            address = f"{host}:{app.settings['listen']['port']}"
         pin = f"fp={app.fingerprint}&" if app.fingerprint else ""
         plain = "" if app.settings["tls"] else "&tls=off"
-        return f"opentown://{address}/?{pin}invite={code}{plain}"
+        wake = f"&wake={quote(url, safe='')}&key={quote(app.settings['wake']['key'], safe='')}" if url else ""
+        return f"opentown://{address}/?{pin}invite={code}{plain}{wake}"
 
     @property
     def claim_path(self):
@@ -84,6 +90,7 @@ class Admin:
             "online": app.gateway.online(), "settings": world.settings, "homes": HOMES,
             "restart_needed": self.restart_needed(),
             "public_address": app.settings["public_address"], "link": self.link("CODE"),
+            "wake_url": app.settings["wake"]["url"], "idle_minutes": app.settings["idle"]["minutes"],
             "tls": app.settings["tls"], "fingerprint": app.fingerprint,
             "certificate_expires": tls.expires(world.folder) if app.settings["tls"] else "",
             "last_backup": None if newest is None else int(newest), "backups": len(backups),

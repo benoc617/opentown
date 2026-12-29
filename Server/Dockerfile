@@ -15,6 +15,8 @@ COPY standin ./standin
 
 FROM base AS test
 COPY tests ./tests
+# The wake function and template, which tests read; the runtime stage takes neither.
+COPY deploy/ecs ./deploy/ecs
 RUN python -m unittest discover -s tests -t . && touch /tmp/tested
 
 FROM base AS runtime

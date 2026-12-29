@@ -174,6 +174,14 @@ Builds/Mac/OpenTown.app/Contents/MacOS/OpenTown -batchmode -nographics -vworld -
 Raise `Session.Version` in `Net.cs` whenever what is sent changes, including the map: devices and
 servers on different versions refuse each other.
 
+A world that sleeps while nobody plays has a wake address in its link. The game asks it to start the
+world, shows "Waking the world" with the seconds so far, and goes in by itself when it is up. If it
+doesn't wake, the same screen says why and offers another try.
+
+`Tools/e2e_world.sh` checks the whole path on this Mac after a Mac build: a stand-in wake address, the
+real server with the real game as its town, a claim over TLS, a return by token, and a refusal after
+the certificate is replaced.
+
 ### Game Center
 
 A world server knows players by Game Center. That needs a build signed with the Game Center

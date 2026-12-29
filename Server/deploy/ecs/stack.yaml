@@ -1,9 +1,22 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: One OpenTown world on Fargate, its data on EFS, behind a Network Load Balancer.
+Description: One OpenTown world on Fargate, its data on EFS; always on behind a load balancer, or woken on demand.
 # W1030: the empty defaults of the admin parameters are only read when the pages' load balancer is asked for.
 Metadata: { cfn-lint: { config: { ignore_checks: [W1030] } } }
 
 Parameters:
+  Mode:
+    Type: String
+    Default: always-on
+    AllowedValues: [always-on, on-demand]
+    Description: "on-demand: no load balancer; the world stops when empty and its wake URL starts it"
+  IdleMinutes: { Type: Number, Default: 10, MinValue: 1, Description: "On demand: stop this long after the last player leaves" }
+  IdleWakeMinutes: { Type: Number, Default: 5, MinValue: 1, Description: "On demand: stop this long after a wake nobody joins" }
+  StartsPerHour: { Type: Number, Default: 6, MinValue: 0, MaxValue: 60, Description: "On demand: wakes refused past this; 0 turns waking off" }
+  WakeConcurrency:
+    Type: Number
+    Default: 2
+    MinValue: 0
+    Description: "On demand: reserved concurrency of the wake function; 0 reserves none (for accounts whose limit is too low)"
   VpcId: { Type: "AWS::EC2::VPC::Id" }
   PublicSubnetA: { Type: "AWS::EC2::Subnet::Id" }
   PublicSubnetB: { Type: "AWS::EC2::Subnet::Id", Description: In another availability zone }
@@ -50,6 +63,11 @@ Parameters:
   AdminUsers: { Type: String, Default: "", Description: "Emails allowed in, comma separated; empty allows the whole pool" }
 
 Rules:
+  OnDemandHasNoAdminBalancer:
+    RuleCondition: !Equals [!Ref Mode, on-demand]
+    Assertions:
+      - Assert: !Equals [!Ref AdminCertificateArn, ""]
+        AssertDescription: In on-demand mode reach the pages through Session Manager; leave AdminCertificateArn empty
   AdminNeedsItsSettings:
     RuleCondition: !Not [!Equals [!Ref AdminCertificateArn, ""]]
     Assertions:
@@ -67,6 +85,9 @@ Rules:
         AssertDescription: CognitoDomain is required with AdminCertificateArn
 
 Conditions:
+  OnDemand: !Equals [!Ref Mode, on-demand]
+  AlwaysOn: !Not [!Condition OnDemand]
+  ReserveWake: !And [!Condition OnDemand, !Not [!Equals [!Ref WakeConcurrency, "0"]]]
   HasAdmin: !Not [!Equals [!Ref AdminCertificateArn, ""]]
   HasAdminUsers: !And [!Condition HasAdmin, !Not [!Equals [!Ref AdminUsers, ""]]]
   HasGameCenter: !Not [!Equals [!Ref GameCenterBundleIds, ""]]
@@ -88,6 +109,7 @@ Resources:
 
   BalancerSecurity:
     Type: AWS::EC2::SecurityGroup
+    Condition: AlwaysOn
     Properties:
       GroupDescription: OpenTown players to the load balancer
       VpcId: !Ref VpcId
@@ -97,11 +119,13 @@ Resources:
   TaskSecurity:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: OpenTown task, reachable only through its load balancers
+      GroupDescription: !If [OnDemand, "OpenTown task, players straight to it", "OpenTown task, reachable only through its load balancers"]
       VpcId: !Ref VpcId
-      SecurityGroupIngress:
-        - { IpProtocol: tcp, FromPort: 47600, ToPort: 47600, SourceSecurityGroupId: !Ref BalancerSecurity }
-        - { IpProtocol: tcp, FromPort: 8080, ToPort: 8080, SourceSecurityGroupId: !Ref BalancerSecurity }
+      SecurityGroupIngress: !If
+        - OnDemand
+        - - { IpProtocol: tcp, FromPort: 47600, ToPort: 47600, CidrIp: !Ref PlayerCidr }
+        - - { IpProtocol: tcp, FromPort: 47600, ToPort: 47600, SourceSecurityGroupId: !Ref BalancerSecurity }
+          - { IpProtocol: tcp, FromPort: 8080, ToPort: 8080, SourceSecurityGroupId: !Ref BalancerSecurity }
       # HTTPS for the image, secret, logs, Session Manager and Apple's Game Center certificate.
       SecurityGroupEgress:
         - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
@@ -123,6 +147,7 @@ Resources:
 
   Balancer:
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Condition: AlwaysOn
     Properties:
       Type: network
       Scheme: internet-facing
@@ -133,6 +158,7 @@ Resources:
 
   Target:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Condition: AlwaysOn
     Properties:
       VpcId: !Ref VpcId
       TargetType: ip
@@ -150,6 +176,7 @@ Resources:
 
   Listener:
     Type: AWS::ElasticLoadBalancingV2::Listener
+    Condition: AlwaysOn
     Properties:
       LoadBalancerArn: !Ref Balancer
       Protocol: TCP
@@ -316,6 +343,10 @@ Resources:
                 Resource: !Sub "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/${Repository}"
               - { Effect: Allow, Action: ["logs:CreateLogStream", "logs:PutLogEvents"], Resource: !GetAtt Logs.Arn }
               - { Effect: Allow, Action: "secretsmanager:GetSecretValue", Resource: !Ref AdminToken }
+              - !If
+                - OnDemand
+                - { Effect: Allow, Action: "secretsmanager:GetSecretValue", Resource: !Ref WakeKey }
+                - !Ref AWS::NoValue
 
   TaskRole:
     Type: AWS::IAM::Role
@@ -399,7 +430,10 @@ Resources:
             - !If [HasAdmin, { ContainerPort: 47802, Protocol: tcp }, !Ref AWS::NoValue]
           Environment:
             - { Name: VWORLD_WORLD_NAME, Value: !Ref WorldName }
-            - { Name: VWORLD_PUBLIC_ADDRESS, Value: !Sub "${Balancer.DNSName}:47600" }
+            - !If [AlwaysOn, { Name: VWORLD_PUBLIC_ADDRESS, Value: !Sub "${Balancer.DNSName}:47600" }, !Ref AWS::NoValue]
+            - !If [OnDemand, { Name: VWORLD_IDLE_MINUTES, Value: !Ref IdleMinutes }, !Ref AWS::NoValue]
+            - !If [OnDemand, { Name: VWORLD_IDLE_WAKE_MINUTES, Value: !Ref IdleWakeMinutes }, !Ref AWS::NoValue]
+            - !If [OnDemand, { Name: VWORLD_WAKE_URL, Value: !GetAtt WakeUrl.FunctionUrl }, !Ref AWS::NoValue]
             - !If [HasGameCenter, { Name: VWORLD_GAME_CENTER_BUNDLE_IDS, Value: !Ref GameCenterBundleIds }, !Ref AWS::NoValue]
             - !If [HasAdmin, { Name: VWORLD_UI_HOST, Value: 0.0.0.0 }, !Ref AWS::NoValue]
             - !If [HasAdmin, { Name: VWORLD_UI_ALLOW_REMOTE, Value: "on" }, !Ref AWS::NoValue]
@@ -410,16 +444,18 @@ Resources:
             - !If [HasAdminUsers, { Name: VWORLD_UI_ALB_USERS, Value: !Ref AdminUsers }, !Ref AWS::NoValue]
           Secrets:
             - { Name: VWORLD_ADMIN_TOKEN, ValueFrom: !Ref AdminToken }
+            - !If [OnDemand, { Name: VWORLD_WAKE_KEY, ValueFrom: !Ref WakeKey }, !Ref AWS::NoValue]
           MountPoints:
             - { SourceVolume: data, ContainerPath: /data }
             - { SourceVolume: run, ContainerPath: /run/vworld }
             - { SourceVolume: tmp, ContainerPath: /tmp }
             - { SourceVolume: ssm-lib, ContainerPath: /var/lib/amazon }
             - { SourceVolume: ssm-log, ContainerPath: /var/log/amazon }
-          HealthCheck:
-            Command: [CMD, vworld, health]
-            Interval: 15
-            StartPeriod: 60
+          # On demand the wake function reads this as "a join will be taken", so it asks for ready, and often.
+          HealthCheck: !If
+            - OnDemand
+            - { Command: [CMD, vworld, health, --ready], Interval: 5, Timeout: 5, Retries: 1, StartPeriod: 180 }
+            - { Command: [CMD, vworld, health], Interval: 15, StartPeriod: 60 }
           LinuxParameters:
             InitProcessEnabled: true
             Capabilities: { Drop: [ALL] }
@@ -463,6 +499,7 @@ Resources:
 
   Service:
     Type: AWS::ECS::Service
+    Condition: AlwaysOn
     DependsOn: [Listener, MountA, MountB, TaskPolicy, TaskToStorage]
     Properties:
       Cluster: !Ref Cluster
@@ -490,10 +527,258 @@ Resources:
       Tags:
         - !If [HasAdmin, { Key: admin-listener, Value: !Ref AdminListener }, !Ref AWS::NoValue]
 
+  # ---- On demand: the wake URL, which starts one standalone task when none is running ----
+
+  WakeKey:
+    Type: AWS::SecretsManager::Secret
+    Condition: OnDemand
+    Properties:
+      Description: OpenTown wake key, carried in the world's links
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+
+  WakeLogs:
+    Type: AWS::Logs::LogGroup
+    Condition: OnDemand
+    Properties: { LogGroupName: !Sub "/opentown/${AWS::StackName}-wake", RetentionInDays: !Ref LogDays }
+
+  WakeRole:
+    Type: AWS::IAM::Role
+    Condition: OnDemand
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: "sts:AssumeRole" }]
+      Policies:
+        - PolicyName: wake-the-world
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: "ecs:RunTask"
+                Resource: !Sub "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/${AWS::StackName}-world:*"
+                Condition: { ArnEquals: { "ecs:cluster": !GetAtt Cluster.Arn } }
+              - Effect: Allow
+                Action: "iam:PassRole"
+                Resource: [!GetAtt TaskRole.Arn, !GetAtt ExecutionRole.Arn]
+                Condition: { StringEquals: { "iam:PassedToService": ecs-tasks.amazonaws.com } }
+              # Neither call can be narrowed by resource.
+              - { Effect: Allow, Action: "ecs:ListTasks", Resource: "*", Condition: { ArnEquals: { "ecs:cluster": !GetAtt Cluster.Arn } } }
+              - { Effect: Allow, Action: "ec2:DescribeNetworkInterfaces", Resource: "*" }
+              - Effect: Allow
+                Action: "ecs:DescribeTasks"
+                Resource: !Sub "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task/${Cluster}/*"
+              - { Effect: Allow, Action: "secretsmanager:GetSecretValue", Resource: !Ref WakeKey }
+              - { Effect: Allow, Action: ["logs:CreateLogStream", "logs:PutLogEvents"], Resource: !GetAtt WakeLogs.Arn }
+
+  WakeFunction:
+    Type: AWS::Lambda::Function
+    Condition: OnDemand
+    Properties:
+      Runtime: python3.13
+      Handler: index.handler
+      Role: !GetAtt WakeRole.Arn
+      Timeout: 20
+      MemorySize: 256
+      ReservedConcurrentExecutions: !If [ReserveWake, !Ref WakeConcurrency, !Ref AWS::NoValue]
+      LoggingConfig: { LogGroup: !Ref WakeLogs }
+      Environment:
+        Variables:
+          CLUSTER: !Ref Cluster
+          # By name, not !Ref Task: the task definition needs this function's URL.
+          FAMILY: !Sub "${AWS::StackName}-world"
+          SUBNETS: !Sub "${PublicSubnetA},${PublicSubnetB}"
+          SECURITY_GROUP: !Ref TaskSecurity
+          KEY_SECRET: !Ref WakeKey
+          PLAY_PORT: "47600"
+          STARTS_PER_HOUR: !Ref StartsPerHour
+      # A copy of wake.py; tests/test_wake.py holds them together.
+      Code:
+        ZipFile: |
+          """The wake URL of an on-demand world (docs/vworld.md, "Wake contract"). stack.yaml holds a copy of this file."""
+          import base64
+          import hashlib
+          import hmac
+          import json
+          import os
+          import time
+
+          POLL = 5
+          # How long a failed start is reported before another wake tries again.
+          FAILED_FOR = 30
+          # A task that stops sooner than this never got going.
+          STARTUP = 180
+          STOPPED = ("DEPROVISIONING", "STOPPED", "DELETED")
+          STOPPING = ("DEACTIVATING", "STOPPING")
+
+
+          def answer(status, state, **more):
+              return status, {"v": 1, "state": state, **more}
+
+
+          def failed(status, message, **more):
+              return answer(status, "failed", message=message, **more)
+
+
+          def starting():
+              return answer(200, "starting", retry=POLL)
+
+
+          def world(task):
+              return next((c for c in task.get("containers", []) if c.get("name") == "world"), {})
+
+
+          def failed_to_start(task, now):
+              stopped, started = task.get("stoppedAt"), task.get("startedAt")
+              if stopped and now - stopped.timestamp() > FAILED_FOR:
+                  return False
+              if task.get("stopCode") == "TaskFailedToStart":
+                  return True
+              short = not started or (stopped.timestamp() if stopped else now) - started.timestamp() < STARTUP
+              return short and world(task).get("exitCode") != 0
+
+
+          class Waker:
+              def __init__(self, ecs, ec2, secrets, settings, clock=time.time):
+                  self.ecs, self.ec2, self.secrets = ecs, ec2, secrets
+                  self.settings, self.clock = settings, clock
+                  self.key = None
+
+              def __call__(self, event):
+                  try:
+                      status, body = self.respond(event)
+                  except Exception as problem:  # the caller is always owed an answer in the contract's shape
+                      print(json.dumps({"event": "wake_error", "error": repr(problem)[:500]}))
+                      status, body = failed(500, "The world could not be woken; try again in a minute", retry=30)
+                  return {"statusCode": status, "headers": {"content-type": "application/json", "cache-control": "no-store"},
+                          "body": json.dumps(body)}
+
+              def respond(self, event):
+                  if self.key is None:
+                      self.key = self.secrets.get_secret_value(SecretId=self.settings["KEY_SECRET"])["SecretString"]
+                  given = (event.get("headers") or {}).get("authorization", "")
+                  if not hmac.compare_digest(given.encode(), f"Bearer {self.key}".encode()):
+                      return failed(401, "This link can't wake the world; ask its owner for a new one")
+                  try:
+                      if event["requestContext"]["http"]["method"] != "POST":
+                          raise ValueError("not a POST")
+                      text = event.get("body") or ""
+                      asked = json.loads(base64.b64decode(text) if event.get("isBase64Encoded") else text)
+                      if asked.get("v") != 1:
+                          raise ValueError("version")
+                  except (ValueError, KeyError, AttributeError):
+                      return failed(501, "This world doesn't understand that request; update the game")
+                  return self.state(asked.get("wake") is True)
+
+              def state(self, wake):
+                  tasks, now = self.tasks(), self.clock()
+                  live = [t for t in tasks if t["desiredStatus"] == "RUNNING" and t["lastStatus"] not in STOPPED + STOPPING]
+                  if live:
+                      return self.live(max(live, key=lambda t: t["createdAt"]))
+                  if not wake:
+                      return answer(200, "asleep")
+                  # Still saving: a second server can't open the world yet.
+                  if any(t["lastStatus"] not in STOPPED for t in tasks):
+                      return starting()
+                  newest = max(tasks, key=lambda t: t["createdAt"], default=None)
+                  if newest and failed_to_start(newest, now):
+                      print(json.dumps({"event": "start_failed", "task": newest["taskArn"], "reason": newest.get("stoppedReason", "")}))
+                      return failed(503, "The world failed to start; try again, and tell its owner if it keeps happening",
+                                    retry=FAILED_FOR)
+                  return self.start(tasks, newest, now)
+
+              def live(self, task):
+                  # HEALTHY is `vworld health --ready` passing inside the container: a join will be taken.
+                  if task["lastStatus"] != "RUNNING" or world(task).get("healthStatus") != "HEALTHY":
+                      return starting()
+                  interfaces = [d["value"] for a in task.get("attachments", []) for d in a.get("details", [])
+                                if d.get("name") == "networkInterfaceId"]
+                  found = self.ec2.describe_network_interfaces(NetworkInterfaceIds=interfaces)["NetworkInterfaces"] if interfaces else []
+                  address = found[0].get("Association", {}).get("PublicIp") if found else None
+                  if not address:
+                      return failed(500, "The world has no public address; tell its owner")
+                  return answer(200, "ready", host=address, port=int(self.settings["PLAY_PORT"]))
+
+              def tasks(self):
+                  """Every task ECS still knows of: those running, and those stopped in the last hour or so."""
+                  found = {}
+                  for desired in ("RUNNING", "STOPPED"):
+                      asked = {"cluster": self.settings["CLUSTER"], "family": self.settings["FAMILY"], "desiredStatus": desired}
+                      while True:
+                          page = self.ecs.list_tasks(**asked)
+                          if page["taskArns"]:
+                              described = self.ecs.describe_tasks(cluster=self.settings["CLUSTER"], tasks=page["taskArns"])
+                              found.update((t["taskArn"], t) for t in described["tasks"])
+                          if not page.get("nextToken"):
+                              break
+                          asked["nextToken"] = page["nextToken"]
+                  return list(found.values())
+
+              def start(self, tasks, newest, now):
+                  limit = int(self.settings["STARTS_PER_HOUR"])
+                  if limit < 1:
+                      return failed(429, "The world's owner has turned waking off", retry=3600)
+                  recent = sorted(t["createdAt"].timestamp() for t in tasks if t["createdAt"].timestamp() > now - 3600)
+                  if len(recent) >= limit:
+                      wait = int(recent[-limit] + 3600 - now) + 1
+                      return failed(429, f"The world has been started too often; try again in {(wait + 59) // 60} minutes", retry=wait)
+                  # Two callers that see the same history ask with the same token, and ECS starts one task.
+                  token = hashlib.sha256(f"{newest['taskArn'] if newest else ''}|{int(now // 600)}".encode()).hexdigest()
+                  try:
+                      reply = self.ecs.run_task(
+                          cluster=self.settings["CLUSTER"], taskDefinition=self.settings["FAMILY"], launchType="FARGATE",
+                          platformVersion="1.4.0", count=1, clientToken=token, startedBy="wake", enableExecuteCommand=True,
+                          networkConfiguration={"awsvpcConfiguration": {
+                              "subnets": self.settings["SUBNETS"].split(","), "securityGroups": [self.settings["SECURITY_GROUP"]],
+                              "assignPublicIp": "ENABLED"}})
+                  except Exception as problem:
+                      if getattr(problem, "response", {}).get("Error", {}).get("Code") == "ConflictException":
+                          return starting()
+                      raise
+                  if not reply.get("tasks"):
+                      print(json.dumps({"event": "run_task_failed", "failures": reply.get("failures")}))
+                      return failed(503, "There is no room to start the world just now; try again in a few minutes", retry=60)
+                  print(json.dumps({"event": "started", "task": reply["tasks"][0]["taskArn"]}))
+                  return starting()
+
+
+          _waker = None
+
+
+          def handler(event, context):
+              global _waker
+              if _waker is None:
+                  import boto3
+
+                  _waker = Waker(boto3.client("ecs"), boto3.client("ec2"), boto3.client("secretsmanager"), os.environ)
+              return _waker(event)
+
+  WakeUrl:
+    Type: AWS::Lambda::Url
+    Condition: OnDemand
+    Properties: { TargetFunctionArn: !GetAtt WakeFunction.Arn, AuthType: NONE }
+
+  # Public on purpose: the function checks the key itself. Not callable until the task can be run.
+  WakeUrlPermission:
+    Type: AWS::Lambda::Permission
+    Condition: OnDemand
+    DependsOn: [Task, MountA, MountB, TaskPolicy, TaskToStorage]
+    Properties: { FunctionName: !Ref WakeFunction, Action: "lambda:InvokeFunctionUrl", Principal: "*", FunctionUrlAuthType: NONE }
+
+  WakeInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: OnDemand
+    DependsOn: [Task, MountA, MountB, TaskPolicy, TaskToStorage]
+    Properties: { FunctionName: !Ref WakeFunction, Action: "lambda:InvokeFunction", Principal: "*", InvokedViaFunctionUrl: true }
+
 Outputs:
-  Address: { Value: !Sub "${Balancer.DNSName}:47600" }
+  Address: { Condition: AlwaysOn, Value: !Sub "${Balancer.DNSName}:47600" }
   Cluster: { Value: !Ref Cluster }
-  Service: { Value: !GetAtt Service.Name }
+  Service: { Condition: AlwaysOn, Value: !GetAtt Service.Name }
+  WakeUrl: { Condition: OnDemand, Value: !GetAtt WakeUrl.FunctionUrl }
+  WakeKeySecret: { Condition: OnDemand, Value: !Ref WakeKey }
+  FirstOwner:
+    Condition: OnDemand
+    Value: Wake the world with curl, then run `vworld claim` in it with ecs execute-command (runbook section 4)
   Logs: { Value: !Ref Logs }
   AdminTokenSecret: { Value: !Ref AdminToken }
   BackupBucket: { Condition: HasCopies, Value: !Ref Copies }

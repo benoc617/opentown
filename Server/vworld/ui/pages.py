@@ -105,7 +105,9 @@ def overview(app, session, status, query):
                       tag("button", "Copy link", type="button", data_copy="claim"), class_="bad box"),
         status["restart_needed"] and tag("p", "Settings have changed: restart the game to apply them.", class_="bad"),
         facts(("World", status["world"]),
-              ("Public address", status["public_address"] or "not set"),
+              ("Wake URL", status["wake_url"]) if status["wake_url"]
+              else ("Public address", status["public_address"] or "not set"),
+              *([("Stops when empty", f"after {status['idle_minutes']} minutes")] if status["idle_minutes"] else []),
               ("Invite link", tag("code", status["link"])),
               ("Game Center sign-in", "on" if status["game_center"] else "off: no game_center.bundle_ids set"),
               ("Waiting to join", tag("a", status["waiting"], href="/players")),

@@ -1,6 +1,7 @@
 #!/bin/sh
-# Joins the real game to the real world server on this machine, over TLS: claim as owner, come back by
-# token, and be refused after the server's certificate changes. Needs the Mac build (docs/runbook.md).
+# Joins the real game to the real world server on this machine, over TLS: wake it through a stand-in wake
+# address, claim as owner, come back by token, and be refused after the server's certificate changes.
+# Needs the Mac build (docs/runbook.md).
 # Usage: Tools/e2e_world.sh   (exit status 0 when every step passed)
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -22,7 +23,7 @@ play() { # play <log> <link> <seconds>
 }
 finish() {
     vworld shutdown >/dev/null 2>&1
-    sleep 8; kill "$server" 2>/dev/null
+    sleep 8; kill "$server" "$waker" 2>/dev/null
     rm -f "$worlds"; [ -e "$work/Worlds.json.kept" ] && cp "$work/Worlds.json.kept" "$worlds"
     [ "$failed" = 0 ] && rm -rf "$work" || echo "Logs kept in $work"
     exit "$failed"
@@ -35,13 +36,36 @@ cat > "$work/server.json" <<J
  "admin": {"host": "127.0.0.1", "port": $((port + 2))}, "ui": {"enabled": false},
  "game": {"binary": "$game", "port": $((port + 3))}}
 J
+# A wake address as docs/vworld.md describes it: "starting" the first time it is asked, then where the world is.
+python3 - "$((port + 4))" "$port" "$work/wake.log" <<'P' &
+import http.server, json, sys
+asked = 0
+class Wake(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        global asked
+        asked += 1
+        good = self.headers.get("Authorization") == "Bearer e2e-key"
+        answer = {"v": 1, "state": "failed", "message": "bad key"} if not good else {"v": 1, "state": "starting", "retry": 1} if asked == 1 else {"v": 1, "state": "ready", "host": "127.0.0.1", "port": int(sys.argv[2])}
+        body = json.dumps(answer).encode()
+        self.send_response(200 if good else 401)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        open(sys.argv[3], "a").write(answer["state"] + "\n")
+    def log_message(self, *args): pass
+http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), Wake).serve_forever()
+P
+waker=$!
 (cd "$root/Server" && exec python3 -m vworld --config "$work/server.json" serve > "$work/server.log" 2>&1) & server=$!
 for wait in $(seq 1 90); do curl -s -m 2 "http://127.0.0.1:$((port + 1))/readyz" | grep -q ready && break; sleep 1; done
 check "the server starts the real game as its town" 'curl -s -m 2 "http://127.0.0.1:$((port + 1))/readyz" | grep -q ready'
 [ "$failed" = 0 ] || finish
 
-link="$(vworld claim | python3 -c 'import json,sys; print(json.load(sys.stdin)["link"])')"
+# The server only hands out https wake addresses, so the stand-in's is added to its link by hand.
+link="$(vworld claim | python3 -c 'import json,sys; print(json.load(sys.stdin)["link"])')&wake=http%3A%2F%2F127.0.0.1%3A$((port + 4))%2F&key=e2e-key"
 play claim.log "$link" 45
+check "the game asks the wake address and waits while the world is starting" 'grep -q starting "$work/wake.log" && grep -q ready "$work/wake.log"'
 check "the claim link lets the game in as owner, over TLS" 'grep -q "In the world Test world as owner" "$work/claim.log"'
 check "the owner's device is told how the world stands" 'vworld members | grep -q "\"role\": \"owner\""'
 

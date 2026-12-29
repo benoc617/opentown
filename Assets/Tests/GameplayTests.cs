@@ -43,7 +43,7 @@ namespace OpenTown.Tests
         {
             foreach (var other in Object.FindObjectsByType<Game>()) Object.DestroyImmediate(other.gameObject);
             if (Saves.Folder != null && System.IO.Directory.Exists(Saves.Folder)) System.IO.Directory.Delete(Saves.Folder, true);
-            (Saves.Folder, Game.Server, GameCenter.Fake) = (null, null, null);
+            (Saves.Folder, Game.Server, GameCenter.Fake, Waker.Ask, Waker.Patience) = (null, null, null, asked, 300);
             base.TearDown();
         }
 
@@ -1595,6 +1595,82 @@ namespace OpenTown.Tests
             Assert.That((player.Cash, player.Home.Owns(Upgrade.TV), player.Panel.Title, Saves.All().Single().Cash), Is.EqualTo((Player.StartingCash, false, "Choose a character", Player.StartingCash + 100)));
             yield return Tap(keys.enterKey);
             Assert.That((player.Cash, player.Home.Owns(Upgrade.TV), player.Panel), Is.EqualTo((Player.StartingCash + 100, true, (Panel)null)));
+        }
+
+        static readonly System.Func<string, string, System.Func<(int status, string body)?>> asked = Waker.Ask;
+
+        [UnityTest]
+        public IEnumerator ASleepingWorldIsWokenAndThenJoinedWhereItSaysItIs()
+        {
+            var door = Session.Port + 11;
+            var gate = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, door);
+            gate.Start();
+            // The wake address says "starting" once, then where the world came up.
+            var answers = new Queue<(int, string)>(new[] { (200, "{\"v\": 1, \"state\": \"starting\", \"retry\": 1, \"new\": true}"), (200, $"{{\"v\": 1, \"state\": \"ready\", \"host\": \"127.0.0.1\", \"port\": {door}}}") });
+            var sent = new List<(string, string)>();
+            Waker.Ask = (url, key) =>
+            {
+                sent.Add((url, key));
+                var answer = answers.Dequeue();
+                return () => answer;
+            };
+            var player = game.Players[0];
+            game.JoinWorld(Worlds.Link("sleepy.example.com:47600", "ABCDE-FGHJK", tls: false, wake: "https://wake.example.com/w?x=1", key: "k-123"));
+            yield return null;
+            yield return null;
+            Assert.That((game.Waking?.State, player.Panel?.Title, player.Panel?.Rows()[0].Label.StartsWith("Waking the world"), player.Panel?.Rows().Last().Label), Is.EqualTo(("starting", "Waking the world", (bool?)true, "Cancel")));
+
+            yield return new WaitForSeconds(1.3f);
+            var device = Object.FindObjectsByType<Game>(FindObjectsSortMode.None).Single(found => found.IsClient);
+            var outside = gate.AcceptTcpClient();
+            while (outside.Available == 0) yield return null;
+            try
+            {
+                var enter = new System.IO.BinaryReader(outside.GetStream());
+                Assert.That((enter.ReadInt32() > 0, enter.ReadByte(), string.Join(" ", sent)), Is.EqualTo((true, Session.Enter, "(https://wake.example.com/w?x=1, k-123) (https://wake.example.com/w?x=1, k-123)")));
+                outside.GetStream().Write(Frame(Session.Credential, writer =>
+                {
+                    foreach (var word in new[] { "w1", "Sleepy", "p1", "member", "tok-9", "world" }) writer.Write(word);
+                }));
+                for (var frame = 0; frame < 5; frame++) yield return null;
+                // The world is remembered by its own name, with how to wake it next time; not by where it happened to be.
+                var world = Worlds.All.Single();
+                Assert.That((world.address, world.name, world.token, world.wake, world.key), Is.EqualTo(("sleepy.example.com:47600", "Sleepy", "tok-9", "https://wake.example.com/w?x=1", "k-123")));
+            }
+            finally
+            {
+                outside.Close();
+                gate.Stop();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AWorldThatWillNotWakeSaysWhyAndOffersAnotherTry()
+        {
+            var link = Worlds.Link("sleepy.example.com:47600", tls: false, wake: "https://wake.example.com/", key: "wrong");
+            var player = game.Players[0];
+            (string state, string problem, string rows) Seen() => (game.Waking?.State, game.Waking?.Problem, string.Join(", ", player.Panel.Rows().Select(row => row.Label)));
+
+            // A key the wake address won't take; then one that says why in its own words; then silence.
+            Waker.Ask = (_, _) => () => (401, "");
+            game.JoinWorld(link);
+            yield return null;
+            yield return null;
+            Assert.That(Seen(), Is.EqualTo(("failed", "The link's key was not accepted", "It didn't wake, Try again, Cancel")));
+
+            Waker.Ask = (_, _) => () => (503, "{\"v\": 1, \"state\": \"failed\", \"message\": \"The world stopped while starting\"}");
+            player.Panel.Rows()[1].Pick();
+            yield return null;
+            yield return null;
+            Assert.That((Seen().state, Seen().problem), Is.EqualTo(("failed", "The world stopped while starting")));
+
+            (Waker.Ask, Waker.Patience) = ((_, _) => () => null, 0.3f);
+            player.Panel.Rows()[1].Pick();
+            yield return new WaitForSeconds(0.6f);
+            Assert.That((Seen().state, Seen().problem), Is.EqualTo(("failed", "It didn't wake in time")));
+
+            player.Panel.Rows().Last().Pick();
+            Assert.That((game.Waking, game.IsClient), Is.EqualTo(((Waker)null, false)));
         }
 
         static byte[] Frame(byte kind, System.Action<System.IO.BinaryWriter> fields)

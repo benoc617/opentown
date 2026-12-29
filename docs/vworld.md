@@ -10,6 +10,8 @@ and refused the server after its certificate was replaced. There is no Linux ser
 yet, so the container has only run the stand-in. Nothing has been run on AWS. Game Center sign-in (section 3) is tested with a key of our own standing
 in for Apple's; it has not been tried with a real Game Center signature. The owner's link and managing
 from the game (section 7) are tested with the tests' own device; they have not been tried with the game.
+On-demand mode (section 10) is tested against the stand-in and fake AWS clients, and its template is
+linted; **its cold-start time has not been measured**.
 
 ## 1. Goals and non-goals
 
@@ -116,7 +118,7 @@ On by default. Without it anyone on the path could read a player's token and bec
   `rotate-certificate` replaces it, after which every device needs to trust the new fingerprint.
 - The load balancer passes TCP straight through, so TLS ends in the server.
 - `VWORLD_TLS=off` exists for testing and private networks (a VPN). Invite links then end in
-  `&tls=off`.
+  `&tls=off`. A world with a wake URL adds `&wake=…&key=…` (section 10).
 - Losing `/data/tls` changes the fingerprint and every device refuses the world until told to trust
   it again. It is in the backups.
 
@@ -523,6 +525,9 @@ settings (name, access, characters, capacity, traffic) live in `world.json`.
 | `VWORLD_UI_HOST`, `_ALLOW_REMOTE`, `_HOSTS`, `_TRUSTED_PROXIES` | Where the pages listen and for whom |
 | `VWORLD_UI_ALB_MODE`, `_ALB_ARN`, `_ALB_USERS` | Trusting a load balancer's identity |
 | `VWORLD_BACKUP_HOURS` | How old the newest backup may get |
+| `VWORLD_IDLE_MINUTES` | Stop the server this long after the last player leaves; 0 (the default) never (section 10) |
+| `VWORLD_IDLE_WAKE_MINUTES` | The same when nobody has played since it started (5) |
+| `VWORLD_WAKE_URL`, `VWORLD_WAKE_KEY`, `VWORLD_WAKE_KEY_FILE` | The https URL that starts this world, and its key; both go into every link |
 
 ### Managing from the game
 
@@ -689,11 +694,175 @@ up. Check them before committing.
 
 Data out is perhaps 100 KB/s per player (also unmeasured): four players for four hours a day is
 about 170 GB a month, roughly $10. Scaling the service to zero between sessions stops the compute
-charge but not the load balancer's.
+charge but not the load balancer's. On-demand mode (section 10) has no load balancer.
+
+### On demand
+
+Same region and task size. **Every price here is recalled, not looked up**: Fargate $0.04048 a vCPU-hour
+and $0.004445 a GB-hour (so $0.0987 an hour for the task), a public IPv4 address $0.005 an hour, so
+**$0.104 an hour awake**; a secret $0.40 a month; EFS $0.30 a GB-month and its backups $0.05; ECR
+$0.10 a GB-month; CloudWatch Logs $0.50 a GB taken in and $0.03 a GB-month kept; Lambda $0.20 a
+million calls and $0.0000167 a GB-second; data out $0.09 a GB after 100 GB free.
+
+Billed while asleep:
+
+| Item | A month |
+|---|---|
+| Two secrets (admin token, wake key) | $0.80 |
+| EFS, for a world of under 100 MB, and 35 days of backups | under $0.10 |
+| Container image in ECR (size unmeasured; under 1 GB assumed) | under $0.10 |
+| Logs kept; S3 copies if turned on | under $0.05 |
+| Lambda, function URL, ECS cluster, security groups, load balancer | $0 (no calls, no balancer) |
+| **Total asleep** | **about $1** |
+
+Awake time is play, plus for each session the idle minutes after it (10) and the start before it
+(assumed 2, **unmeasured**). For `N` hours of play a week in `S` sessions, hours billed a month are
+`4.35 × (N + S × 12 / 60)`, each at $0.104.
+
+| Play a week | Billed hours a month | Compute and address | **Total a month** |
+|---|---|---|---|
+| 4 h in 2 sessions | 4.35 × 4.4 = 19 | $2.00 | **about $3** |
+| 8 h in 3 sessions | 4.35 × 8.6 = 37 | $3.90 | **about $5** |
+| 20 h in 7 sessions | 4.35 × 21.4 = 93 | $9.70 | **about $11**, plus data |
+| Never asleep | 730 | $76 | about $77 |
+
+Data out, at the unmeasured 100 KB/s a player, is 1.44 GB an hour for four: within the free 100 GB up
+to about 15 hours of four-player play a week, and roughly $3 more at 20.
 
 **Limits:** four players a world; one world per server process; one server per world.
 
-## 10. Stages
+## 10. On-demand mode
+
+For a world played a few hours a week. The server stops when nobody is playing, and the game starts it
+when somebody wants to join. There is no load balancer, so while asleep it costs about $1 a month
+(section 9). The always-on mode is unchanged and remains the default.
+
+```
+ device ──HTTPS: wake?──▶ wake endpoint ──starts, watches──▶ one task (vworld + game)
+    └──────TCP+TLS 47600, to the address the endpoint returned──────▶ ┘
+```
+
+- **The server stops itself.** With `idle.minutes` above 0 it shuts down that long after the last
+  player leaves, or `idle.wake_minutes` after it started if nobody ever got in: the ordinary clean
+  stop, then a backup if one is due, and exit status 0. A join on its way in holds it off for at most
+  30 seconds more; refused knocks put nothing off. Using the pages or CLI is not playing.
+- **The host must leave it stopped.** An orchestrator that restarts whatever exits (a service,
+  `restart: unless-stopped`) defeats this.
+- **Readiness** is what `/readyz` says: the game is up and nobody is being turned away. It turns false
+  the moment the server decides to sleep.
+
+### Wake contract
+
+Anyone can implement this for their own host. The game knows nothing else about it.
+
+**Request:** `POST <wake URL>` over HTTPS, with `Authorization: Bearer <key>`, `Content-Type:
+application/json` and the body `{"v": 1, "wake": true}`. `"wake": false` asks for the state and starts
+nothing.
+
+**Response:** JSON `{"v": 1, "state": S, …}`. Unknown fields are ignored by both sides.
+
+| `state` | With | Meaning |
+|---|---|---|
+| `asleep` | | Stopped. Only when `wake` was false |
+| `starting` | `retry`: 1 to 30 | Asked to start, or still starting: ask again after that many seconds |
+| `ready` | `host`, `port` | A join to that address will be accepted now |
+| `failed` | `message`: up to 200 characters a player can read; optional `retry` | It could not be woken |
+
+| HTTP status | When |
+|---|---|
+| 200 | `asleep`, `starting`, `ready` |
+| 401 | `failed`: the key is missing or wrong |
+| 429 | `failed` with `retry`: starts are refused for a while |
+| 5xx | `failed`: anything else |
+
+The game polls with `wake: true` at the `retry` interval for up to 5 minutes, then connects to
+`host:port` and checks the certificate's fingerprint as always. That pin is what makes an address
+handed back by this endpoint safe to trust: the endpoint can send a device elsewhere, but not to a
+server that passes for the world. A host in front of the endpoint may answer in its own shape when
+overloaded (Lambda's throttle does); treat that as a failure to ask again.
+
+**Links.** A world with a wake URL writes its invite and claim links as
+
+```
+opentown://<name>:<port>/?fp=<hex>&invite=<code>&wake=<percent-encoded https URL>&key=<key>
+```
+
+`<name>:<port>` is only the world's identity on a device: `public_address` if set, else the wake URL's
+host and the play port. The game never connects to it when `wake` is there.
+
+### On AWS
+
+`Server/deploy/ecs/stack.yaml` with `Mode=on-demand`. There is no load balancer, target group,
+listener or service. The task's security group admits 47600 from `PlayerCidr`. The wake endpoint is a
+Lambda function URL (`deploy/ecs/wake.py`, copied inline into the template). Admin access stays on
+Session Manager; the template refuses the admin load balancer in this mode.
+
+The function keeps nothing of its own. Each call asks ECS for the family's tasks:
+
+| It finds | It answers |
+|---|---|
+| A task running, its container health check passing | `ready`, with the task's public address |
+| A task not there yet | `starting` |
+| A task still stopping | `starting`; a new one waits, since two cannot share the world |
+| None, the last having failed in its first 3 minutes, under 30 s ago | `failed` |
+| None, and fewer than `StartsPerHour` tasks begun in the last hour | Runs one, `starting` |
+| None, and the cap reached | `failed`, 429 |
+
+**Readiness.** In this mode the task's health check is `vworld health --ready` every 5 seconds, and
+the function reads its result from ECS. It needs no route from the function to the world, so it works
+with a narrow `PlayerCidr`; a TCP probe from Lambda would not. It lags by up to about 5 seconds each
+way, so a device can rarely be told `ready` just as the world goes to sleep; asking again wakes it.
+
+**One task.** Two callers who see the same history send `RunTask` the same `clientToken`, and ECS
+starts one. Should two ever start (the token changes every 10 minutes), the world's lock file makes
+the second exit.
+
+**The start cap** counts tasks ECS still lists: AWS documents that stopped tasks are returned for at
+least an hour, which is the window, so no other store is needed. Tasks started by hand count too.
+
+**Hostname.** The endpoint returns the current address, so no DNS record is needed and none is made.
+
+### A standalone task, not a service
+
+| When this happens | Standalone task (chosen) | Service, set to zero from outside |
+|---|---|---|
+| The game crashes | vworld restarts it; players rejoin at the same address | The same |
+| vworld or the container dies | The task stops and stays stopped; the next join wakes a new one | ECS replaces it unasked, at a new address players must ask the endpoint for anyway |
+| It stops because it is empty | Nothing else to do | ECS treats the exit as a failure and starts another until something else sets the count to 0: another function and event rule, and a race |
+| Fargate retires the task | As a crash | Replaced |
+
+What is given up: automatic restart, rolling deployments and the deployment circuit breaker, and
+`DesiredCount`. **An upgrade** is a stack update with the new `Image`: the next wake runs the newest
+task definition. A running task keeps the old one until it stops, so stop it to upgrade at once. A bad
+image shows as `failed` on the next wake; deploy the previous tag to go back.
+
+### Who can spend your money
+
+Anyone holding a link can start the world. Treat links as secrets.
+
+| Guard | Default | Bounds |
+|---|---|---|
+| Wake key (48 random characters, constant-time check) | | Only link holders start it |
+| One task | | Never more than one hour of one task per hour |
+| `StartsPerHour` | 6 | How often it can be started |
+| `IdleWakeMinutes` | 5 | How long a wake nobody joins lasts |
+| `WakeConcurrency` | 2 | The function runs at most twice at once: a function URL then takes about 20 requests a second |
+
+**Worst case for a leaked key**, waking the world whenever it sleeps and never joining: each start
+lasts the cold start plus 5 minutes, so 6 an hour is `6 × (start + 5) / 60` of the time. At a 2-minute
+start that is 70%; at 5 minutes or more it is all of it. So the defaults do not promise much less than
+continuous running: at most **24 h × $0.104 = $2.50 a day** (about $76 a month), and about $1.75 with a
+2-minute start. `StartsPerHour=2` would make the latter about $0.60. Add under $1 a day of Lambda if
+the URL is flooded at its limit. Set a billing alarm.
+
+A leaked **invite or claim link** carries more than the key: someone who joins keeps the world up as
+long as they play (revoke the invite, ban the member). Using up the hour's starts, or flooding the
+function, can also keep honest players out for a while.
+
+To cut a leaked key off, replace it (runbook section 4); every link changes. `StartsPerHour=0` turns
+waking off.
+
+## 11. Stages
 
 | Stage | Work | Usable afterwards |
 |---|---|---|
@@ -707,6 +876,12 @@ charge but not the load balancer's.
 ## Known gaps in the server
 
 - Never run on AWS; see the runbook for what that leaves unverified.
+- On demand: cold-start time is unmeasured. The game has 5 minutes; if starts come near that, raise
+  `IdleWakeMinutes` or make the image smaller.
+- On demand: a world that goes to sleep in the seconds after saying `ready` refuses that join.
+- On demand: after a hard crash EFS may hold the world's lock a little while, so an immediate wake
+  could fail once. Not tried.
+- A link for asking to join with Game Center alone (no code) is not offered by the pages.
 - Game Center has not been tried against Apple: the tests sign with their own key.
 - A promoted player gets `Roster` only if privileged, and their `Credential` role is the old one until
   they rejoin.

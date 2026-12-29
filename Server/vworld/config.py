@@ -3,6 +3,7 @@ import copy
 import ipaddress
 import json
 import os
+from urllib.parse import urlsplit
 
 DEFAULTS = {
     "schema": 1,
@@ -10,6 +11,11 @@ DEFAULTS = {
     "run_dir": "/tmp/vworld",
     "world_name": "OpenTown world",
     "public_address": "",
+    # minutes: stop the server when nobody has played for this long (0: never). wake_minutes: the same, when
+    # nobody has played since it started.
+    "idle": {"minutes": 0, "wake_minutes": 5},
+    # The HTTPS endpoint that starts this world when it is stopped, and the key it asks for. Both go in every link.
+    "wake": {"url": "", "key": ""},
     "tls": True,
     "listen": {"host": "0.0.0.0", "port": 47600},
     "health": {"host": "0.0.0.0", "port": 8080},
@@ -35,6 +41,10 @@ ENVIRONMENT = {
     "VWORLD_WORLD_NAME": ("world_name",),
     "VWORLD_PUBLIC_ADDRESS": ("public_address",),
     "VWORLD_TLS": ("tls",),
+    "VWORLD_IDLE_MINUTES": ("idle", "minutes"),
+    "VWORLD_IDLE_WAKE_MINUTES": ("idle", "wake_minutes"),
+    "VWORLD_WAKE_URL": ("wake", "url"),
+    "VWORLD_WAKE_KEY": ("wake", "key"),
     "VWORLD_GAME_BINARY": ("game", "binary"),
     "VWORLD_UI_HOST": ("ui", "host"),
     "VWORLD_UI_ALLOW_REMOTE": ("ui", "allow_remote"),
@@ -117,6 +127,11 @@ def _check(settings):
     for section in ("admin", "ui"):
         if settings[section]["host"] not in ("127.0.0.1", "::1", "localhost") and not settings[section]["allow_remote"]:
             raise ConfigError(f"{section}.host is not loopback; set {section}.allow_remote only behind a private network")
+    if settings["idle"]["minutes"] < 0 or not settings["idle"]["wake_minutes"] > 0:
+        raise ConfigError("idle.minutes must be 0 or more, and idle.wake_minutes more than 0")
+    url = settings["wake"]["url"]
+    if url and (urlsplit(url).scheme != "https" or not urlsplit(url).hostname):
+        raise ConfigError("wake.url must be an https URL")
     ui = settings["ui"]
     try:
         for network in ui["trusted_proxies"]:

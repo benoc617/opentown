@@ -330,7 +330,7 @@ namespace OpenTown
                         rows.Add(new Row
                         {
                             Label = $"Play in {world.name}", Value = world.address, Hint = "A world server this device knows. Change this row to forget it, as when its owner sends a new link",
-                            Pick = () => game.JoinWorld(Worlds.Link(world.address, tls: !world.plain)), Change = _ => Worlds.Forget(world.address),
+                            Pick = () => game.JoinWorld(Worlds.Link(world.address, tls: !world.plain, wake: world.wake ?? "", key: world.key ?? "")), Change = _ => Worlds.Forget(world.address),
                         });
                     rows.Add(new Row
                     {
@@ -357,7 +357,7 @@ namespace OpenTown
                         rows.Add(new Row
                         {
                             Label = $"Join {door.host}", Hint = GameCenter.Available ? "Take this character into that world, or ask its owner to let you in. Game Center says who you are" : "Take this character into that world",
-                            Pick = () => game.JoinWorld(Worlds.Link($"{door.host}:{door.port}", door.invite.Length > 0 ? door.invite : game.InviteCode, door.pin, door.tls)),
+                            Pick = () => game.JoinWorld(Worlds.Link($"{door.host}:{door.port}", door.invite.Length > 0 ? door.invite : game.InviteCode, door.pin, door.tls, Worlds.Extras(game.ServerAddress).wake, Worlds.Extras(game.ServerAddress).key)),
                         });
                     }
                     rows.Add(new Row { Label = "Display", Value = $"{UnityEngine.Mathf.RoundToInt(game.HudOpacity * 100)}% solid", Hint = "How see-through the health, map, prompts and buttons are drawn", Change = by => game.HudOpacity += by * 0.1f });
@@ -371,6 +371,44 @@ namespace OpenTown
         }
 
         /// What the game is built on and whose data it uses. `README.md` says the same at more length.
+        /// Shown while a world that sleeps when empty is starting up: how it is going, and what to do if it doesn't.
+        public static Panel Waking(Game game, Player player) => new()
+        {
+            Title = "Waking the world",
+            Rows = () =>
+            {
+                var rows = new List<Row>();
+                if (game.Waking is not { } waking) return new List<Row> { new() { Label = "Back", Pick = () => player.Open(Network(game, player)) } };
+                if (waking.State == "failed")
+                {
+                    rows.Add(new Row { Label = "It didn't wake", Value = waking.Problem });
+                    rows.Add(new Row
+                    {
+                        Label = "Try again", Pick = () =>
+                        {
+                            game.StopWaking();
+                            game.JoinWorld(waking.Link);
+                        },
+                    });
+                }
+                else
+                    rows.Add(new Row
+                    {
+                        Label = "Waking the world" + new string('.', 1 + (int)waking.Waited % 3), Value = $"{(int)waking.Waited} s",
+                        Hint = "It was asleep because nobody was playing. This can take a minute or two; you will go in by yourself when it is up",
+                    });
+                rows.Add(new Row
+                {
+                    Label = "Cancel", Pick = () =>
+                    {
+                        game.StopWaking();
+                        player.Open(Network(game, player));
+                    },
+                });
+                return rows;
+            },
+        };
+
         /// A world server's owner or admin runs it from here: everything goes to the server, which says what happened.
         public static Panel World(Game game, Player player)
         {

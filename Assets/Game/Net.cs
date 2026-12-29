@@ -107,6 +107,9 @@ namespace OpenTown
             var world = address.StartsWith(Worlds.Scheme, StringComparison.OrdinalIgnoreCase);
             if (world && !Plan(address)) return;
             var (host, port) = world ? (door.host, door.port) : (address, Port);
+            // A world that was asleep is wherever it woke; its own name stays what this device knows it by.
+            extras = world ? Worlds.Extras(address) : default;
+            if (world && Worlds.Parse(extras.at ?? "") is { } woke) (host, port) = (woke.host, woke.port);
             // Reaching the other end can take seconds, so it is done beside the game, not in it.
             connecting = System.Threading.Tasks.Task.Run(() => Reach(host, port, world && door.tls));
         }
@@ -118,6 +121,7 @@ namespace OpenTown
         readonly Identity signed;
         (string host, int port, string pin, string invite, bool tls) door;
         World known;
+        (string wake, string key, string at) extras;
         bool fresh, safe, welcomed, keeps = true, announce, byGameCenter;
         System.Threading.Tasks.Task<(TcpClient socket, Stream secure)> connecting;
 
@@ -187,6 +191,7 @@ namespace OpenTown
             }
             var key = $"{door.host}:{door.port}";
             In = new World { address = key, fingerprint = shown ?? "", plain = !door.tls, name = known?.name ?? key, worldId = known?.worldId ?? "", playerId = "", token = "" };
+            (In.wake, In.key) = extras.wake is { Length: > 0 } ? (extras.wake, extras.key) : (known?.wake ?? "", known?.key ?? "");
             // An invite stands in for an older token, which stays home.
             if (!fresh && safe) (In.playerId, In.token) = (known?.playerId ?? "", known?.token ?? "");
             // A server met for the first time is remembered at once, so its certificate is the one expected next time.

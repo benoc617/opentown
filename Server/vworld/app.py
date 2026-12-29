@@ -16,6 +16,9 @@ from .store import Refused, World
 from .supervisor import Supervisor
 from .ui import Pages
 
+# The longest a join on its way in can put off an idle shutdown.
+JOIN_GRACE = 30
+
 
 def admin_token(folder, environment=None, create=True):
     """From VWORLD_ADMIN_TOKEN or a file named by VWORLD_ADMIN_TOKEN_FILE, else one kept in the data folder."""
@@ -30,6 +33,17 @@ def admin_token(folder, environment=None, create=True):
         with open(path, "w", encoding="utf-8", opener=lambda p, f: os.open(p, f, 0o600)) as file:
             file.write(token)
     return token
+
+
+def wake_key(settings, environment=None):
+    """From the settings or VWORLD_WAKE_KEY, else a file named by VWORLD_WAKE_KEY_FILE."""
+    environment = os.environ if environment is None else environment
+    key = settings["wake"]["key"].strip()
+    path = environment.get("VWORLD_WAKE_KEY_FILE")
+    if not key and path:
+        with open(path, encoding="utf-8") as file:
+            key = file.read().strip()
+    return key
 
 
 def private_folder(path):
@@ -49,6 +63,8 @@ class App:
         self.visitors, self.tasks = set(), []
         # Long-lived tasks that have died, and whether we are stopping them on purpose.
         self.dead, self.stopping = [], False
+        # Set when we are stopping because nobody is playing.
+        self.slept = False
 
     async def start(self):
         settings, folder = self.settings, self.settings["data_dir"]
@@ -71,6 +87,10 @@ class App:
         token = admin_token(folder)
         if len(token) < 16:
             raise SystemExit("The admin token is missing or shorter than 16 characters")
+        if settings["wake"]["url"]:
+            settings["wake"]["key"] = wake_key(settings)
+            if len(settings["wake"]["key"]) < 16:
+                raise SystemExit("wake.url is set but the wake key is missing or shorter than 16 characters")
         private_folder(settings["run_dir"])
         self.supervisor = Supervisor(settings, self.world)
         # For the CLI, whose shell (`ecs execute-command`, say) may not inherit the server's environment.
@@ -93,8 +113,9 @@ class App:
         self.players = socket.create_server((listen["host"], listen["port"]), family=family)
         self.players.setblocking(False)
         self.running = asyncio.ensure_future(self.supervisor.run())
-        self.tasks = [asyncio.ensure_future(task()) for task in (self._accept, self._back_up, self._lapse, self._report)]
-        for task, name in zip([self.running, *self.tasks], ("supervisor", "accept", "backups", "lapse", "report")):
+        self.tasks = [asyncio.ensure_future(task())
+                      for task in (self._accept, self._back_up, self._lapse, self._report, self._sleep_when_empty)]
+        for task, name in zip([self.running, *self.tasks], ("supervisor", "accept", "backups", "lapse", "report", "idle")):
             task.add_done_callback(lambda task, name=name: self._ended(task, name))
         self.operations.claim(announce=True)
         log("listening", world=self.world.data["name"], players=self.port(self.players), health=self.port(self.health),
@@ -103,8 +124,8 @@ class App:
     def _ended(self, task, name):
         if task.cancelled() or self.stopping:
             return
-        # Backups return at once when they are turned off; the others never should.
-        if name == "backups" and task.exception() is None:
+        # Backups and the idle watch return at once when they are turned off; the others never should.
+        if name in ("backups", "idle") and task.exception() is None:
             return
         self.dead.append(name)
         log("task_died", "error", task=name, error=repr(task.exception())[:200])
@@ -156,16 +177,44 @@ class App:
 
     async def _back_up(self):
         """Makes a backup when the newest is older than the interval, so restarts don't multiply them."""
-        every, keep = self.settings["backup"]["every_hours"] * 3600, self.settings["backup"]["keep"]
+        every = self.settings["backup"]["every_hours"] * 3600
         while every:
-            try:
-                times = [os.path.getmtime(self.world.backup_path(name)) for name in self.world.backups()]
-                if time.time() - max(times, default=0) >= every:
-                    log("scheduled_backup", file=self.world.backup(automatic=True))
-                    self.world.prune_backups(keep)
-            except (OSError, Refused) as problem:
-                log("backup_failed", "error", error=str(problem))
+            self._back_up_if_due()
             await asyncio.sleep(min(every, 600))
+
+    def _back_up_if_due(self):
+        every, keep = self.settings["backup"]["every_hours"] * 3600, self.settings["backup"]["keep"]
+        if not every:
+            return
+        try:
+            times = [os.path.getmtime(self.world.backup_path(name)) for name in self.world.backups()]
+            if time.time() - max(times, default=0) >= every:
+                log("scheduled_backup", file=self.world.backup(automatic=True))
+                self.world.prune_backups(keep)
+        except (OSError, Refused) as problem:
+            log("backup_failed", "error", error=str(problem))
+
+    async def _sleep_when_empty(self):
+        """Stops the server once nobody has played for a while, so a host billed by the second can stop too."""
+        idle = self.settings["idle"]
+        if not idle["minutes"]:
+            return
+        started = time.monotonic()
+        while True:
+            await asyncio.sleep(0.2)
+            if self.gateway.online() or self.operations.busy.locked():
+                continue
+            left = self.gateway.emptied
+            since, minutes = (left, idle["minutes"]) if left else (started, idle["wake_minutes"])
+            overdue = time.monotonic() - since - minutes * 60
+            # Only so long for a join on its way in: anyone can knock.
+            if overdue < 0 or (self.gateway.joining() and overdue < JOIN_GRACE):
+                continue
+            log("idle_shutdown", minutes=minutes, reason="the last player left" if left else "nobody joined")
+            # At once, so /readyz stops promising a join.
+            self.slept = self.gateway.closing = True
+            self.stop.set()
+            return
 
     async def _lapse(self):
         """Tells owners when a request to join has run out."""
@@ -210,6 +259,9 @@ class App:
         await self.supervisor.stop()
         await asyncio.wait([self.running], timeout=5)
         self.world.save()
+        if self.slept:
+            # The next scheduled look may be days away.
+            self._back_up_if_due()
         for server in self.servers:
             server.close()
         self.lock.close()

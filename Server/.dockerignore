@@ -1,7 +1,7 @@
 **/__pycache__
 **/*.pyc
 **/.DS_Store
-deploy
+deploy/eks
 compose.yaml
 gameserver/**/*_BurstDebugInformation_DoNotShip
 gameserver/**/*_BackUpThisFolder_ButDontShipItWithYourGame

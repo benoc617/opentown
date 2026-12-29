@@ -84,7 +84,7 @@ class Supervisor:
         if not self.game["binary"]:
             log("standin_game", "warning", note="No real town: set game.binary to the Unity server build")
         # The admin token and any cloud credentials are the control plane's alone.
-        environment = {k: v for k, v in os.environ.items() if not k.startswith(("VWORLD_ADMIN", "AWS_"))}
+        environment = {k: v for k, v in os.environ.items() if not k.startswith(("VWORLD_ADMIN", "VWORLD_WAKE", "AWS_"))}
         self.process = await asyncio.create_subprocess_exec(
             *self.command(), env=environment, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
             start_new_session=True, limit=1 << 20)

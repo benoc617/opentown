@@ -226,9 +226,23 @@ namespace OpenTown
 
         /// Joins a world server. Where there is Game Center it says who this is, unless an invite or an
         /// earlier visit's token already does.
+        /// A sleeping world being woken, for the menu to show.
+        public Waker Waking { get; private set; }
+
+        public void StopWaking() => Waking = null;
+
         public void JoinWorld(string link)
         {
             var door = Worlds.Parse(link);
+            // A world that sleeps while empty is asked to wake first, and says where it is once it has.
+            var (wake, key, at) = Worlds.Extras(link);
+            if (wake.Length == 0 && door is { } named && Worlds.At($"{named.host}:{named.port}") is { wake: { Length: > 0 } } sleeper) (wake, key) = (sleeper.wake, sleeper.key);
+            if (wake.Length > 0 && at.Length == 0 && door is { } asleep)
+            {
+                Waking = new Waker(Worlds.Link($"{asleep.host}:{asleep.port}", asleep.invite, asleep.pin, asleep.tls, wake, key), wake, key);
+                Mine.Open(Panels.Waking(this, Mine));
+                return;
+            }
             var known = door is { } to && Worlds.At($"{to.host}:{to.port}") is { token: { Length: > 0 } };
             // A token from an earlier visit is enough by itself; an invite goes along with Game Center's word, to be tied to it.
             if (!GameCenter.Available || (known && door is { invite: { Length: 0 } }))
@@ -249,6 +263,17 @@ namespace OpenTown
             {
                 joinAtStart = null;
                 JoinWorld(waiting);
+            }
+            if (Waking != null)
+            {
+                Waking.Tick();
+                if (Waking.State == "ready")
+                {
+                    var (woken, at) = (Waking.Link, Waking.At);
+                    Waking = null;
+                    JoinWorld($"{woken}&at={at.host}:{at.port}");
+                    return;
+                }
             }
             if (knocking == null) return;
             var answer = GameCenter.Poll() ?? (Time.unscaledTime > knockingUntil ? (null, "no answer") : ((Identity, string)?)null);

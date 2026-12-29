@@ -14,7 +14,7 @@ Ideas parked for later, roughly in the order they came up.
 9. More toys (a foam bat, zapper and water balloons exist); show bolts and balloons to joined players.
 10. Planes.
 11. iPad on a real device (needs a bundle ID and signing; it runs in the simulator), Apple TV and Windows builds.
-12. Online play over the internet: the game can run as a world server's town and can join one (invite, token, pinned TLS). Still needed: a Linux build of the game for the server image, a real deployment, a map hash on joining, more players than homes.
+12. Online play over the internet: the game joins world servers (Game Center, device tokens, pinned TLS), runs them from its menu, and wakes ones that sleep while empty. Still needed: a Linux build of the game for the server image; a first real deployment (always-on or on-demand) and its cold-start time; a real Game Center sign-in on a signed build; a map hash on joining; more players than homes.
 13. Music, and more sounds (horns, ambience, voices). Effects are synthesised in `Sound.cs`.
 14. Real art in place of the block models.
 15. A day and night cycle, and a clock.
