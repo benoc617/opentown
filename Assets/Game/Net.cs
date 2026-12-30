@@ -59,6 +59,9 @@ namespace OpenTown
         /// The server's answer to the last thing asked of it.
         public string Reply { get; private set; } = "";
 
+        /// What a server sends to be shown is cut to a length that fits, with nothing in it but what prints.
+        static string Short(string text, int most) => new string((text ?? "").Where(letter => !char.IsControl(letter)).Take(most).ToArray());
+
         /// Asks the world server to do something (docs/vworld.md lists what, and who may).
         public void Ask(string action, string target = "", string value = "")
         {
@@ -563,7 +566,7 @@ namespace OpenTown
                     if (kind == Credential && In != null)
                     {
                         // Who we are in this world. A token comes when a code is spent, and is kept at once.
-                        (In.worldId, In.name, In.playerId) = (reader.ReadString(), reader.ReadString(), reader.ReadString());
+                        (In.worldId, In.name, In.playerId) = (Short(reader.ReadString(), 64), Short(reader.ReadString(), 48), Short(reader.ReadString(), 64));
                         var (role, token, mode) = (reader.ReadString(), reader.ReadString(), reader.ReadString());
                         // A spent code must not ride along on a later join.
                         game.InviteCode = "";
@@ -578,8 +581,11 @@ namespace OpenTown
                     if (kind == Wait && In != null)
                     {
                         // The server is there and the owner is being asked: this is not the silence that ends a join.
-                        (In.name, Held, lastState) = (reader.ReadString(), reader.ReadString(), Time.unscaledTime);
-                        Worlds.Remember(In);
+                        var (called, said) = (Short(reader.ReadString(), 48), Short(reader.ReadString(), 160));
+                        // Written down only when it is news: a held device hears this every few seconds.
+                        var news = In.name != called;
+                        (In.name, Held, lastState) = (called, said, Time.unscaledTime);
+                        if (news) Worlds.Remember(In);
                     }
                     if (kind == State)
                     {
@@ -592,7 +598,7 @@ namespace OpenTown
                     {
                         var before = Requests.Count;
                         Requests.Clear();
-                        for (var left = Mathf.Min(reader.ReadInt32(), 50); left > 0; left--) Requests.Add((reader.ReadString(), reader.ReadString()));
+                        for (var left = Mathf.Min(reader.ReadInt32(), 50); left > 0; left--) Requests.Add((Short(reader.ReadString(), 64), Short(reader.ReadString(), 32)));
                         announce |= Requests.Count > before;
                     }
                     if (kind == RosterMessage)
@@ -602,6 +608,8 @@ namespace OpenTown
                         Board = reader.ReadString() is { Length: > 0 } text ? JsonUtility.FromJson<Roster>(text) : null;
                         if (before == null && Board != null) Debug.Log("This device helps run the world");
                         if (Board == null) Requests.Clear();
+                        // The link to send a friend must be one for a world, or it isn't offered.
+                        if (Board != null && Worlds.Parse(Worlds.Expand(Board.link ?? "")) == null) Board.link = "";
                         // So does a new name for the world, for those who help run it.
                         if (Board?.world is { Length: > 0 } called && In != null && In.name != called)
                         {
@@ -614,7 +622,7 @@ namespace OpenTown
                     if (kind == Told)
                     {
                         reader.ReadBoolean();
-                        Reply = reader.ReadString();
+                        Reply = Short(reader.ReadString(), 160);
                     }
                     if (kind == Refuse)
                     {
@@ -703,6 +711,8 @@ namespace OpenTown
             // Where the pointer falls on the map, and which row of a panel was tapped, only this device can tell.
             if (Mine.MapOpen) input.Aim = Mine.MapPoint(input.Pointer);
             if (Mine.Panel != null && !Mine.Local) input.RowTap = Mine.TapRow(TouchPad.Tap ?? (input.Click ? input.Pointer : (Vector2?)null));
+            // The box that says someone wants to join is its own way to the answer.
+            if (Mine.Panel == null && (TouchPad.Tap ?? (input.Click && !game.MouseHeld ? input.Pointer : (Vector2?)null)) is { } touched && Mine.OverAsking(touched)) Mine.Open(Panels.Network(game, Mine));
 
             link.Send(Input, writer =>
             {

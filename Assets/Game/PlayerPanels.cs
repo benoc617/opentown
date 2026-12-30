@@ -130,11 +130,15 @@ namespace OpenTown
                 return;
             }
 
+            // Rows can come and go (someone asks to join, an answer arrives): the choice stays on the row it was on.
+            var listed = Panel.Rows();
+            if (Panel.Held != null && (Panel.Choice >= listed.Count || listed[Panel.Choice].Label != Panel.Held) && listed.FindIndex(entry => entry.Label == Panel.Held) is var moved and >= 0) Panel.Choice = moved;
+
             // On a touchscreen a row is worked by tapping it: either end of one that changes, anywhere on one that selects.
             if ((controls.RowTap ?? (this == game.Mine ? TapRow(TouchPad.Tap ?? (controls.Click ? controls.Pointer : (Vector2?)null)) : null)) is { } tapped && tapped.row >= 0 && tapped.row < Panel.Rows().Count)
             {
                 var touched = Panel.Rows()[tapped.row];
-                Panel.Choice = tapped.row;
+                (Panel.Choice, Panel.Held) = (tapped.row, touched.Label);
                 Hear(Sfx.Click);
                 // A row's own button sits at its right-hand end.
                 if (touched.Button != null && tapped.side > 0) touched.Press?.Invoke();
@@ -152,9 +156,13 @@ namespace OpenTown
             Panel.Choice = Mathf.Clamp(Panel.Choice + (controls.Next ? 1 : 0) - (controls.Previous ? 1 : 0) - up, 0, rows.Count - 1);
             var row = rows[Panel.Choice];
             if (Panel.Choice != chosen || (across != 0 && row.Change != null) || (across > 0 && row.Button != null) || (controls.Interact && row.Pick != null)) Hear(Sfx.Click);
+            Panel.Held = row.Label;
+            var open = Panel;
             if (across != 0) row.Change?.Invoke(across);
             if (across > 0 && row.Button != null) row.Press?.Invoke();
             if (controls.Interact) row.Pick?.Invoke();
+            // Whatever that did, the row may now read differently; the choice is still that row.
+            if (Panel == open && Panel.Choice < Panel.Rows().Count) Panel.Held = Panel.Rows()[Panel.Choice].Label;
         }
 
         /// Which row of the open panel a tap landed on, and which end of it.
@@ -163,17 +171,39 @@ namespace OpenTown
             if (tap is not { } at || Panel == null) return null;
             var view = View.pixelRect;
             var point = new Vector2(at.x - view.x, view.yMax - at.y);
-            for (var index = Panel.Rows().Count - 1; index >= 0; index--)
+            var slots = Slots(Panel.Rows().Count, view.height);
+            for (var slot = slots.Count - 1; slot >= 0; slot--)
             {
-                var box = PanelRow(index, view.width);
+                var box = PanelRow(slot, view.width);
+                if (!box.Contains(point)) continue;
+                // An arrow at either end of a long list moves through it a screenful at a time.
+                if (slots[slot] < 0)
+                {
+                    var inner = slots.Count - 2;
+                    Panel.Choice = Mathf.Clamp(slots[slot] == Up ? slots[1] - 1 : slots[^2] + 1, 0, Panel.Rows().Count - 1);
+                    Panel.Held = null;
+                    return null;
+                }
                 // Either end of a row nudges it one way or the other; the middle third selects it.
                 var across = (point.x - box.x) / box.width;
-                if (box.Contains(point)) return (index, across < 0.33f ? -1 : across > 0.67f ? 1 : 0);
+                return (slots[slot], across < 0.33f ? -1 : across > 0.67f ? 1 : 0);
             }
             return null;
         }
 
-        /// Where a panel's row is drawn, in the player's own view with Y down. Taps are tested against the same box.
+        public const int Up = -1, Down = -2;
+
+        /// Which rows of the open panel are on screen, in order, when there are more than fit: the chosen row
+        /// and those round it, between an arrow up and an arrow down (`Up`, `Down`). All of them when they fit.
+        public List<int> Slots(int rows, float viewHeight)
+        {
+            var room = Mathf.Max(5, Mathf.FloorToInt((viewHeight / HudUnit - 11) / 1.7f));
+            if (rows <= room) return Enumerable.Range(0, rows).ToList();
+            var inner = room - 2;
+            var first = Mathf.Clamp(Panel.Choice - inner / 2, 0, rows - inner);
+            return new[] { Up }.Concat(Enumerable.Range(first, inner)).Append(Down).ToList();
+        }
+
         static Rect PanelRow(int index, float viewWidth)
         {
             var (unit, width) = (HudUnit, PanelWidth(viewWidth));

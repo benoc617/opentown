@@ -14,6 +14,8 @@ namespace OpenTown
             if (Event.current.type != EventType.Repaint || Remote != null || (Puppet && this != game.Mine)) return;
             var area = View.pixelRect;
             var unit = HudUnit;
+            // Names and messages can come from other people: they are drawn as written, never as markup.
+            GUI.skin.label.richText = GUI.skin.box.richText = GUI.skin.button.richText = false;
             // A panel is read, not glanced at, so it is always drawn solid.
             fade = Panel != null ? 1 : game.HudOpacity;
             GUI.skin.box.normal.background = Build.Backing;
@@ -50,9 +52,21 @@ namespace OpenTown
                 GUI.color = Faded(new Color(1, 0.85f, 0.2f));
                 var loud = Style(true, (int)(unit * 1.1f), TextAnchor.MiddleCenter);
                 var size = loud.CalcSize(new GUIContent($"  {wanting}  "));
-                // The box is its own way in: a tap or click on it opens the menu at the answer.
-                if (GUI.Button(new Rect(area.width / 2 - size.x / 2, unit * 5.2f, size.x, size.y * 1.4f), wanting, loud)) Open(Panels.Network(game, this));
+                // Where it was drawn is kept, since a tap on it is looked for where input is read, not here.
+                askingBox = new Rect(area.width / 2 - size.x / 2, unit * 5.2f, size.x, size.y * 1.4f);
+                GUI.Box(askingBox, wanting, loud);
                 GUI.color = Faded(Color.white);
+            }
+            else askingBox = default;
+            if (Warning != null && Panel == null)
+            {
+                // Why a join ended, or the like: kept up, and wrapped, until the player has had time to read it.
+                var words = new GUIStyle(GUI.skin.label) { fontSize = (int)(unit * 0.9f), wordWrap = true, alignment = TextAnchor.MiddleCenter, padding = new RectOffset((int)unit, (int)unit, (int)(unit * 0.5f), (int)(unit * 0.5f)) };
+                var wide = Mathf.Min(unit * 26, area.width - unit * 4);
+                var note = new Rect(area.width / 2 - wide / 2, unit * 7.5f, wide, words.CalcHeight(new GUIContent(Warning), wide));
+                GUI.color = Faded(Color.white);
+                GUI.DrawTexture(note, Build.Backing);
+                GUI.Label(note, Warning, words);
             }
             if (Brief != null && Panel == null && !MapOpen)
             {
@@ -150,6 +164,15 @@ namespace OpenTown
         }
 
         /// True if a screen point is on the game-menu button.
+        Rect askingBox;
+
+        /// Whether a point on screen is on the box that says someone wants to join.
+        public bool OverAsking(Vector2 screen)
+        {
+            var view = View.pixelRect;
+            return askingBox.width > 0 && askingBox.Contains(new Vector2(screen.x - view.x, view.yMax - screen.y));
+        }
+
         public bool OverGear(Vector2 screen)
         {
             var view = View.pixelRect;
@@ -208,12 +231,22 @@ namespace OpenTown
             var left = area.width - width - unit;
             GUI.Box(new Rect(left, unit * 3, width, unit * 1.7f), Panel.Title, new GUIStyle(line) { alignment = TextAnchor.MiddleCenter });
             var rows = Panel.Rows();
-            for (var i = 0; i < rows.Count; i++)
+            var slots = Slots(rows.Count, area.height);
+            for (var slot = 0; slot < slots.Count; slot++)
             {
+                var i = slots[slot];
+                if (i < 0)
+                {
+                    // More rows than fit: an arrow at each end, dim when there is nothing further that way.
+                    var more = i == Up ? slots[1] > 0 : slots[^2] < rows.Count - 1;
+                    GUI.color = Faded(more ? Color.white : new Color(1, 1, 1, 0.35f));
+                    GUI.Box(PanelRow(slot, area.width), i == Up ? "▲  more" : "▼  more", new GUIStyle(line) { alignment = TextAnchor.MiddleCenter });
+                    continue;
+                }
                 var row = rows[i];
                 GUI.color = Faded(i == Panel.Choice ? Color.yellow : Color.white);
                 var text = row.Change != null ? $"  {row.Label}    <  {row.Value}  >" : row.Value != null ? $"  {row.Label}    {row.Value}" : "  " + row.Label;
-                var place = PanelRow(i, area.width);
+                var place = PanelRow(slot, area.width);
                 if (row.Button == null)
                 {
                     GUI.Box(place, text, line);
@@ -234,7 +267,7 @@ namespace OpenTown
             var chosen = rows[Mathf.Min(Panel.Choice, rows.Count - 1)];
             if (chosen.Button != null && !Typing) keys += Says($"   D: {chosen.Button}", $"   Stick right: {chosen.Button}", $". Tap {chosen.Button} at the right of the row");
             var words = chosen.Hint ?? Panel.Note;
-            GUI.Box(new Rect(left, unit * (5.3f + rows.Count * 1.7f), width, unit * (words == null ? 1.4f : words.Length > 90 ? 5 : 3.4f)), words != null ? $"{words}\n{keys}" : keys, note);
+            GUI.Box(new Rect(left, unit * (5.3f + slots.Count * 1.7f), width, unit * (words == null ? 1.4f : words.Length > 90 ? 5 : 3.4f)), words != null ? $"{words}\n{keys}" : keys, note);
         }
 
         /// A list to choose from, with the highlighted row marked.

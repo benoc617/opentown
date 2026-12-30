@@ -103,6 +103,8 @@ namespace OpenTown
                 Server = JsonUtility.FromJson<ServerConfig>(System.IO.File.ReadAllText(options[config + 1]));
                 (Saves.Folder, Worlds.File, hostAtStart, Session.Port) = (null, null, false, Server.port);
                 Application.targetFrameRate = Server.frameRate > 0 ? Server.frameRate : 30;
+                // Every line a server's town logs is kept, and on a cloud host paid for: one line each, no stack.
+                foreach (LogType kind in System.Enum.GetValues(typeof(LogType))) Application.SetStackTraceLogType(kind, StackTraceLogType.None);
             }
             // "-stats", or OPENTOWN_STATS=1 where arguments don't reach the game (iOS), logs frame rate and memory
             // every few seconds, for measuring on a device with no profiler.
@@ -203,7 +205,11 @@ namespace OpenTown
             else if (!Deserted) Populate(Walkers, Drivers);
             // A rowboat anyone may take waits at each river dock and on the lake.
             foreach (var mooring in Layout.Moorings) Vehicle.Spawn(this, VehicleKind.Rowboat, mooring, 0);
-            if (Notice != null && Mine != null) Mine.Say(Notice);
+            if (Notice != null && Mine != null)
+            {
+                Mine.Say(Notice);
+                Mine.Warn(Notice);
+            }
             Notice = null;
             if (hostAtStart || Dedicated) Net.Host(true);
             hostAtStart = false;
@@ -282,7 +288,7 @@ namespace OpenTown
             // Long enough to sign in to Game Center on its own sheet, the first time.
             (knocking, knockingUntil) = (link, Time.unscaledTime + 120);
             GameCenter.Begin();
-            Mine.Say("Asking Game Center who you are");
+            Mine.Open(Panels.Asking(this, Mine));
         }
 
         /// Leaves the town being played in for the world a link names.
@@ -331,9 +337,14 @@ namespace OpenTown
             if (answer is not var (who, problem)) return;
             var link = knocking;
             (knocking, Signed) = (null, who);
-            // Without Game Center's word the server still decides: an invite, or an open world, lets this device in.
             if (who == null) Debug.Log($"Game Center: {problem}");
-            Join(link);
+            // Without Game Center's word only an invite can speak for this device; with neither, the player is told why.
+            if (who != null || Worlds.Parse(link) is { invite: { Length: > 0 } }) Join(link);
+            else
+            {
+                Mine?.Open(null);
+                Mine?.Warn($"Game Center couldn't say who you are ({problem}). Sign in to Game Center in the device's Settings, then try again");
+            }
         }
 
         /// Goes back to playing alone in this device's own town.

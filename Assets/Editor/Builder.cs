@@ -21,6 +21,8 @@ public static class Builder
     static void Linux(string architecture, ScriptingImplementation backend)
     {
         PlayerSettings.SetScriptingBackend(NamedBuildTarget.Server, backend);
+        // Shaders stay in: with them stripped, every material the town builds logs a warning, hundreds of thousands a start.
+        PlayerSettings.dedicatedServerOptimizations = false;
         foreach (var platform in new[] { "Linux64", "LinuxStandalone", "LinuxServer" })
             EditorUserBuildSettings.SetPlatformSettings("Standalone", platform, "Architecture", architecture);
         var scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray();

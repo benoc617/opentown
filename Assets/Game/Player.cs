@@ -126,6 +126,14 @@ namespace OpenTown
 
         public void Say(string text) => (message, messageUntil) = (text, Time.time + MessageTime);
 
+        /// Something the player must not miss, such as why they are back in their own town: shown in a box
+        /// of its own for a good while, not for the moment a passing message gets.
+        public void Warn(string text) => (notice, noticeUntil) = (text, Time.unscaledTime + 20);
+
+        public string Warning => notice != null && Time.unscaledTime < noticeUntil ? notice : null;
+        string notice;
+        float noticeUntil;
+
         void ShowHands()
         {
             foreach (var (item, held) in hands[0]) held.gameObject.SetActive(Pack.Left == item);

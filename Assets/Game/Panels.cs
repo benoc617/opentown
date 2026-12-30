@@ -24,6 +24,8 @@ namespace OpenTown
         public string Title, Note;
         public Func<List<Row>> Rows;
         public int Choice;
+        /// The chosen row's label, so the choice stays on it when rows come and go above it.
+        public string Held;
     }
 
     /// Every panel a player can open, each built by one method here.
@@ -306,6 +308,7 @@ namespace OpenTown
             game.Net.Listen();
             // Forgetting a world takes two presses of its button, so a slip doesn't throw away the way in.
             string forgetting = null;
+            var unread = false;
             return new Panel
             {
                 Title = "Play together",
@@ -362,8 +365,12 @@ namespace OpenTown
                     // The clipboard is read only when asked: a phone tells its owner each time an app looks.
                     rows.Add(new Row
                     {
-                        Label = "Paste a link", Hint = "Use a world server link you have copied from a message",
-                        Pick = () => game.ServerAddress = UnityEngine.GUIUtility.systemCopyBuffer is { Length: < 600 } copied && Worlds.Parse(Worlds.Expand(copied)) != null ? copied.Trim() : game.ServerAddress,
+                        Label = "Paste a link", Value = unread ? "that isn't a world's link" : null, Hint = "Use a world server link you have copied from a message",
+                        Pick = () =>
+                        {
+                            unread = !(UnityEngine.GUIUtility.systemCopyBuffer is { Length: < 600 } copied && Worlds.Parse(Worlds.Expand(copied)) != null);
+                            if (!unread) game.ServerAddress = UnityEngine.GUIUtility.systemCopyBuffer.Trim();
+                        },
                     });
                     var address = Worlds.Expand(game.ServerAddress);
                     if (Worlds.Parse(address) is { } door)
@@ -405,6 +412,28 @@ namespace OpenTown
             },
         };
 
+        /// Shown while Game Center is asked who is playing, which can take a sign-in: says so, and lets the player stop.
+        public static Panel Asking(Game game, Player player)
+        {
+            var since = UnityEngine.Time.unscaledTime;
+            return new Panel
+            {
+                Title = "Game Center",
+                Rows = () => new List<Row>
+                {
+                    new() { Label = "Checking who you are" + new string('.', 1 + (int)(UnityEngine.Time.unscaledTime - since) % 3), Hint = "A world knows its players by Game Center. If a sign-in sheet appears, finish it and you'll carry on from here" },
+                    new()
+                    {
+                        Label = "Cancel", Pick = () =>
+                        {
+                            game.StopJoining();
+                            player.Open(Network(game, player));
+                        },
+                    },
+                },
+            };
+        }
+
         /// Shown while a world that sleeps when empty is starting up: how it is going, and what to do if it doesn't.
         public static Panel Waking(Game game, Player player) => new()
         {
@@ -415,7 +444,7 @@ namespace OpenTown
                 if (game.Waking is not { } waking) return new List<Row> { new() { Label = "Back", Pick = () => player.Open(Network(game, player)) } };
                 if (waking.State == "failed")
                 {
-                    rows.Add(new Row { Label = "It didn't wake", Value = waking.Problem });
+                    rows.Add(new Row { Label = "It didn't wake", Hint = waking.Problem });
                     rows.Add(new Row
                     {
                         Label = "Try again", Pick = () =>
@@ -447,7 +476,8 @@ namespace OpenTown
         public static Panel World(Game game, Player player)
         {
             // Changes are made here first and sent when chosen, so a slip of the stick changes nothing.
-            string name = null, sent = null, keeping = null;
+            string name = null, sent = null;
+            var staged = new Dictionary<string, string>();
             var copied = false;
             return new Panel
             {
@@ -457,7 +487,8 @@ namespace OpenTown
                     var (net, rows) = (game.Net, new List<Row>());
                     if (net.Board is not { } board) return new List<Row> { new() { Label = "Back", Pick = () => player.Open(Network(game, player)) } };
                     var owner = net.Standing == "owner";
-                    if (net.Reply.Length > 0) rows.Add(new Row { Label = net.Reply });
+                    // Always there, so the rows below don't shift under the player's choice when an answer arrives.
+                    rows.Add(new Row { Label = net.Reply.Length > 0 ? net.Reply : "What you change here goes to the world's server" });
                     foreach (var asking in board.requests)
                     {
                         rows.Add(new Row { Label = $"Let {asking.name} in", Hint = "They asked to join. Saying yes makes them a member", Pick = () => net.Ask("approve", asking.id) });
@@ -495,26 +526,28 @@ namespace OpenTown
                         }
                         if (sent == board.world || net.Reply.Length > 0) sent = null;
                         rows.Add(new Row { Label = "World's name", Value = (name ?? sent ?? board.world) + (player.Typing ? "_" : ""), Pick = () => player.Edit("World's name", () => name ?? board.world, text => name = text, 40) });
-                        rows.Add(new Row
+                        // Each setting is turned to a new value here and sent only when selected, so a slip changes nothing.
+                        Row Dial(string label, string key, string now, Func<string, int, string> turn, Func<string, string> show, string hint = null)
                         {
-                            Label = "Who may come in", Value = board.access == "open" ? "Anyone, as a guest" : "Only those you let in",
-                            Change = by => net.Ask("set", "access", access[Turn(Array.IndexOf(access, board.access), by, 2, true)]),
-                        });
-                        var mode = keeping ?? board.characters;
-                        rows.Add(new Row
-                        {
-                            Label = "Characters", Value = (mode switch { "import" => "Brought once, then kept here", "bring" => "Each player's own", _ => "Kept by this world" }) + (mode != board.characters ? "    select to change" : ""),
-                            Hint = "Applies to players as they next come in",
-                            Change = by => keeping = modes[Turn(Math.Max(0, Array.IndexOf(modes, mode)), by, 3, true)],
-                            Pick = () =>
+                            var want = staged.TryGetValue(key, out var chosen) ? chosen : now;
+                            return new Row
                             {
-                                if (mode != board.characters) net.Ask("set", "characters", mode);
-                                keeping = null;
-                            },
-                        });
-                        rows.Add(new Row { Label = "Players at once", Value = $"{board.max_players}", Change = by => net.Ask("set", "max_players", $"{Math.Clamp(board.max_players + by, 1, Game.MaxPlayers)}") });
-                        rows.Add(new Row { Label = "People on foot", Value = $"{board.walkers}", Hint = "Takes effect when the town restarts", Change = by => net.Ask("set", "walkers", $"{Math.Clamp(board.walkers + by * 10, 0, 200)}") });
-                        rows.Add(new Row { Label = "Traffic", Value = $"{board.drivers}", Hint = "Takes effect when the town restarts", Change = by => net.Ask("set", "drivers", $"{Math.Clamp(board.drivers + by * 2, 0, 24)}") });
+                                Label = label, Value = show(want) + (want != now ? "    select to change" : ""), Hint = hint,
+                                Change = by => staged[key] = turn(want, by),
+                                Pick = () =>
+                                {
+                                    if (want != now) net.Ask("set", key, want);
+                                    staged.Remove(key);
+                                },
+                            };
+                        }
+                        string Step(string value, int by, int size, int low, int high) => $"{Math.Clamp((int.TryParse(value, out var number) ? number : low) + by * size, low, high)}";
+                        rows.Add(Dial("Who may come in", "access", board.access, (value, by) => access[Turn(Math.Max(0, Array.IndexOf(access, value)), by, 2, true)], value => value == "open" ? "Anyone, as a guest" : "Only those you let in"));
+                        rows.Add(Dial("Characters", "characters", board.characters, (value, by) => modes[Turn(Math.Max(0, Array.IndexOf(modes, value)), by, 3, true)],
+                            value => value switch { "import" => "Brought once, then kept here", "bring" => "Each player's own", _ => "Kept by this world" }, "Applies to players as they next come in"));
+                        rows.Add(Dial("Players at once", "max_players", $"{board.max_players}", (value, by) => Step(value, by, 1, 1, Game.MaxPlayers), value => value));
+                        rows.Add(Dial("People on foot", "walkers", $"{board.walkers}", (value, by) => Step(value, by, 10, 0, 200), value => value, "Takes effect when the town restarts"));
+                        rows.Add(Dial("Traffic", "drivers", $"{board.drivers}", (value, by) => Step(value, by, 2, 0, 24), value => value, "Takes effect when the town restarts"));
                         rows.Add(new Row { Label = "Back up now", Hint = "Keep a copy of everyone's characters and the settings on the server", Pick = () => net.Ask("backup") });
                         rows.Add(new Row
                         {

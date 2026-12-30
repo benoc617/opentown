@@ -1801,6 +1801,27 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
+        public IEnumerator ALongMenuScrollsAndTheChoiceStaysOnItsRowWhenOthersArrive()
+        {
+            var player = game.Players[0];
+            var names = Enumerable.Range(0, 40).Select(number => $"Row {number}").ToList();
+            player.Open(new Panel { Title = "Many", Rows = () => names.Select(name => new Row { Label = name, Pick = () => { } }).ToList() });
+            // More rows than fit: the chosen one and its neighbours show, between an arrow up and an arrow down.
+            var top = player.Slots(names.Count, 720);
+            player.Panel.Choice = 39;
+            var bottom = player.Slots(names.Count, 720);
+            Assert.That((top.Count < 40, top[0], top[1], top[^1], bottom[^2], bottom.Count == top.Count), Is.EqualTo((true, Player.Up, 0, Player.Down, 39, true)));
+
+            // A row arriving above the chosen one doesn't move the choice onto a different row.
+            player.Panel.Choice = 5;
+            yield return Tap(keys.sKey);
+            names.Insert(0, "Someone wants to join");
+            yield return null;
+            yield return null;
+            Assert.That(player.Panel.Rows()[player.Panel.Choice].Label, Is.EqualTo("Row 6"));
+        }
+
+        [UnityTest]
         public IEnumerator AWorldIsForgottenByItsRowsOwnButtonPressedTwice()
         {
             var player = game.Players[0];
