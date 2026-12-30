@@ -20,7 +20,7 @@ namespace OpenTown
         public static int Port = DefaultPort;
         static int BeaconPort => Port + 1;
         /// Goes up whenever what is sent changes, so two builds that would misread each other don't try.
-        public const int Version = 17;
+        public const int Version = 18;
         public const byte Hello = 1, Welcome = 2, Refuse = 3, Input = 4, State = 5, Save = 6, SoundMessage = 7;
         /// A world server's messages: a device asks to come in, the server tells the town to admit them, and
         /// the device is told who it is there. See docs/vworld.md.
@@ -509,6 +509,9 @@ namespace OpenTown
         {
             var layout = game.Layout;
             writer.Write(layout.Signals.Clock);
+            var fires = game.Missions.Fires;
+            writer.Write((byte)fires.Count);
+            foreach (var fire in fires) writer.Put(fire);
             foreach (var home in layout.Homes)
                 writer.Write((byte)HomeUpgrades.All.Sum(upgrade => home.Owns(upgrade) ? 1 << (int)upgrade : 0));
             writer.Write((ushort)game.CashIds.Count);
@@ -747,6 +750,9 @@ namespace OpenTown
         {
             var layout = game.Layout;
             layout.Signals.Clock = reader.ReadSingle();
+            var fires = new List<Vector3>();
+            for (var fire = reader.ReadByte(); fire > 0; fire--) fires.Add(reader.Point());
+            game.Missions.Show(fires);
             foreach (var home in layout.Homes)
             {
                 var owned = reader.ReadByte();

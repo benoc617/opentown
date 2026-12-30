@@ -11,7 +11,7 @@ using UnityEngine.TestTools.Utils;
 
 namespace OpenTown.Tests
 {
-    public class GameplayTests : InputTestFixture
+    public partial class GameplayTests : InputTestFixture
     {
         /// What a car or bicycle starts with; trucks and motorcycles differ.
         const float StandardHealth = 100;
@@ -677,8 +677,39 @@ namespace OpenTown.Tests
             yield return null;
             Release(mouse.leftButton, queueEventOnly: true);
             yield return null;
-            Assert.That(player.MapOpen, Is.False);
+            Assert.That(player.MapOpen, Is.True);
             Assert.That(player.Destination.Value, Is.EqualTo(store).Using(new Vector3EqualityComparer(3)));
+        }
+
+        [UnityTest]
+        public IEnumerator OnATouchscreenTheMapIsOnlyTouched()
+        {
+            InputSystem.AddDevice<Touchscreen>();
+            var player = game.Players[0];
+            IEnumerator Touch(int finger, Vector2 at, Vector2? to = null)
+            {
+                BeginTouch(finger, at, queueEventOnly: true);
+                yield return null;
+                if (to is { } slid) MoveTouch(finger, slid, queueEventOnly: true);
+                yield return new WaitForSeconds(to == null ? 0 : 0.4f);
+                EndTouch(finger, to ?? at, queueEventOnly: true);
+                yield return null;
+            }
+            yield return Touch(1, TouchPad.Area(TouchPad.Button.Map).center);
+            yield return null;
+            // A touch on the map chooses that place and leaves the map up; a second touch chooses again.
+            var (store, market) = (game.Layout.Store, game.Layout.FishMarket.SellSpot);
+            yield return Touch(2, player.MapScreenPoint(store));
+            var first = (player.MapOpen, Vector3.Distance(player.Destination ?? default, store) < 4);
+            yield return Touch(3, player.MapScreenPoint(market));
+            var second = (player.MapOpen, Vector3.Distance(player.Destination ?? default, market) < 4);
+            // A thumb dragged where the stick would be moves nothing; the Map button puts the map away.
+            var cursor = player.MapCursor;
+            var thumb = new Vector2(Screen.width * 0.08f, Screen.height * 0.12f);
+            yield return Touch(4, thumb, thumb + Vector2.up * TouchPad.StickRadius);
+            var held = Vector3.Distance(player.MapCursor, player.MapPoint(thumb) ?? cursor) < 1 || player.MapCursor == cursor;
+            yield return Touch(5, TouchPad.Area(TouchPad.Button.Map).center);
+            Assert.That((first, second, held, player.MapOpen), Is.EqualTo(((true, true), (true, true), true, false)));
         }
 
         [UnityTest]
@@ -719,6 +750,21 @@ namespace OpenTown.Tests
             yield return Hold(keys.wKey, 2);
             Assert.That((stopped, hit?.Split(' ')[0], other.transform.position.x > 116, other.LastCrash, other.Health == other.MaxHealth, string.Join(",", posts.Select(post => post.name.Split(' ')[0]).Distinct().OrderBy(name => name))),
                 Is.EqualTo((true, "StreetLamp", true, (string)null, true, "Bin,Hydrant,StreetLamp")));
+        }
+
+        [UnityTest]
+        public IEnumerator ABalloonBurstsOnAVehicleInItsWay()
+        {
+            var player = game.Players[0];
+            player.Teleport(openRoad, 0);
+            var car = Parked(VehicleKind.Car);
+            car.Place(openRoad + Vector3.forward * 5, 90);
+            yield return null;
+            // Thrown as a player throws it, it would come down about 17 m on: well past a car this close.
+            var since = Time.time;
+            Effect.Lob(game, player, player.transform.position + Vector3.up * 1.4f + Vector3.forward * 0.5f, Vector3.forward * 14 + Vector3.up * 5);
+            yield return new WaitForSeconds(1);
+            Assert.That((game.Missions.Soaked(car.transform.position, since), game.Missions.Soaked(openRoad + Vector3.forward * 17, since)), Is.EqualTo((true, false)));
         }
 
         [UnityTest]
@@ -1043,7 +1089,10 @@ namespace OpenTown.Tests
             yield return Tap(keys.spaceKey);
             yield return Tap(keys.spaceKey);
             yield return Tap(keys.enterKey);
-            Assert.That((player.MapOpen, player.Destination), Is.EqualTo((false, (Vector3?)store)));
+            // The map stays up to show the route until the key that opened it is pressed again.
+            Assert.That((player.MapOpen, player.Destination), Is.EqualTo((true, (Vector3?)store)));
+            yield return Tap(keys.mKey);
+            Assert.That(player.MapOpen, Is.False);
             Assert.That((player.Route[^1], player.Route.Count > 3), Is.EqualTo((store, true)));
 
             player.Teleport(store + Vector3.right * 3, 0);
@@ -1465,7 +1514,7 @@ namespace OpenTown.Tests
             Assert.That((player.Uses, player.Says("keys", "pad", "touch")), Is.EqualTo((Device.Keys, "keys")));
         }
 
-        [UnityTest, Category("Slow")]
+        [UnityTest, Category("Slow"), Category("Network")]
         public IEnumerator AnotherDeviceJoinsAndPlaysInTheSameTown()
         {
             var car = Parked(VehicleKind.Car);
@@ -1483,6 +1532,13 @@ namespace OpenTown.Tests
             // Road vehicles all show up; the rowboats moored far off are only sent once someone is near them.
             Assert.That(device.Vehicles.Where(v => !v.Floats).Select(v => v.Kind), Is.EquivalentTo(game.Vehicles.Where(v => !v.Floats).Select(v => v.Kind)));
             Assert.That(device.Vehicles.Any(v => v.Kind == VehicleKind.Car && Vector3.Distance(v.transform.position, car.transform.position) < 0.5f));
+            // A mission's fire on the host burns on the device too, and goes out there when it is put out.
+            var fire = game.Missions.Light(openRoad + new Vector3(8, 0, 8));
+            yield return new WaitForSeconds(0.3f);
+            var lit = device.Layout.Moving.GetComponentsInChildren<Blaze>().Length;
+            Object.Destroy(fire);
+            yield return new WaitForSeconds(0.3f);
+            Assert.That((lit, device.Layout.Moving.GetComponentsInChildren<Blaze>().Length), Is.EqualTo((1, 0)));
 
             // Its keys walk its player in the host's town, and its copy follows.
             var start = guest.transform.position;
@@ -1511,7 +1567,7 @@ namespace OpenTown.Tests
             void LateUpdate() => Each?.Invoke();
         }
 
-        [UnityTest, Category("Slow")]
+        [UnityTest, Category("Slow"), Category("Network")]
         public IEnumerator AJoinedDriversCameraMovesAsOneWithTheirCar()
         {
             var car = Parked(VehicleKind.Car);
@@ -1591,7 +1647,7 @@ namespace OpenTown.Tests
             Assert.That((player.Panel, player.Look.Name, player.Cash, player.Message), Is.EqualTo(((Panel)null, "Robin", 77, "The game you were in has ended")));
         }
 
-        [UnityTest]
+        [UnityTest, Category("Network")]
         public IEnumerator TheGraphicsRowTurnsTheEffectsDownAndUp()
         {
             var kept = Picture.Chosen;
@@ -1623,7 +1679,7 @@ namespace OpenTown.Tests
             Assert.That(Wall(new Vector3(-122, 2, -665), Vector3.left), Is.EqualTo(-129.6f).Within(0.3f));
         }
 
-        [UnityTest]
+        [UnityTest, Category("Network")]
         public IEnumerator TheGameMenuOpensFromItsButtonAndItsKey()
         {
             var player = game.Players[0];
@@ -1771,7 +1827,7 @@ namespace OpenTown.Tests
 
         static readonly System.Func<string, string, System.Func<(int status, string body)?>> asked = Waker.Ask;
 
-        [UnityTest]
+        [UnityTest, Category("Network")]
         public IEnumerator ASleepingWorldIsWokenAndThenJoinedWhereItSaysItIs()
         {
             var door = Session.Port + 11;
@@ -1816,7 +1872,7 @@ namespace OpenTown.Tests
             }
         }
 
-        [UnityTest]
+        [UnityTest, Category("Network")]
         public IEnumerator AWorldThatWillNotWakeSaysWhyAndOffersAnotherTry()
         {
             var link = Worlds.Link("sleepy.example.com:47600", tls: false, wake: "https://wake.example.com/", key: "wrong");
@@ -1912,7 +1968,7 @@ namespace OpenTown.Tests
             }
         }
 
-        [UnityTest]
+        [UnityTest, Category("Network")]
         public IEnumerator ADeviceThatSendsNonsenseIsDroppedAndTheTownCarriesOn()
         {
             game.Net.Host(true);
@@ -1943,7 +1999,7 @@ namespace OpenTown.Tests
             foreach (var device in crowd.Append(honest).Append(poisoner).Append(flooder)) device.Close();
         }
 
-        [UnityTest]
+        [UnityTest, Category("Network")]
         public IEnumerator APassengerIsSetDownWhenTheVehiclesOwnerLeaves()
         {
             game.Net.Host(true);
@@ -1978,7 +2034,7 @@ namespace OpenTown.Tests
             Assert.That(player.Panel.Rows()[player.Panel.Choice].Label, Is.EqualTo("Row 6"));
         }
 
-        [UnityTest]
+        [UnityTest, Category("Network")]
         public IEnumerator AWorldIsForgottenByItsRowsOwnButtonPressedTwice()
         {
             var player = game.Players[0];
@@ -2071,7 +2127,7 @@ namespace OpenTown.Tests
                 Is.EqualTo("opentown://play.example.com:47600/?fp=bb&wake=https%3A%2F%2Fwake.example.com%2F&key=k1"));
         }
 
-        [UnityTest]
+        [UnityTest, Category("Network")]
         public IEnumerator GameCenterSaysWhoIsJoiningAndAnOwnerAnswersThoseWhoAsk()
         {
             var door = Session.Port + 9;
@@ -2164,7 +2220,7 @@ namespace OpenTown.Tests
             }
         }
 
-        [UnityTest, Category("Slow")]
+        [UnityTest, Category("Slow"), Category("Network")]
         public IEnumerator AWorldServersTownAdmitsWhoTheServerSendsIn()
         {
             Assert.That(new[] { Worlds.Parse("Play.Example.com"), Worlds.Parse("opentown://play.example.com:4000/?fp=AB12&invite=ABCDE-FGHJK&tls=off"), Worlds.Parse("not a host!") },
@@ -2364,7 +2420,7 @@ namespace OpenTown.Tests
             yield return Tap(keys.enterKey);
             Assert.That((player.Panel, missions.Current(player)?.Id, player.Destination), Is.EqualTo(((Panel)null, "bearings", (Vector3?)game.Layout.Store)));
             Assert.That((player.Status, player.Brief.Split('\n')[0], player.Brief.Split('\n')[2]),
-                Is.EqualTo(("Getting your bearings: step 1 of 5", "GETTING YOUR BEARINGS", "Give it up at the notice board.")));
+                Is.EqualTo(("Getting your bearings: step 1 of 5", "GETTING YOUR BEARINGS", "To quit this mission, go back to a notice board.")));
 
             // Each place visited moves it on to the next; the last pays out and opens the second mission.
             foreach (var place in new[] { game.Layout.Store, game.Layout.ToyCounter, game.Layout.AutoShop.Bay, game.Layout.FishMarket.SellSpot, missions.Board })
@@ -2607,7 +2663,7 @@ namespace OpenTown.Tests
             }
         }
 
-        [UnityTest]
+        [UnityTest, Category("Network")]
         public IEnumerator AFullTownTurnsANewcomerAway()
         {
             // Four gamepads fill the four homes.

@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -14,6 +15,14 @@ namespace OpenTown
         public Func<Player, bool> Done;
         /// Run once as the step begins, to hand something over or set the scene.
         public Action<Player> Begin;
+        /// Where the marker should be now, for a step whose goal moves or is one of several.
+        public Func<Player, Vector3?> Follow;
+        /// Why the mission has just been lost, or null while it hasn't.
+        public Func<Player, string> Failed;
+        /// What this step adds to the reward at the end, or takes off it.
+        public Func<Player, int> Adjust;
+        /// Run if the mission is lost or given up during this step, to take back what only it had a use for.
+        public Action<Player> Cancel;
     }
 
     /// A mission as written: a name, what it pays, and the steps, made afresh each time it is taken on.
@@ -43,7 +52,7 @@ namespace OpenTown
             public Mission Mission;
             public List<Step> Steps;
             public int At = -1;
-            public float EndsAt;
+            public float EndsAt, GuidedAt;
             /// Whatever was brought in for this mission and should go when it ends.
             public readonly List<UnityEngine.Object> Props = new();
         }
@@ -118,9 +127,10 @@ namespace OpenTown
         {
             if (++run.At >= run.Steps.Count)
             {
-                player.Earn(run.Mission.Reward);
+                var pay = Mathf.Max(0, run.Mission.Reward + run.Steps.Sum(step => step.Adjust?.Invoke(player) ?? 0));
+                player.Earn(pay);
                 if (!player.Finished.Contains(run.Mission.Id)) player.Finished.Add(run.Mission.Id);
-                End(player, $"Mission complete: ${run.Mission.Reward}");
+                End(player, $"Mission complete: ${pay}");
                 Sound.Play(Sfx.Ding, player.transform.position);
                 return;
             }
@@ -136,12 +146,22 @@ namespace OpenTown
             foreach (var prop in run.Props.Where(prop => prop != null))
             {
                 // Someone brought in to wait goes on their way; a vehicle that was lent is taken back unless it is in use.
-                if (prop is Npc guest) guest.Waiting = false;
+                // Anyone up on a roof would walk off the edge, so they stay put a while and then are gone.
+                if (prop is Npc guest && guest.transform.position.y > 2) StartCoroutine(SeeOff(guest));
+                else if (prop is Npc walker) (walker.Waiting, _) = (false, Stroll(walker));
                 else if (prop is Vehicle lent && lent.Driver == null) game.Forget(lent);
+                else if (prop is GameObject scenery) Destroy(scenery);
             }
             if (player == null) return;
+            if (run.At < run.Steps.Count) run.Steps[run.At].Cancel?.Invoke(player);
             player.Dismiss(this);
             player.Say(news);
+        }
+
+        IEnumerator SeeOff(Npc guest)
+        {
+            yield return new WaitForSeconds(game.VanishAfter);
+            if (guest != null) game.Retire(guest);
         }
 
         void Update()
@@ -161,8 +181,18 @@ namespace OpenTown
                     continue;
                 }
                 var step = run.Steps[run.At];
+                if (step.Failed?.Invoke(player) is { } why)
+                {
+                    End(player, $"Mission failed: {why}");
+                    continue;
+                }
+                if (step.Follow != null && Time.time > run.GuidedAt && step.Follow(player) is { } goal)
+                {
+                    run.GuidedAt = Time.time + 2;
+                    player.Guide(goal);
+                }
                 // A fare, shift or round the player takes on meanwhile is shown in its place.
-                player.Instruct(this, run.Mission.Title, step.Text, "Give it up at the notice board.", $"step {run.At + 1} of {run.Steps.Count}", run.EndsAt, yields: true);
+                player.Instruct(this, run.Mission.Title, step.Text, "To quit this mission, go back to a notice board.", $"step {run.At + 1} of {run.Steps.Count}", run.EndsAt, yields: true);
                 if (step.Done(player))
                 {
                     Sound.Play(Sfx.Coins, player.transform.position);
@@ -189,11 +219,64 @@ namespace OpenTown
                         player.Open(null);
                     },
                 }).ToList();
-                if (Current(player) != null) rows.Add(new Row { Label = "Give up the mission in hand", Pick = () => Abandon(player) });
+                if (Current(player) != null) rows.Add(new Row { Label = "Quit the mission in hand", Pick = () => Abandon(player) });
                 rows.Add(new Row { Label = "Close", Pick = () => player.Open(null) });
                 return rows;
             },
         };
+
+        static bool Stroll(Npc guest)
+        {
+            guest.Run(1.8f);
+            return true;
+        }
+
+        readonly List<(Vector3 at, float when)> splashes = new();
+
+        /// Told of every water balloon that bursts, for the missions that are about soaking something.
+        public void Splash(Vector3 at)
+        {
+            if (splashes.Count > 40) splashes.RemoveAt(0);
+            splashes.Add((at, Time.time));
+        }
+
+        public bool Soaked(Vector3 place, float since) => splashes.Any(splash => splash.when >= since && Vector3.Distance(Vector3.ProjectOnPlane(splash.at - place, Vector3.up), Vector3.zero) < 4);
+
+        readonly List<Transform> alight = new();
+        readonly List<Blaze> shown = new();
+
+        /// Where a mission's fires are burning, for the devices that only watch this town.
+        public List<Vector3> Fires => alight.Where(fire => fire != null).Take(MostFires).Select(fire => fire.position).ToList();
+        const int MostFires = 8;
+
+        /// Sets a bin alight at a place. Whoever lit it puts it out by destroying it.
+        public GameObject Light(Vector3 at)
+        {
+            var blaze = Build.Group(game.Layout.Moving, "Fire").gameObject;
+            blaze.transform.position = at;
+            alight.Add(blaze.transform);
+            if (!Props.Unseen) blaze.AddComponent<Blaze>();
+            return blaze;
+        }
+
+        /// On a joined device: lights the fires the host says are burning and puts out the rest.
+        public void Show(List<Vector3> fires)
+        {
+            foreach (var gone in shown.Where(blaze => !fires.Any(fire => Vector3.Distance(fire, blaze.transform.position) < 0.5f)).ToList())
+            {
+                shown.Remove(gone);
+                Destroy(gone.gameObject);
+            }
+            foreach (var fire in fires.Take(MostFires).Where(fire => !shown.Any(blaze => Vector3.Distance(fire, blaze.transform.position) < 0.5f)))
+            {
+                var blaze = Build.Group(game.Layout.Moving, "Fire").gameObject.AddComponent<Blaze>();
+                blaze.transform.position = fire;
+                shown.Add(blaze);
+            }
+        }
+
+        /// Whether a balloon in the air has met a fire. It bursts there rather than sailing over it.
+        public bool Ablaze(Vector3 at) => alight.Any(fire => fire != null && at.y - fire.position.y < 4 && Vector3.ProjectOnPlane(at - fire.position, Vector3.up).magnitude < 1.5f);
 
         static bool Near(Player player, Vector3 place, float within = Arrive) => Vector3.Distance(player.transform.position, place) < within;
 
@@ -311,10 +394,340 @@ namespace OpenTown
                     },
                 },
             };
+            written.AddRange(More());
             // On the board each mission opens when the one before it is done; then come the heist's own.
             for (var place = 1; place < written.Count; place++) written[place].Needs = written[place - 1].Id;
             written.AddRange(game.Layout.Heist.Write());
             return written;
+        }
+
+        /// The second run of board missions, which lean on the subway, the roofs, the three waters and the traffic.
+        List<Mission> More()
+        {
+            var layout = game.Layout;
+            var roads = layout.Roads;
+            Vector3 Kerb(Vector3 near) => roads.Walk[roads.NearestWalk(near)].At;
+            // The near-side lane of the road beside a place, and the heading traffic has there.
+            (Vector3 at, float heading) Parking(Vector3 near)
+            {
+                var (road, a, b) = roads.NearestRoad(near);
+                var aside = Vector3.ProjectOnPlane(near - road, Vector3.up).normalized;
+                return (road + aside * roads.LaneOn(a, b), Quaternion.LookRotation(Vector3.Cross(aside, Vector3.up)).eulerAngles.y);
+            }
+            static void Balloons(Player player, int count)
+            {
+                player.Pack.Add(Item.Balloon, count);
+                if (player.Pack.HandFree) player.Pack.Take(Item.Balloon);
+            }
+            static string RoomFor(Player player, int count, string what) => player.Pack.Packed + count > Inventory.Capacity ? $"Make room in your backpack for {what} first" : null;
+
+            return new List<Mission>
+            {
+                new()
+                {
+                    Id = "lostfound", Title = "Lost and found", Reward = 400, Pitch = "A traveller left a suitcase somewhere on the subway. Find it and take it back to them.",
+                    Refuse = player => player.Pack.HasRoom ? null : "Free a hand for the suitcase first",
+                    Steps = (town, _) =>
+                    {
+                        var stations = layout.Subway.Stations;
+                        var door = Kerb(layout.Cafe.StartSpot);
+                        Npc owner = null;
+                        return new List<Step>
+                        {
+                            Visit($"Look for the suitcase at {stations[0].name} station.", stations[0].at),
+                            Visit($"Not here. Try {stations[^1].name} station: a ride is ${Subway.Fare}.", stations[^1].at),
+                            Visit($"Not here either. Try {stations[1].name} station.", stations[1].at),
+                            new()
+                            {
+                                Text = "There it is. Carry the suitcase to its owner, waiting outside the café.", Marker = door,
+                                Begin = player =>
+                                {
+                                    player.Pack.Receive(Item.Suitcase);
+                                    owner = Lend(player, town.Summon(roads.NearestWalk(door), 411, waiting: true));
+                                },
+                                Done = player => owner != null && !player.Riding && Near(player, owner.transform.position, 4) && player.Pack.Spend(Item.Suitcase),
+                                Cancel = player => player.Pack.Spend(Item.Suitcase),
+                            },
+                        };
+                    },
+                },
+                new()
+                {
+                    Id = "catering", Title = "Special delivery", Reward = 700, Limit = 240, Pitch = "A party on a roof has ordered three pizzas. Get them up there before they go cold.",
+                    Refuse = player => RoomFor(player, 3, "three pizzas"),
+                    Steps = (town, _) =>
+                    {
+                        var diner = layout.Diner.StartSpot;
+                        var tower = layout.Towers.OrderBy(place => Vector3.Distance(place.Center, diner)).Skip(1).First();
+                        var guests = new List<Npc>();
+                        return new List<Step>
+                        {
+                            Visit("Collect the three pizzas from the diner.", diner),
+                            new()
+                            {
+                                Text = "Take the pizzas up to the roof of the tower marked (the stairs go all the way) and hand one to each guest by walking up to them.", Marker = tower.Center,
+                                Begin = player =>
+                                {
+                                    player.Pack.Add(Item.Pizza, 3);
+                                    for (var guest = 0; guest < 3; guest++)
+                                    {
+                                        var hungry = Lend(player, town.Summon(roads.NearestWalk(tower.Center), 520 + guest * 9, waiting: true));
+                                        hungry.Teleport(tower.Center + new Vector3(-5 + guest * 5, tower.RoofHeight + 0.2f, 6), 180);
+                                        guests.Add(hungry);
+                                    }
+                                },
+                                Done = player =>
+                                {
+                                    guests.RemoveAll(guest => guest == null || (Near(player, guest.transform.position, 3) && player.Pack.Spend(Item.Pizza)));
+                                    return guests.Count == 0;
+                                },
+                                // One for each guest still hungry, leaving any that belong to a delivery round.
+                                Cancel = player => guests.ForEach(_ => player.Pack.Spend(Item.Pizza)),
+                            },
+                        };
+                    },
+                },
+                new()
+                {
+                    Id = "dodger", Title = "Fare dodger", Reward = 600, Pitch = "A fare has run off from the taxi rank without paying. Catch them up and zap them. A zapper is lent if you have none.",
+                    Refuse = player => player.Pack.Has(Item.Zapper) || player.Pack.HasRoom ? null : "Free a hand for the zapper first",
+                    Steps = (town, _) =>
+                    {
+                        Npc dodger = null;
+                        return new List<Step>
+                        {
+                            new()
+                            {
+                                Text = "Chase the fare dodger and zap them, or catch them with a foam bat. They run: a bicycle helps.", Marker = layout.TaxiRank,
+                                Begin = player =>
+                                {
+                                    if (!player.Pack.Has(Item.Zapper)) player.Pack.Receive(Item.Zapper);
+                                    dodger = Lend(player, town.Summon(roads.NearestWalk(layout.TaxiRank), 613, waiting: false));
+                                    dodger.Run(5);
+                                },
+                                Follow = _ => dodger == null ? null : dodger.transform.position,
+                                Done = _ => dodger == null || dodger.Health < Character.MaxHealth,
+                            },
+                        };
+                    },
+                },
+                new()
+                {
+                    Id = "carwash", Title = "Car wash", Reward = 500, Limit = 240, Pitch = "Five filthy cars are parked round Central Square. Wash each with a water balloon before their owners come back.",
+                    Refuse = player => RoomFor(player, 8, "eight balloons"),
+                    Steps = (town, _) =>
+                    {
+                        var mud = new Color(0.36f, 0.29f, 0.2f);
+                        var square = layout.Subway.Stations[0].at;
+                        var lots = layout.District.Map.lots.OrderBy(lot => Vector3.Distance(new Vector3(lot.x, 0, lot.z), square)).Take(5).ToArray();
+                        var cars = new List<Vehicle>();
+                        var since = 0f;
+                        return new List<Step>
+                        {
+                            new()
+                            {
+                                Text = "Burst a water balloon on each of the five muddy cars in the parking lots. Throw from a few steps away, facing the car.", Marker = new Vector3(lots[0].x, 0, lots[0].z),
+                                Begin = player =>
+                                {
+                                    since = Time.time;
+                                    Balloons(player, 8);
+                                    foreach (var lot in lots) cars.Add(Lend(player, Vehicle.Spawn(town, VehicleKind.Car, new Vector3(lot.x, 0, lot.z), 0, mud)));
+                                },
+                                Follow = player => cars.Where(car => car != null).OrderBy(car => Vector3.Distance(car.transform.position, player.transform.position)).FirstOrDefault()?.transform.position,
+                                Done = _ =>
+                                {
+                                    foreach (var washed in cars.Where(car => car != null && Soaked(car.transform.position, since)).ToList())
+                                    {
+                                        washed.Repaint(0);
+                                        cars.Remove(washed);
+                                    }
+                                    return cars.Count == 0;
+                                },
+                            },
+                        };
+                    },
+                },
+                new()
+                {
+                    Id = "bigcatch", Title = "The big catch", Reward = 1000, Pitch = "The fish market wants the prize fish of all three waters: a tuna, a pike and a catfish. They don't bite often.",
+                    Steps = (_, _) =>
+                    {
+                        var market = layout.FishMarket.SellSpot;
+                        Step Catch(Item prize, int water, string where) => new()
+                        {
+                            Text = $"Catch a {Items.Name(prize).ToLower()} {where}. Keep casting: most of what bites will be something else.",
+                            Marker = layout.Sea.Areas.Where(area => area.Water == water).OrderBy(area => Vector3.Distance(area.Center, market)).First().Center,
+                            Begin = player =>
+                            {
+                                if (!player.Pack.Has(Item.FishingPole)) player.Pack.Receive(Item.FishingPole);
+                            },
+                            Done = player => player.Pack.Has(prize),
+                        };
+                        var prizes = new[] { Item.Tuna, Item.Pike, Item.Catfish };
+                        return new List<Step>
+                        {
+                            Catch(Item.Tuna, 0, "from the sea shore"), Catch(Item.Pike, 1, "from a river dock"), Catch(Item.Catfish, 2, "from the lake"),
+                            new()
+                            {
+                                Text = "Bring all three to the fish market.", Marker = market,
+                                Failed = player => prizes.All(player.Pack.Has) ? null : "one of the prize fish is gone",
+                                Done = player => !player.Riding && Near(player, market) && prizes.All(player.Pack.Spend),
+                            },
+                        };
+                    },
+                },
+                new()
+                {
+                    Id = "firedrill", Title = "Fire drill", Reward = 800, Limit = 300, Pitch = "The fire station is a driver short. Take the engine to three bins on fire and put each out with water balloons.",
+                    Refuse = player => RoomFor(player, 9, "nine balloons"),
+                    Steps = (town, _) =>
+                    {
+                        var station = layout.District.Map.buildings.First(building => building.name != null && building.name.Contains("Fire Station"));
+                        var (bay, facing) = Parking(new Vector3(station.x, 0, station.z));
+                        Vehicle engine = null;
+                        var since = 0f;
+                        Step Fire(string where, Vector3 near)
+                        {
+                            var at = Kerb(near);
+                            GameObject blaze = null;
+                            return new Step
+                            {
+                                Text = $"Drive the engine to the fire {where}, get out and burst water balloons on it.", Marker = at,
+                                Begin = player =>
+                                {
+                                    since = Time.time;
+                                    blaze = Lend(player, Light(at));
+                                },
+                                Failed = _ => engine != null && !engine.Operable ? "the engine is wrecked" : null,
+                                Done = _ =>
+                                {
+                                    // Balloons burst with the engine away don't count once it arrives.
+                                    if (engine == null || Vector3.Distance(engine.transform.position, at) > 30) since = Time.time;
+                                    else if (Soaked(at, since))
+                                    {
+                                        Destroy(blaze);
+                                        return true;
+                                    }
+                                    return false;
+                                },
+                            };
+                        }
+                        return new List<Step>
+                        {
+                            new()
+                            {
+                                Text = "Board the fire engine waiting outside the Lafayette Square fire station.", Marker = bay,
+                                Begin = player =>
+                                {
+                                    Balloons(player, 9);
+                                    engine = Lend(player, Vehicle.Spawn(town, VehicleKind.Truck, bay, facing, new Color(0.8f, 0.08f, 0.06f)));
+                                },
+                                Done = player => player.Vehicle == engine,
+                            },
+                            Fire("by the fish market", layout.FishMarket.SellSpot), Fire("by the vehicle store", layout.Store), Fire("by the park", Town.ParkCenter + new Vector3(0, 0, 40)),
+                        };
+                    },
+                },
+                new()
+                {
+                    Id = "rooftops", Title = "Roof to roof", Reward = 900, Pitch = "A window cleaner needs their bucket taken round three roofs. A helicopter is lent: set it down on each roof in turn.",
+                    Steps = (town, _) =>
+                    {
+                        var pad = Town.ParkCenter + new Vector3(12, 0, -16);
+                        Vehicle chopper = null;
+                        bool Landed(Player player, Vector3 at) => player.Vehicle == chopper && !chopper.Airborne && Mathf.Abs(chopper.Speed) < 1 && Vector3.Distance(chopper.transform.position, at) < 9;
+                        Step Roof(string which, Tower tower) => new()
+                        {
+                            Text = $"Fly to the {which} roof marked and set the helicopter down on it.", Marker = tower.Center,
+                            Failed = _ => chopper != null && !chopper.Operable ? "the helicopter is wrecked" : null,
+                            Done = player => Landed(player, tower.Center + Vector3.up * tower.RoofHeight),
+                        };
+                        var towers = layout.Towers.OrderBy(tower => Vector3.Distance(tower.Center, pad)).ToList();
+                        return new List<Step>
+                        {
+                            new()
+                            {
+                                Text = "Board the helicopter waiting in the park.", Marker = pad,
+                                Begin = player => chopper = Lend(player, Vehicle.Spawn(town, VehicleKind.Helicopter, pad, 0)),
+                                Done = player => player.Vehicle == chopper,
+                            },
+                            Roof("first", towers[0]), Roof("second", towers[towers.Count / 2]), Roof("third", towers[^1]),
+                            new()
+                            {
+                                Text = "Bring the helicopter back to the park and land.", Marker = pad,
+                                Failed = _ => chopper != null && !chopper.Operable ? "the helicopter is wrecked" : null,
+                                Done = player => Landed(player, pad),
+                            },
+                        };
+                    },
+                },
+                new()
+                {
+                    Id = "rushhour", Title = "Rush hour", Reward = 800, Limit = 300, Pitch = "A nervous councillor must get from City Hall to Old Town's plaza through the traffic. Every crash on the way takes $100 off your pay.",
+                    Steps = (town, _) =>
+                    {
+                        var hall = layout.District.Map.buildings.First(building => building.kind == "cityhall");
+                        // City Hall stands east of Massachusetts Avenue.
+                        var (start, north) = Parking(new Vector3(Town.RoadLines[0] + RoadGraph.HalfWidth, 0, hall.z));
+                        Vehicle car = null;
+                        var before = 0;
+                        return new List<Step>
+                        {
+                            new()
+                            {
+                                Text = "Board the councillor's car waiting outside City Hall.", Marker = start,
+                                Begin = player => car = Lend(player, Vehicle.Spawn(town, VehicleKind.Car, start, north, new Color(0.1f, 0.1f, 0.12f))),
+                                Done = player => player.Vehicle == car,
+                            },
+                            new()
+                            {
+                                Text = "Drive to the plaza in Old Town and stop. Every crash takes $100 off your pay.", Marker = OldTown.Plaza,
+                                Failed = _ => car != null && !car.Operable ? "the councillor's car is wrecked" : null,
+                                // Knocks taken while it waited aren't the driver's.
+                                Begin = _ => before = car.Crashes,
+                                Adjust = _ => car == null ? 0 : -100 * (car.Crashes - before),
+                                Done = player => player.Vehicle == car && Mathf.Abs(car.Speed) < 1 && Near(player, OldTown.Plaza, 30),
+                            },
+                        };
+                    },
+                },
+            };
+        }
+    }
+
+    /// A bin on fire: flames that lick and smoke that climbs, made of primitives.
+    public class Blaze : MonoBehaviour
+    {
+        const int Flames = 7, Puffs = 6;
+        readonly Transform[] flames = new Transform[Flames], puffs = new Transform[Puffs];
+
+        void Start()
+        {
+            Color bin = new(0.16f, 0.3f, 0.2f), rim = new(0.08f, 0.1f, 0.09f);
+            Build.Part(transform, PrimitiveType.Cylinder, Vector3.up * 0.55f, new Vector3(0.9f, 0.55f, 0.9f), bin);
+            Build.Part(transform, PrimitiveType.Cylinder, Vector3.up * 1.1f, new Vector3(1, 0.05f, 1), rim);
+            for (var i = 0; i < Flames; i++)
+                flames[i] = Build.Part(transform, PrimitiveType.Sphere, Vector3.zero, Vector3.zero, Color.Lerp(new Color(1, 0.25f, 0.03f), new Color(1, 0.85f, 0.15f), i % 3 / 2f)).transform;
+            for (var i = 0; i < Puffs; i++) puffs[i] = Build.Part(transform, PrimitiveType.Sphere, Vector3.zero, Vector3.zero, new Color(0.38f, 0.37f, 0.36f)).transform;
+        }
+
+        void Update()
+        {
+            for (var i = 0; i < Flames; i++)
+            {
+                // The first stands tall in the middle; the rest ring it.
+                var lick = 0.75f + Mathf.PerlinNoise(Time.time * 4, i * 7.3f) * 0.6f;
+                var tall = (i == 0 ? 1.8f : 1) * lick;
+                var round = i == 0 ? Vector3.zero : Quaternion.Euler(0, i * 60, 0) * Vector3.forward * 0.32f;
+                flames[i].localPosition = round + Vector3.up * (1.05f + tall * 0.4f);
+                flames[i].localScale = new Vector3(0.36f, tall, 0.36f);
+            }
+            for (var i = 0; i < Puffs; i++)
+            {
+                var age = Mathf.Repeat(Time.time * 0.35f + i / (float)Puffs, 1);
+                puffs[i].localPosition = new Vector3(Mathf.Sin(i * 2.1f) * 0.6f * age, 2.6f + age * 4.5f, Mathf.Cos(i * 1.7f) * 0.4f * age);
+                puffs[i].localScale = Vector3.one * (Mathf.Sin(age * Mathf.PI) * 1.5f);
+            }
         }
     }
 }

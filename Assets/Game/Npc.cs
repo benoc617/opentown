@@ -32,6 +32,9 @@ namespace OpenTown
         /// Standing where they are until told otherwise, as someone waiting for a taxi does.
         public bool Waiting { get; set; }
 
+        /// Sets how fast this person goes along the sidewalk, in metres a second: a stroll is under two.
+        public void Run(float speed) => pace = speed;
+
         RoadGraph Roads => game.Layout.Roads;
 
         static int WalkStart(Game game, int index) => index * 7 % game.Layout.Roads.Walk.Count;

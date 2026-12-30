@@ -29,6 +29,21 @@ fifteen seconds, so a join that never comes fails its test and does not hang the
 
 The server's own tests are separate and take about twenty seconds: `make -C Server test`.
 
+### In parallel
+
+```bash
+Tools/test_parallel.sh 3                                 # shards; 4 if not given
+Tools/test_parallel.sh 3 -- -testCategory '!Slow'        # further arguments go to `unity test`
+```
+
+Each shard runs on its own copy of the project in `Builds/test-shards/N`, with its own logs. The first
+run clones `Library`; later runs keep it. Delete the folder to start afresh. Tests that open a port
+carry `[Category("Network")]` and run in turn in shard 1; the rest are shared out by how long they took
+last time. It exits non-zero if a test fails, a shard writes no results, or a test is not run.
+
+On a 12-core Mac with 18 GB, with other work going on, three shards took about 2 min 15 s against six
+minutes or more in one editor. Four were no faster. Each editor uses about 1 GB.
+
 ## Mac
 
 ```bash

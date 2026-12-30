@@ -33,6 +33,8 @@ namespace OpenTown
         public Controls Input { get; set; }
         public float Speed { get; private set; }
         public bool Airborne { get; private set; }
+        /// How many times this vehicle has hit something hard enough to count, for whoever is keeping score.
+        public int Crashes { get; private set; }
         public bool Flies => Spec.Flies;
         public bool ShowsRider => Spec.ShowsRider;
         public bool Destructible => Spec.Destructible;
@@ -191,12 +193,19 @@ namespace OpenTown
             // Coming down onto a surface is forgiven far more than running into one.
             var spare = collision.contactCount > 0 && collision.GetContact(0).normal.y > 0.7f ? LandingSpeed : CrashSpeed;
             if (collision.collider is CharacterController || impact <= spare) return;
-            LastCrash = $"{collision.collider.name} at {collision.GetContact(0).point:0.0}, normal {collision.GetContact(0).normal:0.00}, {impact:0} m/s";
-            Sound.Play(Sfx.Crash, transform.position, impact / 20);
+            Crash(impact - spare, $"{collision.collider.name} at {collision.GetContact(0).point:0.0}, normal {collision.GetContact(0).normal:0.00}, {impact:0} m/s");
+        }
+
+        /// A crash that many metres a second harder than the vehicle shrugs off: counted, heard and paid for.
+        public void Crash(float excess, string what)
+        {
+            Crashes++;
+            LastCrash = what;
+            Sound.Play(Sfx.Crash, transform.position, excess / 20);
             // Nothing protects someone on a bicycle or motorcycle: a crash pitches them over the handlebars.
             if (ShowsRider && !Floats && Driver != null)
-                Driver.Unseat((impact - spare) * RiderDamage, transform.forward * (impact * 0.6f) + Vector3.up * 5);
-            Damage((impact - spare) * CrashDamage);
+                Driver.Unseat(excess * RiderDamage, transform.forward * (excess * 0.6f) + Vector3.up * 5);
+            Damage(excess * CrashDamage);
         }
 
         /// A clear spot beside the vehicle, or on top of it when both sides are blocked.

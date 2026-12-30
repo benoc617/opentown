@@ -84,6 +84,7 @@ namespace OpenTown
         readonly Dictionary<Item, Transform>[] hands = { new(), new() };
         Vector3 castFrom;
         Vector2 lastPointer;
+        Vector3? lastAim;
         string message;
         float yaw, pitch = 20, routeAge, biteAt, messageUntil;
         int landmark;
@@ -304,8 +305,10 @@ namespace OpenTown
         /// Map controls: move the cursor, step through landmarks, set or clear the destination.
         void Browse(Controls controls)
         {
-            // The map is turned to the player's view, so the stick moves the cursor relative to that.
-            var cursor = MapCursor + Quaternion.Euler(0, yaw, 0) * new Vector3(controls.Move.x, 0, controls.Move.y) * (CursorSpeed * Time.unscaledDeltaTime);
+            // The map is turned to the player's view, so the stick moves the cursor relative to that. On a
+            // touchscreen the map is only ever touched: a thumb resting on it must not drag the cursor off.
+            var steer = Uses == Device.Touch ? Vector2.zero : controls.Move;
+            var cursor = MapCursor + Quaternion.Euler(0, yaw, 0) * new Vector3(steer.x, 0, steer.y) * (CursorSpeed * Time.unscaledDeltaTime);
             if (controls.Next)
             {
                 // Home first, then the town's landmarks in turn.
@@ -316,15 +319,17 @@ namespace OpenTown
             // Moving the mouse over the map takes the cursor with it; a click there counts as choosing.
             // Someone on another device can't be pointing at this one's screen; they say where they mean.
             var pointed = Remote != null ? controls.Aim : map.WorldAt(controls.Pointer);
-            if (pointed is { } under && controls.Pointer != lastPointer) cursor = under;
-            lastPointer = controls.Pointer;
+            // From another device only the place arrives, never the pointer, so that is what is watched for a move.
+            var moved = Remote != null ? pointed != lastAim : controls.Pointer != lastPointer;
+            if (pointed is { } under && (moved || controls.Click)) cursor = under;
+            (lastPointer, lastAim) = (controls.Pointer, pointed);
             MapCursor = new Vector3(Mathf.Clamp(cursor.x, Town.WestEdge, Town.East), 0, Mathf.Clamp(cursor.z, Town.South, Town.North));
 
             if (controls.Descend || controls.AltClick) (Destination, Route) = (null, null);
             if (!controls.Interact && !(controls.Click && pointed != null)) return;
+            // The map stays up to show the route; the button that opened it puts it away.
             Destination = MapCursor;
             routeAge = RouteInterval;
-            MapOpen = false;
         }
 
         /// Marks somewhere on this player's map as where to go, as choosing it on the map would.

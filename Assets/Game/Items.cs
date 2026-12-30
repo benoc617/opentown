@@ -5,7 +5,7 @@ using UnityEngine;
 namespace OpenTown
 {
     /// Saved as numbers: add at the end.
-    public enum Item { FishingPole, Fish, Burger, Fries, Drink, Apple, Bread, Milk, Coffee, Cake, Sandwich, Trout, Bass, Tuna, Pike, Catfish, Parcel, Pizza, FoamBat, Zapper, Balloon, Screwdriver, Diamond }
+    public enum Item { FishingPole, Fish, Burger, Fries, Drink, Apple, Bread, Milk, Coffee, Cake, Sandwich, Trout, Bass, Tuna, Pike, Catfish, Parcel, Pizza, FoamBat, Zapper, Balloon, Screwdriver, Diamond, Suitcase }
 
     public static class Items
     {
@@ -23,7 +23,7 @@ namespace OpenTown
         public static bool IsFish(Item item) => FishPrice(item) > 0;
 
         /// Whether it can go in the backpack. A counter job's goods can't: they are carried to whoever ordered them.
-        public static bool Stows(Item item) => IsFish(item) || item is Item.FishingPole or Item.Parcel or Item.Pizza or Item.FoamBat or Item.Zapper or Item.Balloon or Item.Screwdriver or Item.Diamond;
+        public static bool Stows(Item item) => IsFish(item) || item is Item.FishingPole or Item.Suitcase or Item.Parcel or Item.Pizza or Item.FoamBat or Item.Zapper or Item.Balloon or Item.Screwdriver or Item.Diamond;
 
         /// A small model of the item, about hand-sized, as a child of the given parent.
         public static Transform Model(Transform parent, Item item)
@@ -66,6 +66,10 @@ namespace OpenTown
                     break;
                 case Item.Balloon:
                     Part(PrimitiveType.Sphere, 0.02f, 0.26f, 0.3f, 0.26f, new Color(0.2f, 0.6f, 1));
+                    break;
+                case Item.Suitcase:
+                    Part(PrimitiveType.Cube, 0, 0.42f, 0.3f, 0.14f, new Color(0.45f, 0.26f, 0.14f));
+                    Part(PrimitiveType.Cube, 0.17f, 0.14f, 0.04f, 0.03f, new Color(0.15f, 0.15f, 0.17f));
                     break;
                 case Item.Parcel:
                     Part(PrimitiveType.Cube, 0, 0.34f, 0.26f, 0.3f, new Color(0.72f, 0.55f, 0.35f));

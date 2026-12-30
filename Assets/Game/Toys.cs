@@ -70,7 +70,7 @@ namespace OpenTown
     /// Short-lived things the toys leave in the air: a zapper's bolt, a balloon in flight and its splash.
     public class Effect : MonoBehaviour
     {
-        const float SplashReach = 3, Gravity = 9.8f;
+        const float SplashReach = 3, Gravity = 9.8f, OverRoof = 1.6f;
 
         Game game;
         Character thrower;
@@ -108,6 +108,14 @@ namespace OpenTown
             var landed = here.y < 0.15f - Mathf.Min(Water.Depth(here), 0.6f);
             foreach (var other in game.Characters)
                 landed |= other != thrower && !other.Riding && Vector3.Distance(other.transform.position + Vector3.up, here) < 1.1f;
+            landed |= game.Missions != null && game.Missions.Ablaze(here);
+            // A vehicle under the arc is hit, not flown over: a throw from beside a car would otherwise clear it.
+            foreach (var vehicle in game.Vehicles)
+            {
+                var box = vehicle.GetComponent<Collider>().bounds;
+                box.Encapsulate(box.center + Vector3.up * (box.extents.y + OverRoof));
+                landed |= vehicle.Driver != thrower && box.Contains(here);
+            }
             if (!landed) return;
 
             foreach (var other in game.Characters.ToArray())
@@ -115,6 +123,7 @@ namespace OpenTown
                 var away = other.transform.position - here;
                 if (away.magnitude < SplashReach && !other.Riding) other.Hit(Player.SplashDamage, Vector3.ProjectOnPlane(away, Vector3.up).normalized * 5 + Vector3.up * 3);
             }
+            game.Missions?.Splash(here);
             Sound.Play(Sfx.Splat, here);
             // The same object becomes the splash: a pale ball that swells and is gone.
             (flying, age, life) = (false, 0, 0.35f);

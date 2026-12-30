@@ -21,6 +21,7 @@ Use the `unity` CLI (Homebrew cask `unity-cli`). Batch commands need the editor 
 unity build . --target iOS --execute-method Builder.IosSimulator   # Xcode project in Builds/iOS-Simulator (IosDevice for a real iPad)
 unity test . --mode PlayMode   # all gameplay tests, about three and a half minutes; writes test-results.xml (ignored)
 unity test . --mode PlayMode -- -testCategory '!Slow'   # the quick ones, about two minutes, while working
+Tools/test_parallel.sh 3   # all of them in three editors at once, a little over two minutes; see docs/runbook.md
 make -C Server test   # the world server's own tests, about twenty seconds
 unity build . --target StandaloneOSX -o "$PWD/Builds/Mac/OpenTown.app"
 ```
@@ -137,6 +138,9 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - A player's vehicle is slowed by grass and sand in proportion to the wheels off the paving (`Vehicle.Grip`, `TownLayout.IsPaved`). What counts as paved is collected at start-up from every flat, non-green slab on the ground, so a new lot or path is paved just by being built. Tests set `game.RoughGround = false` in `Setup` because they drive across country.
 - Sound is muted in batch mode (`Game.Launch`): a test run would otherwise be heard over a real game on the same machine. Mute the editor too (`AudioListener.volume = 0`) when driving it by script.
 - Indoor lamps come from `Build.Lamp` and are switched on only within 70 m of someone playing at this device (`Game.SwitchLamps`).
+- A mission step can move its marker (`Follow`), lose the mission (`Failed`), change the pay (`Adjust`) and tidy up if the mission is dropped during it (`Cancel`). A mission's fire is lit with `Missions.Light`, which is what sends it to joined devices. A water balloon bursts on a person, a fire, or a vehicle it passes over (`Effect.Fly`); `Missions.Soaked` says where one has.
+- Water is drawn with the walls' material (`Build.Water`): a see-through material with a normal map has no shader in an iPad build and comes out magenta.
+- Choosing a destination leaves the map open; only the map button closes it. On a touchscreen the stick doesn't move the map's cursor. From a joined device only the place pointed at arrives (`Controls.Aim`), never the pointer.
 - A mission has a `Giver` ("board", or "spy" for the Chief) and `Needs`, the id of the one that must be done first. `Missions.Notices(player, giver, title)` lists one giver's missions.
 - Being below the waterline only drowns where `Water.Depth` says there is water, so rooms can be built underground on dry land. Don't hang `layout.Names` labels down there: they show through the ground to anyone standing above.
 - `West.SouthBridges` (Western Avenue and River Street) must match `bridges` in the map's patch file; the roads across them come from the map.
@@ -162,7 +166,7 @@ Design and wire format: `docs/vworld.md`. Running a server: `docs/vworld-runbook
 **Where things are.** `Net.cs` (`Session`: hosting, following, joining a world), `Wire.cs` (`Link` framing, `Peer`), `PlayerNet.cs` (what a player describes and mirrors), `Worlds.cs` (remembered worlds, link parsing), `Waker.cs` (waking a sleeping world), `GameCenter.cs` and its plugin, `Panels.cs` (`Network`, `World`, `Member`, `Waking`, `Asking`, `Elsewhere`).
 
 **Protocol rules.**
-- `Session.Version` (17) goes up whenever what is sent changes, including the map. The server's stand-in and a server test read it from `Net.cs`.
+- `Session.Version` (18) goes up whenever what is sent changes, including the map. The server's stand-in and a server test read it from `Net.cs`.
 - Anything a player sees that the host decides is written in a `Describe` and read in the matching `Mirror`, in the same order. `Mirror` throws if a state has bytes left over, so a field added on one side fails the join test. New HUD state goes in `Player.DescribeHud`.
 - Everything read from the network is hostile: `ReadInput` rejects numbers that aren't and clamps the rest; `Link.Limit` and a per-call budget bound what is buffered; each peer's `Describe` is isolated in `Late`; text a server sends to be shown goes through `Session.Short` and is drawn as plain text.
 - Three refusal texts are matched by the game and must not change on the server without a version bump: the two that mean a spent invite, and the one that begins "This world doesn't know this device".
@@ -238,9 +242,9 @@ Online: from the game menu a town can be opened to others on the same network, w
 
 More work: driving a taxi (one waits at the rank by the vehicle store; they are also for sale) finds fares waiting at a kerb, marked on the map, and pays $20 plus 15 cents a metre on arrival. A parcel round from the post office or a pizza round from the diner gives four deliveries and four minutes: $30 a door and a bonus for time left. The sea gives fish ($20) and now and then tuna ($80); the river trout ($30) and pike ($60); the lake bass ($35) and catfish ($70).
 
-Every fare has a clock set from the length of the road at 12 m/s plus 6 seconds: a late pickup loses the fare, a late drop-off loses the pay, and each second to spare is a $1 tip (`TaxiService.Pace`, `Grace`, `TipRate`).
+With a fare aboard each crash takes $8 off what they pay, and at the fourth they get out (`TaxiService.Dock`, `Patience`). Every fare has a clock set from the length of the road at 12 m/s plus 6 seconds: a late pickup loses the fare, a late drop-off loses the pay, and each second to spare is a $1 tip (`TaxiService.Pace`, `Grace`, `TipRate`).
 
-Missions come from the notice board at the park's south-west corner (pink "!" on the map): Getting your bearings ($100, a tour of four shops), Gone fishing ($150, three fish sold at the market), River pilot ($250, a boat under all three bridges), Water fight ($300, soak three challengers in the park) and The number 9 ($400, a four-stop bus route in three and a half minutes). The board also gives up the one in hand.
+Missions come from the notice board at the park's south-west corner (pink "!" on the map): Getting your bearings ($100, a tour of four shops), Gone fishing ($150, three fish sold at the market), River pilot ($250, a boat under all three bridges), Water fight ($300, soak three challengers in the park) and The number 9 ($400, a four-stop bus route in three and a half minutes). Eight more follow: Lost and found ($400, a suitcase found on the subway and carried to the café), Special delivery ($700, three pizzas to a roof party in four minutes), Fare dodger ($600, chase a runner from the taxi rank and zap them), Car wash ($500, a water balloon on each of five muddy cars), The big catch ($1,000, a tuna, a pike and a catfish), Fire drill ($800, the fire engine to three burning bins), Roof to roof ($900, a helicopter set down on three roofs) and Rush hour ($800, a councillor driven from City Hall to Old Town, less $100 a crash). The board also quits the one in hand.
 
 The toy shop (south-west block, star icon) sells a foam bat ($30), a zapper ($150) and water balloons ($5 each). Each is used with its hand's action button: the bat knocks down whoever is in reach, the zapper stuns the first person in a line 25 m ahead (or rattles a vehicle), and a balloon bursts where it lands. None works on a home lot or inside a workplace.
 

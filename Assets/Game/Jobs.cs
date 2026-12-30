@@ -18,12 +18,16 @@ namespace OpenTown
         public float Pace = 12, Grace = 6;
         /// What a fare tips for each second left on the clock at the door.
         public const int TipRate = 1;
+        /// What each crash with a fare aboard takes off what they pay, and the crash at which they get out.
+        public const int Dock = 8, Patience = 4;
 
         class Fare
         {
             public Npc Rider;
             public Vector3 Pickup, Dropoff;
             public bool Aboard;
+            /// The cab's crash count as they got in, and how many crashes since they have complained of.
+            public int Before, Counted;
             /// When the fare gives up waiting, or once aboard, gets out without paying.
             public float Due;
         }
@@ -43,7 +47,7 @@ namespace OpenTown
         public (Vector3 pickup, Vector3 dropoff, bool aboard)? FareOf(Player driver) =>
             fares.TryGetValue(driver, out var fare) ? (fare.Pickup, fare.Dropoff, fare.Aboard) : null;
 
-        static int Pay(Fare fare) => Flag + Mathf.RoundToInt(Vector3.Distance(fare.Pickup, fare.Dropoff) * Rate);
+        static int Pay(Fare fare) => Mathf.Max(0, Flag + Mathf.RoundToInt(Vector3.Distance(fare.Pickup, fare.Dropoff) * Rate) - fare.Counted * Dock);
 
         void Update()
         {
@@ -57,7 +61,7 @@ namespace OpenTown
                 var stopped = Mathf.Abs(cab.Speed) < 1;
                 var left = Mathf.Max(0, fare.Due - Time.time);
                 driver.Instruct(this, "Taxi",
-                    fare.Aboard ? $"Take your fare to the marker and stop there before the clock runs out. Each second to spare is a ${TipRate} tip."
+                    fare.Aboard ? $"Take your fare to the marker and stop there before the clock runs out. Each second to spare is a ${TipRate} tip. Each crash takes ${Dock} off, and at the fourth they get out."
                         : "Drive to the marker and stop beside your fare before they give up waiting.",
                     "Get out of the cab at any time to stop taking fares.", fare.Aboard ? $"${Pay(fare)} fare" : "pick up your fare", fare.Due);
                 if (left <= 0)
@@ -76,13 +80,24 @@ namespace OpenTown
                     }
                     if (!stopped || Vector3.Distance(cab.transform.position, fare.Pickup) > StopWithin) continue;
                     game.Retire(fare.Rider);
-                    fare.Aboard = true;
+                    (fare.Aboard, fare.Before) = (true, cab.Crashes);
                     fare.Due = Time.time + Allowed(fare.Pickup, fare.Dropoff);
                     driver.Guide(fare.Dropoff);
                     Sound.Play(Sfx.Door, cab.transform.position);
                 }
                 else
                 {
+                    if (cab.Crashes - fare.Before > fare.Counted)
+                    {
+                        fare.Counted = cab.Crashes - fare.Before;
+                        if (fare.Counted >= Patience)
+                        {
+                            driver.Say("That's enough! Your fare got out without paying");
+                            Lose(driver, quietly: true);
+                            continue;
+                        }
+                        driver.Say($"Careful! ${Dock} off the fare");
+                    }
                     if (!stopped || Vector3.Distance(cab.transform.position, fare.Dropoff) > StopWithin) continue;
                     var tip = (int)left * TipRate;
                     driver.Earn(Pay(fare) + tip);

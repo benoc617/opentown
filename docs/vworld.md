@@ -687,7 +687,7 @@ recorded.
 
 ## 8. How the game side is built
 
-`Session.Version` is **17**; the server takes it from the game's heartbeat, and `Server/standin/game.py`
+`Session.Version` is **18**; the server takes it from the game's heartbeat, and `Server/standin/game.py`
 keeps the same contract as the game.
 
 - **As the server's town.** `Builder.LinuxServer` (x86-64) and `Builder.LinuxServerArm` (ARM64) make the two
