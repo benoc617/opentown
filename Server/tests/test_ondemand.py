@@ -282,13 +282,15 @@ class ShortLinks(WakeLinks):
 
     async def test_the_wake_function_reads_the_fingerprint_the_game_pins(self):
         port = self.app.port(self.app.players)
+        # In a serial run the log still holds earlier tests' warnings.
+        before = log.tail("warning")
         seen = await asyncio.get_running_loop().run_in_executor(None, wake.fingerprint, "127.0.0.1", port)
         with open(tls.path(self.settings["data_dir"])) as file:
             der = ssl.PEM_cert_to_DER_cert(tls.CERTIFICATE.search(file.read())[0])
         self.assertEqual((seen, seen), (hashlib.sha256(der).hexdigest(), self.app.fingerprint))
         await asyncio.sleep(0.3)
         # A look at the certificate is not a bad client.
-        self.assertEqual([r for r in log.tail("warning") if r["event"] in ("bad_client", "refused")], [])
+        self.assertEqual([r for r in log.tail("warning") if r not in before and r["event"] in ("bad_client", "refused")], [])
 
 
 # Only the harness is wanted from the pages' tests.
