@@ -198,11 +198,16 @@ namespace OpenTown
                 GUI.color = Faded(i == Panel.Choice ? Color.yellow : Color.white);
                 var text = row.Change != null ? $"  {row.Label}    <  {row.Value}  >" : row.Value != null ? $"  {row.Label}    {row.Value}" : "  " + row.Label;
                 var place = PanelRow(i, area.width);
-                GUI.Box(place, text, line);
-                if (row.Button == null) continue;
-                // The row's own button, set apart in a warmer colour at its right-hand end.
-                GUI.color = Faded(i == Panel.Choice ? new Color(1, 0.6f, 0.4f) : new Color(0.95f, 0.75f, 0.65f));
-                GUI.Box(new Rect(place.xMax - unit * 5.4f, place.y + unit * 0.15f, unit * 5.2f, place.height - unit * 0.3f), row.Button, new GUIStyle(line) { alignment = TextAnchor.MiddleCenter });
+                if (row.Button == null)
+                {
+                    GUI.Box(place, text, line);
+                    continue;
+                }
+                // The row's own button takes its right-hand end, in a warmer colour; the row's words stop short of it.
+                var button = new Rect(place.xMax - unit * 5.2f, place.y, unit * 5.2f, place.height);
+                GUI.Box(new Rect(place.x, place.y, place.width - button.width - unit * 0.15f, place.height), text, new GUIStyle(line) { clipping = TextClipping.Clip });
+                GUI.color = Faded(i == Panel.Choice ? new Color(1, 0.55f, 0.3f) : new Color(1, 0.72f, 0.55f));
+                GUI.Box(button, row.Button, new GUIStyle(line) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold });
             }
             GUI.color = Faded(Color.white);
             // Changing is only mentioned where some row can be changed.
