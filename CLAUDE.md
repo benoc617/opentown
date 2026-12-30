@@ -66,7 +66,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Routing.cs` — shortest route along the road network, used by the map.
   - `Character.cs` — shared by players and townspeople: health, being thrown, knockouts, riding.
   - `Player.cs` — input, follow camera, cash, ladders, map cursor and destination.
-  - `PlayerHud.cs` — the on-screen display: health, cash, prompts, health bars, and the map's rim and compass.
+  - `PlayerHud.cs` — the on-screen display. A bar across the top of each view holds health, cash, the status line and the bag, map and menu buttons (`Player.BarBox`, which drawing, clicks and taps all share); what the hands hold sits under its right-hand end and gives way to any panel, list or map.
   - `MapView.cs` — each player's map: an overhead camera turned to their view, with markers on a private layer (27 to 30).
   - `Npc.cs` — townspeople who walk the sidewalks or drive in the right-hand lane. Drivers stop for red and yellow lights; walkers only start a signalled crossing on a walk sign.
   - `VehicleSpecs.cs` — `VehicleKind`, `Tune`, `VehicleSave`, and `VehicleSpecs`, which holds one `VehicleSpec` per model (price, size, hit points, top speed, acceleration, braking, turning, flags). A new model is an entry there plus a case in `CreateModel`.
@@ -76,7 +76,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Sound.cs` — sound effects (`Sfx`), synthesised on first use; `Sound.Play(kind, place)` for events, `Sound.Loop` for engines. Only the first player's camera listens.
   - `Palette.cs` — the colours more than one builder uses (asphalt, paving, grass, steel and so on). Take a shared colour from here; keep one-off colours local.
   - `Net.cs`, `PlayerNet.cs`, `Wire.cs`, `Worlds.cs`, `Waker.cs`, `GameCenter.cs` — online play; see "Online play" below.
-  - `TouchPad.cs` — on-screen stick and buttons for a touchscreen, named for what they do.
+  - `TouchPad.cs` — on-screen stick and buttons for a touchscreen: up over down, the two hands side by side above them, Use beside. The bag, map and menu are the top bar's buttons and stay live while a panel is open.
   - `Jobs.cs` — `TaxiService` (fares for whoever drives a taxi) and `DeliveryJob` (timed rounds to `TownLayout.Addresses`; parcels from the post office, pizzas from the diner).
   - `Missions.cs` — `Mission` (title, reward, optional time limit, a list of `Step`s made afresh each run) and `Missions`, which runs one per player from the notice board in the park (`Missions.Board`). Each mission opens when the one before is done; finished ids are saved with the character. A new mission is an entry in `Missions.Write`; `Lend` ties a summoned person or vehicle to the mission's life.
   - `Toys.cs` — the foam bat, zapper and water balloons (`Player.Swing`, `Zap`, `Throw`) and the short-lived `Effect`s they leave.

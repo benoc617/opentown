@@ -502,8 +502,8 @@ namespace OpenTown
         {
             if (Mouse.current == null) return;
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) mouseFreed = true;
-            // A click takes the pointer back for looking round, unless it was on the menu button or in a menu.
-            else if (Mouse.current.leftButton.wasPressedThisFrame && Mine != null && Mine.Panel == null && !Mine.OverGear(Mouse.current.position.ReadValue())) mouseFreed = false;
+            // A click takes the pointer back for looking round, unless it was on a button of the top bar or in a menu.
+            else if (Mouse.current.leftButton.wasPressedThisFrame && Mine != null && Mine.Panel == null && Mine.OverBar(Mouse.current.position.ReadValue()) == null) mouseFreed = false;
             // The map and every panel are pointed at, so the pointer is let go while one is open.
             MouseHeld = !mouseFreed && Mine != null && !Mine.MapOpen && Mine.Panel == null;
             Cursor.lockState = MouseHeld ? CursorLockMode.Locked : CursorLockMode.None;

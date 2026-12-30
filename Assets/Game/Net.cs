@@ -706,7 +706,7 @@ namespace OpenTown
             Mine.Notice();
             if (Mine.TapsPrompt(input)) input.Interact = true;
             // The menu is this device's own: while it is open nothing goes to the host.
-            if (!game.MouseHeld && input.Click && Mine.OverGear(input.Pointer)) input.Menu = true;
+            if (!game.MouseHeld) input = Mine.Pressing(input);
             if (input.Menu && !Mine.Local) Mine.Open(Panels.Network(game, Mine));
             if (Mine.Local)
             {

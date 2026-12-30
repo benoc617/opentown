@@ -33,8 +33,6 @@ namespace OpenTown
             foreach (var (at, tag) in game.PriceTags) WorldLabel(at, tag, PriceTagRange, unit);
             foreach (var (at, name) in game.Layout.Names) WorldLabel(at, name, 24, unit);
 
-            Bar(new Rect(unit, unit, unit * 8, unit * 0.8f), Health / MaxHealth);
-            GUI.Box(new Rect(unit * 9.5f, unit * 0.6f, unit * 4.5f, unit * 1.6f), $"${Cash}", text);
             var key = !PromptActs ? "" : Says("Enter   ", "Y   ", "Use:   ");
             if (Prompt != null) Caption(key + Prompt, area.height - unit * 3.5f, area.width, text);
             if (Tip != null) Caption(Tip, area.height - unit * 5.8f, area.width, text);
@@ -45,7 +43,6 @@ namespace OpenTown
                 GUI.Box(dial, $"{Mathf.RoundToInt(speed * MilesAnHour)} mph", text);
                 if (soundness >= 0) Bar(new Rect(dial.xMax + unit * 0.5f, dial.y + unit * 0.4f, unit * 6, unit * 0.8f), soundness);
             }
-            if (Status != null) Caption(Status, unit * 0.6f, area.width, text);
             if (Asking is { } wanting && Panel == null && !MapOpen)
             {
                 // Someone at the door of the world this player runs: kept in plain sight until they are answered.
@@ -79,9 +76,7 @@ namespace OpenTown
                 GUI.Label(box, Brief, note);
             }
             if (Message != null) Caption(Message, unit * 3, area.width, text);
-            // The open map's key guide sits where the inventory panel goes.
             if (Uses == Device.Touch) DrawTouchPad(unit);
-            else if (Panel == null) DrawGear(area, unit);
             if (Panel != null) DrawPanel(area, unit);
             if (game.Invited && this == game.Mine)
             {
@@ -97,14 +92,16 @@ namespace OpenTown
                 GUI.Label(note, invited, words);
                 GUI.color = Faded(Color.white);
             }
-            else if (!MapOpen) DrawInventory(area, unit);
+            // Anything else that opens down the right-hand side takes the place of what the hands hold.
+            else if (!MapOpen && Panel == null && Menu == null && Lift == null) DrawInventory(area, unit);
             if (Lift != null) DrawFloors(area, unit, text);
             if (Menu != null) DrawMenu(area, unit);
             DrawMapFrame(area, unit, text);
+            DrawBar(area, unit);
             GUI.EndGroup();
         }
 
-        /// What is in each hand and the backpack, at the bottom right.
+        /// What is in each hand and the backpack, under the right-hand end of the top bar.
         void DrawInventory(Rect area, float unit)
         {
             var small = Style(true, (int)(unit * 0.75f), TextAnchor.MiddleLeft);
@@ -114,19 +111,18 @@ namespace OpenTown
             var lines = new[]
             {
                 Hand(Says("Q", "LT", "Left"), Pack.Left), Hand(Says("R", "RT", "Right"), Pack.Right),
-                $"       {(OnShift ? "Shut" : Says("I", "D-pad up", "Bag"))}  Backpack {Pack.Packed}/{Inventory.Capacity}{(contents == "" ? "" : ": " + contents)}",
+                $"       Backpack {Pack.Packed}/{Inventory.Capacity}{(contents == "" ? "" : ": " + contents)}",
             };
-            var width = unit * 13;
+            var width = Mathf.Min(unit * 13, area.width - unit * 2);
             for (var i = 0; i < lines.Length; i++)
             {
-                // On a touchscreen the bottom corner belongs to the buttons, so this moves to the top.
-                var down = Uses == Device.Touch ? unit * (0.6f + i * 1.4f) : area.height - unit * (1 + (lines.Length - i) * 1.4f);
-                GUI.Box(new Rect(area.width - width - unit, down, width, unit * 1.3f), lines[i], small);
-                Picture(new Rect(area.width - width - unit * 0.75f, down + unit * 0.1f, unit * 1.1f, unit * 1.1f), (Sign)i);
+                var down = unit * (BarHeight + 0.3f + i * 1.4f);
+                GUI.Box(new Rect(area.width - width - unit * 0.3f, down, width, unit * 1.3f), lines[i], small);
+                Picture(new Rect(area.width - width - unit * 0.05f, down + unit * 0.1f, unit * 1.1f, unit * 1.1f), (Sign)i);
             }
         }
 
-        enum Sign { LeftHand, RightHand, Backpack }
+        enum Sign { LeftHand, RightHand, Backpack, Map, Cog }
 
         /// A small picture built from blocks: an open hand with its thumb toward the body, or a backpack.
         void Picture(Rect box, Sign sign)
@@ -138,7 +134,27 @@ namespace OpenTown
                 GUI.color = Faded(color);
                 GUI.DrawTexture(new Rect(box.x + box.width * x / 10, box.y + box.height * y / 10, box.width * width / 10, box.height * height / 10), Texture2D.whiteTexture);
             }
-            if (sign == Sign.Backpack)
+            if (sign == Sign.Cog)
+            {
+                // Two squares, one turned an eighth, make the teeth; a dark middle makes it a cog.
+                var tooth = new Rect(box.x + box.width * 0.15f, box.y + box.height * 0.15f, box.width * 0.7f, box.height * 0.7f);
+                var before = GUI.matrix;
+                GUI.DrawTexture(tooth, Texture2D.whiteTexture);
+                GUIUtility.RotateAroundPivot(45, box.center);
+                GUI.DrawTexture(tooth, Texture2D.whiteTexture);
+                GUI.matrix = before;
+                Piece(3.4f, 3.4f, 3.2f, 3.2f, new Color(0.2f, 0.2f, 0.22f));
+            }
+            else if (sign == Sign.Map)
+            {
+                // A sheet with two streets across it and a pin.
+                Color paper = new(0.9f, 0.88f, 0.76f), street = new(0.45f, 0.45f, 0.48f);
+                Piece(1, 1.5f, 8, 7, paper);
+                Piece(1, 5.2f, 8, 1, street);
+                Piece(5.6f, 1.5f, 1, 7, street);
+                Piece(2.4f, 2.4f, 1.8f, 1.8f, new Color(0.9f, 0.25f, 0.2f));
+            }
+            else if (sign == Sign.Backpack)
             {
                 Color canvas = new(0.8f, 0.45f, 0.2f), strap = new(0.5f, 0.27f, 0.12f);
                 Piece(4, 0.5f, 2, 1.5f, strap);
@@ -156,14 +172,18 @@ namespace OpenTown
             GUI.color = Faded(Color.white);
         }
 
-        /// Where the game-menu button sits, in the player's own view with Y down. Clicks are tested against the same box.
-        static Rect GearBox(float viewWidth)
+        /// How tall the bar across the top of a view is, in HUD units.
+        public const float BarHeight = 2.4f;
+
+        /// A top-bar button's box in a view that wide, Y down: bag, map, then menu at the right-hand end.
+        /// Drawing, clicks and taps all go by this. A narrow view, as in split screen, gets slimmer buttons.
+        public static Rect BarBox(TouchPad.Button button, float viewWidth, bool keyed)
         {
             var unit = HudUnit;
-            return new Rect(viewWidth - unit * 8.5f, unit * 0.6f, unit * 7.5f, unit * 1.6f);
+            var wide = unit * Mathf.Clamp((viewWidth / unit - 16) / 3 - 0.3f, 3, keyed ? 7 : 4.8f);
+            return new Rect(viewWidth - (TouchPad.Button.Menu - button + 1) * (wide + unit * 0.3f), unit * 0.25f, wide, unit * (BarHeight - 0.5f));
         }
 
-        /// True if a screen point is on the game-menu button.
         Rect askingBox;
 
         /// Whether a point on screen is on the box that says someone wants to join.
@@ -173,43 +193,77 @@ namespace OpenTown
             return askingBox.width > 0 && askingBox.Contains(new Vector2(screen.x - view.x, view.yMax - screen.y));
         }
 
-        public bool OverGear(Vector2 screen)
+        /// The top-bar button under a screen point, for a pointer. A touchscreen's taps reach them as buttons.
+        public TouchPad.Button? OverBar(Vector2 screen)
         {
             var view = View.pixelRect;
-            return Uses != Device.Touch && Panel == null && GearBox(view.width).Contains(new Vector2(screen.x - view.x, view.yMax - screen.y));
+            // The inventory is shut by the button that opened it; any other panel has the screen to itself.
+            if (Uses == Device.Touch || (Panel != null && !InventoryOpen)) return null;
+            foreach (var button in BarButtons)
+                if (BarBox(button, view.width, true).Contains(new Vector2(screen.x - view.x, view.yMax - screen.y))) return button;
+            return null;
         }
 
-        /// The game-menu button: a cog, and the key that does the same.
-        void DrawGear(Rect area, float unit)
+        /// A click on a top-bar button does what its key does, and is not also a click on what lies behind.
+        public Controls Pressing(Controls controls)
         {
-            var box = GearBox(area.width);
-            GUI.Box(box, $"        Menu    {Says("Tab", "Start", "")}", Style(true, (int)(unit * 0.8f), TextAnchor.MiddleLeft));
-            // Two squares, one turned an eighth, make the teeth; a dark middle makes it a cog.
-            var hub = new Vector2(box.x + unit * 1.1f, box.center.y);
-            var tooth = new Rect(hub.x - unit * 0.42f, hub.y - unit * 0.42f, unit * 0.84f, unit * 0.84f);
-            var before = GUI.matrix;
-            GUI.DrawTexture(tooth, Texture2D.whiteTexture);
-            GUIUtility.RotateAroundPivot(45, hub);
-            GUI.DrawTexture(tooth, Texture2D.whiteTexture);
-            GUI.matrix = before;
-            GUI.color = Faded(new Color(0.2f, 0.2f, 0.22f));
-            GUI.DrawTexture(new Rect(hub.x - unit * 0.2f, hub.y - unit * 0.2f, unit * 0.4f, unit * 0.4f), Texture2D.whiteTexture);
+            if (!controls.Click || OverBar(controls.Pointer) is not { } button) return controls;
+            controls.Click = false;
+            if (button == TouchPad.Button.Bag) controls.Inventory = true;
+            else if (button == TouchPad.Button.Map) controls.Map = true;
+            else controls.Menu = true;
+            return controls;
+        }
+
+        static readonly TouchPad.Button[] BarButtons = { TouchPad.Button.Bag, TouchPad.Button.Map, TouchPad.Button.Menu };
+
+        /// The bar across the top, over everything else: health and cash, what the player is busy with, and
+        /// the buttons for the backpack, the map and the game menu, each with its key.
+        void DrawBar(Rect area, float unit)
+        {
+            var tall = unit * BarHeight;
+            // Darker than the boxes that sit on it, so its buttons read as buttons.
+            GUI.color = Faded(new Color(0.5f, 0.5f, 0.55f));
+            GUI.DrawTexture(new Rect(0, 0, area.width, tall), Build.Backing);
+            GUI.color = Faded(Color.white);
+            Bar(new Rect(unit * 0.6f, tall / 2 - unit * 0.45f, unit * 8, unit * 0.9f), Health / MaxHealth);
+            GUI.Label(new Rect(unit * 9.2f, 0, unit * 5, tall), $"${Cash}", Style(false, (int)(unit * 1.05f), TextAnchor.MiddleLeft));
+            var keyed = Uses != Device.Touch;
+            var room = Rect.MinMaxRect(unit * 14, 0, BarBox(TouchPad.Button.Bag, area.width, keyed).x - unit * 0.3f, tall);
+            if (Status != null && room.width > unit * 4) GUI.Label(room, Status, Style(false, (int)(unit * 0.85f), TextAnchor.MiddleCenter));
+            var label = Style(true, (int)(unit * 0.8f), TextAnchor.MiddleLeft);
+            foreach (var button in BarButtons)
+            {
+                var box = BarBox(button, area.width, keyed);
+                var open = button == TouchPad.Button.Bag ? InventoryOpen : button == TouchPad.Button.Map ? MapOpen : Panel != null && !InventoryOpen;
+                GUI.color = Faded(open || TouchPad.Held(button) ? Color.yellow : Panel != null ? new Color(1, 1, 1, 0.45f) : Color.white);
+                var key = button == TouchPad.Button.Bag ? OnShift ? "shut" : Says("I", "D-pad ▲", "") : button == TouchPad.Button.Map ? Says("M", "Select", "") : Says("Tab", "Start", "");
+                // A slim button keeps its picture and key and drops its name.
+                var name = !keyed || box.width > unit * 6.5f ? button.ToString() : "";
+                GUI.Box(box, $"        {name}{(name != "" && key != "" ? "   " : "")}{key}", label);
+                Picture(new Rect(box.x + unit * 0.35f, box.center.y - unit * 0.6f, unit * 1.2f, unit * 1.2f), button == TouchPad.Button.Bag ? Sign.Backpack : button == TouchPad.Button.Map ? Sign.Map : Sign.Cog);
+            }
             GUI.color = Faded(Color.white);
         }
 
-        /// The touch buttons, each labelled with the key it stands in for, and the stick while a thumb is on it.
+        /// The touch buttons by the right thumb, and the stick while a thumb is on it. The top bar draws its own.
         void DrawTouchPad(float unit)
         {
-            var label = Style(true, (int)(unit * 0.8f), TextAnchor.MiddleCenter);
+            var label = Style(true, (int)(unit * 0.8f), TextAnchor.LowerCenter);
+            var arrow = Style(true, (int)(unit * 2), TextAnchor.MiddleCenter);
             Rect Flip(Rect box) => new(box.x, Screen.height - box.yMax, box.width, box.height);
-            foreach (TouchPad.Button button in System.Enum.GetValues(typeof(TouchPad.Button)))
+            for (var button = TouchPad.Button.Jump; button < TouchPad.Button.Bag && !TouchPad.Modal; button++)
             {
-                if (TouchPad.Modal) break;
                 GUI.color = Faded(TouchPad.Held(button) ? Color.yellow : new Color(1, 1, 1, 0.75f));
                 var area = Flip(TouchPad.Area(button));
-                GUI.Box(area, button.ToString(), label);
-                if (button is TouchPad.Button.Left or TouchPad.Button.Right or TouchPad.Button.Bag)
-                    Picture(new Rect(area.x + unit * 0.15f, area.y + unit * 0.15f, unit, unit), button == TouchPad.Button.Left ? Sign.LeftHand : button == TouchPad.Button.Right ? Sign.RightHand : Sign.Backpack);
+                if (button == TouchPad.Button.Jump) GUI.Box(area, "▲", arrow);
+                else if (button == TouchPad.Button.Down) GUI.Box(area, "▼", arrow);
+                else if (button == TouchPad.Button.Use) GUI.Box(area, "Use", Style(true, (int)unit, TextAnchor.MiddleCenter));
+                else
+                {
+                    GUI.Box(area, button.ToString() + "\n", label);
+                    Picture(new Rect(area.center.x - unit * 1.1f, area.y + unit * 0.5f, unit * 2.2f, unit * 2.2f), button == TouchPad.Button.Left ? Sign.LeftHand : Sign.RightHand);
+                }
             }
             GUI.color = Faded(new Color(1, 1, 1, 0.6f));
             if (TouchPad.StickOrigin is { } origin)
@@ -349,7 +403,7 @@ namespace OpenTown
                 GUI.color = Faded(Color.white);
             }
             var keys = Says("Mouse or WASD: move   Space: next place   Click or Enter: go there   Right-click or Shift: clear   M: close",
-                "Stick: move   A: next place   Y: go there   B: clear   Select: close", "Tap: go there   Jump: next place   Down: clear   Map: close");
+                "Stick: move   A: next place   Y: go there   B: clear   Select: close", "Tap: go there   ▲: next place   ▼: clear   Map: close");
             Caption(keys, frame.yMax + unit * 0.3f, area.width, text);
             GUI.Label(new Rect(frame.x, frame.y - unit * 1.2f, frame.width, unit), game.Layout.District.Map.credit, Style(false, (int)(unit * 0.55f), TextAnchor.MiddleCenter));
         }

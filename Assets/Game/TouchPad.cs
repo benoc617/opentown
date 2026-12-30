@@ -37,22 +37,25 @@ namespace OpenTown
         static float Unit => Mathf.Max(14f, Screen.height / 36f);
         public static float StickRadius => Unit * 4;
 
-        /// Each button's place on screen, in pixels from the bottom left.
+        /// Each button's place on screen, in pixels from the bottom left. Up sits over down, the two hands
+        /// side by side above them, and the bag, map and menu are the top bar's own buttons.
         public static Rect Area(Button button)
         {
+            if (button >= Button.Bag)
+            {
+                var box = Player.BarBox(button, Screen.width, false);
+                return new Rect(box.x, Screen.height - box.yMax, box.width, box.height);
+            }
             var unit = Unit;
             var (across, up) = button switch
             {
-                Button.Jump => (6f, 5.5f),
-                Button.Use => (12, 4),
-                Button.Down => (3.6f, 11),
-                Button.Right => (3.6f, 17),
-                Button.Left => (9.2f, 15),
-                Button.Bag => (3.6f, 25),
-                Button.Map => (9.2f, 25),
-                _ => (14.8f, 25),
+                Button.Jump => (3.6f, 10.4f),
+                Button.Down => (3.6f, 4.6f),
+                Button.Use => (10.2f, 7.5f),
+                Button.Right => (3.6f, 16.4f),
+                _ => (9.2f, 16.4f),
             };
-            var half = unit * (button is Button.Jump or Button.Use ? 2.6f : 2.1f);
+            var half = unit * (button == Button.Use ? 2.7f : 2.4f);
             return new Rect(Screen.width - across * unit - half, up * unit - half, half * 2, half * 2);
         }
 
@@ -96,7 +99,8 @@ namespace OpenTown
 
         static int RoleAt(Vector2 point)
         {
-            for (var button = 0; button < held.Length && !Modal; button++)
+            // A panel's rows take the taps in place of the thumb's buttons; the bar's stay, above every panel.
+            for (var button = Modal ? (int)Button.Bag : 0; button < held.Length; button++)
                 if (Area((Button)button).Contains(point)) return button;
             return point.x < Screen.width * 0.4f && point.y < Screen.height * 0.75f ? Stick : View;
         }

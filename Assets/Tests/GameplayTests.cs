@@ -1377,6 +1377,14 @@ namespace OpenTown.Tests
             yield return null;
             Assert.That((player.transform.position.z - start.z > 4, Mathf.DeltaAngle(heading, player.View.transform.eulerAngles.y) > 30), Is.EqualTo((true, true)));
 
+            // Up sits over down, the hands side by side, and the bag, map and menu in the bar along the top.
+            Rect At(TouchPad.Button button) => TouchPad.Area(button);
+            var buttons = System.Enum.GetValues(typeof(TouchPad.Button)).Cast<TouchPad.Button>().ToList();
+            var bar = Screen.height - Player.HudUnit * Player.BarHeight;
+            Assert.That((At(TouchPad.Button.Jump).center.x == At(TouchPad.Button.Down).center.x, At(TouchPad.Button.Jump).yMin > At(TouchPad.Button.Down).yMax, At(TouchPad.Button.Left).center.y == At(TouchPad.Button.Right).center.y,
+                At(TouchPad.Button.Left).xMax < At(TouchPad.Button.Right).xMin, string.Join(" ", buttons.Where(button => At(button).yMin > bar)), buttons.Count(a => buttons.Any(b => a != b && At(a).Overlaps(At(b))))),
+                Is.EqualTo((true, true, true, true, "Bag Map Menu", 0)));
+
             // The Bag button opens the inventory; tapping its Close row shuts it.
             BeginTouch(3, TouchPad.Area(TouchPad.Button.Bag).center, queueEventOnly: true);
             yield return null;
@@ -1551,13 +1559,24 @@ namespace OpenTown.Tests
             yield return Tap(keys.enterKey);
             Assert.That(player.Panel, Is.Null);
 
-            // Escape frees the pointer; a click on the cog at the top right then opens the menu, and one on its last row closes it.
+            // Escape frees the pointer; a click on a top-bar button then does what its key does.
             yield return Tap(keys.escapeKey);
-            var unit = Player.HudUnit;
-            yield return Click(mouse, new Vector2(Screen.width - unit * 4, Screen.height - unit * 1.4f));
+            Vector2 On(TouchPad.Button button)
+            {
+                var box = Player.BarBox(button, Screen.width, true);
+                return new Vector2(box.center.x, Screen.height - box.center.y);
+            }
+            yield return Click(mouse, On(TouchPad.Button.Menu));
             Assert.That(player.Panel?.Title, Is.EqualTo("Play together"));
             yield return Click(mouse, Player.RowOnScreen(rows.Count - 1));
             Assert.That(player.Panel, Is.Null);
+            var opened = new List<(bool, bool)>();
+            foreach (var button in new[] { TouchPad.Button.Map, TouchPad.Button.Map, TouchPad.Button.Bag, TouchPad.Button.Bag })
+            {
+                yield return Click(mouse, On(button));
+                opened.Add((player.MapOpen, player.InventoryOpen));
+            }
+            Assert.That(string.Join(" ", opened), Is.EqualTo("(True, False) (False, False) (False, True) (False, False)"), "each button opens its own thing and shuts it again");
 
             // Save and quit is the row above Close.
             yield return Tap(keys.tabKey);

@@ -59,8 +59,8 @@ namespace OpenTown
                 var area = View.pixelRect;
                 var unit = HudUnit;
                 if (!MapOpen) return new Rect(area.x + unit, area.y + unit, unit * 9, unit * 9);
-                var size = Mathf.Min(area.width, area.height) - unit * 5;
-                return new Rect(area.x + (area.width - size) / 2, area.yMax - unit * 1.5f - size, size, size);
+                var size = Mathf.Min(area.width, area.height) - unit * 7.2f;
+                return new Rect(area.x + (area.width - size) / 2, area.yMax - unit * 3.7f - size, size, size);
             }
         }
 
@@ -264,8 +264,7 @@ namespace OpenTown
             var controls = Remote != null ? Remote.Take() : Controls.Read(Pad, this == game.Mine);
             Notice();
             if (TapsPrompt(controls)) controls.Interact = true;
-            // With the pointer free, clicking the cog does what its key does.
-            if (this == game.Mine && !game.MouseHeld && controls.Click && OverGear(controls.Pointer)) controls.Menu = true;
+            if (this == game.Mine && !game.MouseHeld) controls = Pressing(controls);
             if (controls.Menu && Panel == null && Remote == null) Open(Panels.Network(game, this));
             Soak();
             if (Panel != null)
@@ -416,7 +415,7 @@ namespace OpenTown
             ShowHands();
             WatchLine();
 
-            var hint = Says("Space / Shift: choose", "A / B: choose", "Jump / Down: choose");
+            var hint = Says("Space / Shift: choose", "A / B: choose", "▲ / ▼: choose");
             if (lift != null)
             {
                 LiftChoice = Mathf.Clamp(LiftChoice + step, 0, lift.Floors - 1);
@@ -462,7 +461,7 @@ namespace OpenTown
             if (desk != null)
             {
                 Menu = options.Select(option => option.row).Append("Stand up").ToArray();
-                Tip = Says("Space / Shift: choose", "A / B: choose", "Jump / Down: choose");
+                Tip = Says("Space / Shift: choose", "A / B: choose", "▲ / ▼: choose");
             }
             if (!controls.Interact) return;
             if (rising) Stand();
@@ -501,7 +500,7 @@ namespace OpenTown
             yaw = Mathf.LerpAngle(yaw, Vehicle.transform.eulerAngles.y, 3 * Time.deltaTime);
             var bailing = Vehicle.Airborne || Vehicle.Velocity.magnitude > BailSpeed;
             Prompt = bailing ? "Bail out" : $"Exit {Called(Vehicle)}";
-            Tip = !Vehicle.Flies ? null : Says("Space up   Shift down", "A up   B down", "Jump: up   Down: down");
+            Tip = !Vehicle.Flies ? null : Says("Space up   Shift down", "A up   B down", "▲: up   ▼: down");
             // Stopped in the auto shop in a vehicle of their own, the inventory button opens its menu.
             var inShop = game.Layout.AutoShop.Zone.Contains(Vehicle.transform.position);
             if (inShop && Vehicle.Owner != this) Tip = "The auto shop only works on vehicles you own";
