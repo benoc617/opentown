@@ -2420,9 +2420,9 @@ namespace OpenTown.Tests
             yield return Tap(keys.enterKey);
             Assert.That((player.Panel, missions.Current(player)?.Id, player.Destination), Is.EqualTo(((Panel)null, "bearings", (Vector3?)game.Layout.Store)));
             Assert.That((player.Status, player.Brief.Split('\n')[0], player.Brief.Split('\n')[2]),
-                Is.EqualTo(("Getting your bearings: step 1 of 5", "GETTING YOUR BEARINGS", "To quit this mission, go back to a notice board.")));
+                Is.EqualTo(("Walking around: tutorial: step 1 of 5", "WALKING AROUND: TUTORIAL", "To quit this mission, go back to a notice board.")));
 
-            // Each place visited moves it on to the next; the last pays out and opens the second mission.
+            // Each place visited moves it on to the next; the last pays out and opens every other mission on the board.
             foreach (var place in new[] { game.Layout.Store, game.Layout.ToyCounter, game.Layout.AutoShop.Bay, game.Layout.FishMarket.SellSpot, missions.Board })
             {
                 Assert.That(player.Destination, Is.EqualTo((Vector3?)place));
@@ -2430,8 +2430,8 @@ namespace OpenTown.Tests
                 yield return null;
                 yield return null;
             }
-            Assert.That((missions.Current(player), player.Cash, player.Brief, missions.Unlocked(player, missions.All[1]), missions.Unlocked(player, missions.All[2])),
-                Is.EqualTo(((Mission)null, Player.StartingCash + 100, (string)null, true, false)));
+            Assert.That((missions.Current(player), player.Cash, player.Brief, missions.All.Count(mission => mission.Giver == "board"), missions.All.Count(mission => mission.Giver == "board" && missions.Unlocked(player, mission))),
+                Is.EqualTo(((Mission)null, Player.StartingCash + 100, (string)null, 14, 14)));
             Assert.That(JsonUtility.FromJson<CharacterSave>(game.Record(player)).Missions, Is.EqualTo(new[] { "bearings" }));
 
             // The water fight brings its own challengers and balloons, and is won by soaking all three.
@@ -2754,6 +2754,7 @@ namespace OpenTown.Tests
             Assert.That((player.Prompt, heist.InDen(player.transform.position)), Is.EqualTo(((string)null, false)));
 
             // The board's lead goes down the manhole to the den, where the Chief has two jobs, one locked behind the other.
+            player.Finished.Add("bearings");
             missions.Take(player, missions.All.Single(mission => mission.Id == "manhole"));
             yield return Use(heist.Manhole, "Open the manhole and climb down");
             Assert.That((heist.InDen(player.transform.position), game.Townspeople.Count(person => person.Waiting)), Is.EqualTo((true, 1)));

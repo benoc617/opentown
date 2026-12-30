@@ -91,7 +91,7 @@ namespace OpenTown
         public Mission Current(Player player) => runs.TryGetValue(player, out var run) ? run.Mission : null;
 
 
-        /// The first mission is always open; each of the others opens when the one before it is done.
+        /// A mission is open once the one it needs is done: for the board's, that is the tutorial.
         public bool Unlocked(Player player, Mission mission)
         {
             return mission.Needs == null || player.Finished.Contains(mission.Needs);
@@ -211,7 +211,7 @@ namespace OpenTown
                 {
                     Label = mission.Title,
                     Value = Current(player) == mission ? "in hand" : player.Finished.Contains(mission.Id) ? $"done    ${mission.Reward}" : Unlocked(player, mission) ? $"${mission.Reward}" : "locked",
-                    Hint = Unlocked(player, mission) ? mission.Pitch : "Finish the one before this first",
+                    Hint = Unlocked(player, mission) ? mission.Pitch : $"Finish {All.Find(first => first.Id == mission.Needs)?.Title} first",
                     Pick = () =>
                     {
                         if (Current(player) != null || !Unlocked(player, mission)) return;
@@ -290,7 +290,7 @@ namespace OpenTown
             {
                 new()
                 {
-                    Id = "bearings", Title = "Getting your bearings", Reward = 100, Pitch = "A walk round the places worth knowing. Your map shows the way to each.",
+                    Id = "bearings", Title = "Walking around: tutorial", Reward = 100, Pitch = "A walk round the places worth knowing. Your map shows the way to each.",
                     Steps = (_, _) => new List<Step>
                     {
                         Visit("Go to the vehicle store. Everything with wheels, and a helicopter, is sold here.", layout.Store),
@@ -395,9 +395,9 @@ namespace OpenTown
                 },
             };
             written.AddRange(More());
-            // On the board each mission opens when the one before it is done; then come the heist's own.
-            for (var place = 1; place < written.Count; place++) written[place].Needs = written[place - 1].Id;
             written.AddRange(game.Layout.Heist.Write());
+            // Everything on the board opens once the tutorial is done; the Chief's missions keep their own order.
+            foreach (var mission in written.Skip(1).Where(mission => mission.Giver == "board")) mission.Needs = written[0].Id;
             return written;
         }
 
