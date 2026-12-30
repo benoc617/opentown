@@ -115,6 +115,9 @@ class Waker:
 
     def web(self, method, path):
         """What a browser, or Apple, is given at the domain. No secret is read or checked here."""
+        if method == "HEAD":
+            # Link previewers ask for the headers first, and must be told the same as a browser would be.
+            return dict(self.web("GET", path), body="")
         apps = [name.strip() for name in self.settings.get("APPLE_APP_IDS", "").split(",") if name.strip()]
         if method == "GET" and path == ASSOCIATION and apps:
             details = [{"appIDs": apps, "components": [{"/": "/j/*"}]}]

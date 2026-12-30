@@ -254,7 +254,7 @@ class Domain(unittest.TestCase):
     def test_the_domain_serves_the_wake_path_the_landing_page_and_nothing_else(self):
         waker = self.waker(APPLE_APP_IDS=APPS)
         bad = [("GET", "/"), ("POST", "/"), ("GET", "/w"), ("PUT", "/w"), ("POST", "/w/"), ("GET", "/j"), ("GET", "/j/"),
-               ("POST", "/j/ABCD-2345-WXYZ"), ("HEAD", "/j/ABCD-2345-WXYZ"), ("GET", "/j/ABCD-2345-WXY"),
+               ("POST", "/j/ABCD-2345-WXYZ"), ("GET", "/j/ABCD-2345-WXY"),
                ("GET", "/j/ABCD-2345-WXYZA"), ("GET", "/j/ABCD-2345-WXY0"), ("GET", "/j/ABCD-2345-WXYI"),
                ("GET", "/j/ABCD-2345-WXYZ/"), ("GET", "/j/%3Cscript%3E"), ("GET", "/j/ABCD%0A2345WXYZ"),
                ("POST", ASSOCIATION), ("GET", "/favicon.ico")]
@@ -272,6 +272,8 @@ class Domain(unittest.TestCase):
 
     def test_the_landing_page_hands_off_to_the_app_under_a_policy_that_allows_only_itself(self):
         status, headers, body = self.ask(self.waker(), "/j/abcd2345-WXYZ")
+        # A previewer asking only for the headers gets the same ones, and nothing after them.
+        self.assertEqual(self.ask(self.waker(), "/j/abcd2345-WXYZ", "HEAD"), (status, headers, ""))
         self.assertEqual((status, headers["content-type"]), (200, "text/html; charset=utf-8"))
         self.assertIn('data-link="opentown://play.example.com/j/ABCD-2345-WXYZ"', body)
         self.assertIn("location.hash", body)

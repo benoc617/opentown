@@ -750,6 +750,9 @@ Resources:
 
               def web(self, method, path):
                   """What a browser, or Apple, is given at the domain. No secret is read or checked here."""
+                  if method == "HEAD":
+                      # Link previewers ask for the headers first, and must be told the same as a browser would be.
+                      return dict(self.web("GET", path), body="")
                   apps = [name.strip() for name in self.settings.get("APPLE_APP_IDS", "").split(",") if name.strip()]
                   if method == "GET" and path == ASSOCIATION and apps:
                       details = [{"appIDs": apps, "components": [{"/": "/j/*"}]}]
@@ -874,7 +877,6 @@ Resources:
 
                   _waker = Waker(boto3.client("ecs"), boto3.client("ec2"), boto3.client("secretsmanager"), os.environ)
               return _waker(event)
-
   WakeUrl:
     Type: AWS::Lambda::Url
     Condition: OnDemand
