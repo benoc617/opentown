@@ -1861,6 +1861,15 @@ namespace OpenTown.Tests
                     System.BitConverter.GetBytes(bytes.Length - 4).CopyTo(bytes, 0);
                     outside.GetStream().Write(bytes, 0, bytes.Length);
                 }
+                // Held at the door first: the device learns the world's name and says who it is waiting on.
+                Send(Session.Wait, writer =>
+                {
+                    writer.Write("Test world");
+                    writer.Write("Waiting for Ana to let you in");
+                });
+                for (var frame = 0; frame < 3; frame++) yield return null;
+                Assert.That((device.Net.Held, device.Net.Joining, Worlds.At($"127.0.0.1:{door}")?.name), Is.EqualTo(("Waiting for Ana to let you in", "Test world", "Test world")));
+
                 Send(Session.Credential, writer =>
                 {
                     foreach (var word in new[] { "w1", "Test world", "p1", "owner", "", "world" }) writer.Write(word);
@@ -1881,8 +1890,9 @@ namespace OpenTown.Tests
                 Assert.That((device.Net.Requests.Count, sent.ReadInt32() > 0, sent.ReadByte(), sent.ReadString(), sent.ReadBoolean()), Is.EqualTo((0, true, Session.Decide, "r1", true)));
 
                 // The world describes itself to its owner, who changes a member's home from the menu and is told how it went.
-                Send(Session.RosterMessage, writer => writer.Write("{\"world\": \"Test world\", \"access\": \"invite\", \"characters\": \"world\", \"max_players\": 4, \"walkers\": 60, \"drivers\": 14, \"restart_needed\": false, \"members\": [{\"id\": \"m2\", \"name\": \"Robin\", \"role\": \"member\", \"home\": 0, \"online\": true, \"banned\": false, \"you\": false}], \"requests\": []}"));
+                Send(Session.RosterMessage, writer => writer.Write("{\"world\": \"Test world\", \"access\": \"invite\", \"characters\": \"world\", \"max_players\": 4, \"walkers\": 60, \"drivers\": 14, \"restart_needed\": false, \"link\": \"https://play.example.com/j/ABCD-EFGH-JKLM\", \"members\": [{\"id\": \"m2\", \"name\": \"Robin\", \"role\": \"member\", \"home\": 0, \"online\": true, \"banned\": false, \"you\": false}], \"requests\": []}"));
                 for (var frame = 0; frame < 3; frame++) yield return null;
+                Assert.That(device.Net.Board.link, Is.EqualTo("https://play.example.com/j/ABCD-EFGH-JKLM"));
                 var panel = Panels.Member(device, device.Mine, "m2");
                 // Turning the dial only chooses; selecting the row is what sends it.
                 panel.Rows().Single(row => row.Label == "Home").Change(1);

@@ -20,7 +20,7 @@ namespace OpenTown
         public static int Port = DefaultPort;
         static int BeaconPort => Port + 1;
         /// Goes up whenever what is sent changes, so two builds that would misread each other don't try.
-        public const int Version = 16;
+        public const int Version = 17;
         public const byte Hello = 1, Welcome = 2, Refuse = 3, Input = 4, State = 5, Save = 6, SoundMessage = 7;
         /// A world server's messages: a device asks to come in, the server tells the town to admit them, and
         /// the device is told who it is there. See docs/vworld.md.
@@ -29,6 +29,8 @@ namespace OpenTown
         public const byte Pending = 11, Decide = 12;
         /// And for running the world from the game: an owner's instruction, the world as it stands, and the answer.
         public const byte Manage = 13, RosterMessage = 14, Told = 15;
+        /// From a world server to someone who has asked to join: stay, the owner is being asked.
+        public const byte Wait = 16;
         const float SendEvery = 0.05f, SaveEvery = 2, BeaconEvery = 1, Sight = 220;
         /// A device that says nothing for this long has gone, even if its connection never closed.
         const float Silence = 6, BeaconLife = 3.5f;
@@ -46,6 +48,11 @@ namespace OpenTown
         /// There, what this player is (owner, admin, member, guest), and for owners and admins who is asking to join.
         public string Standing { get; private set; } = "";
         public readonly List<(string id, string name)> Requests = new();
+
+        /// While held at a world's door: what the server says is happening. Null once in, or when not waiting.
+        public string Held { get; private set; }
+        /// The town being joined, by the best name known for it so far.
+        public string Joining => In?.name ?? "the town";
 
         /// The world as its server last described it; null for anyone who doesn't help run it.
         public Roster Board { get; private set; }
@@ -561,9 +568,15 @@ namespace OpenTown
                         (Standing, keeps) = (role, mode == "bring");
                         Debug.Log($"In the world {In.name} as {role}");
                     }
+                    if (kind == Wait && In != null)
+                    {
+                        // The server is there and the owner is being asked: this is not the silence that ends a join.
+                        (In.name, Held, lastState) = (reader.ReadString(), reader.ReadString(), Time.unscaledTime);
+                        Worlds.Remember(In);
+                    }
                     if (kind == State)
                     {
-                        (lastState, welcomed) = (Time.unscaledTime, true);
+                        (lastState, welcomed, Held) = (Time.unscaledTime, true, null);
                         Mirror(reader);
                     }
                     if (kind == SoundMessage) Replay(reader);
@@ -605,8 +618,6 @@ namespace OpenTown
                             (game.ServerAddress, game.InviteCode) = (Worlds.Uninvited(game.ServerAddress), "");
                             if (GameCenter.Available) reason += ". Join again to ask the world's owner to let you in";
                         }
-                        // Being let in doesn't bring a waiting device in: it has to come to the door again.
-                        if (reason.StartsWith("Asked to join") || reason.StartsWith("Still waiting")) reason += ". Choose Join again once they have";
                         game.Leave(reason.Length > 200 ? reason[..200] : reason);
                         return;
                     }

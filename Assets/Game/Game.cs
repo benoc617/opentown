@@ -211,6 +211,23 @@ namespace OpenTown
 
         void LateUpdate() => Net.Late();
 
+        /// On the way into someone else's town there is no player yet to draw a screen for: this says what is
+        /// happening, and takes a way out.
+        void OnGUI()
+        {
+            if (!IsClient || Net.Mine != null) return;
+            var unit = Player.HudUnit;
+            var words = new GUIStyle(GUI.skin.label) { fontSize = (int)(unit * 1.1f), alignment = TextAnchor.MiddleCenter, wordWrap = true };
+            var box = new Rect(Screen.width / 2 - unit * 14, Screen.height / 2 - unit * 4, unit * 28, unit * 8);
+            GUI.DrawTexture(box, Build.Backing);
+            GUI.Label(new Rect(box.x + unit, box.y + unit * 0.5f, box.width - unit * 2, unit * 4), Net.Held ?? $"Joining {Net.Joining}…", words);
+            var button = new GUIStyle(GUI.skin.button) { fontSize = (int)unit };
+            if (GUI.Button(new Rect(box.center.x - unit * 4, box.yMax - unit * 2.8f, unit * 8, unit * 2), "Cancel", button) || Leaving()) Leave();
+        }
+
+        /// Whether the player at a keyboard or controller has asked to stop joining.
+        static bool Leaving() => UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame == true || UnityEngine.InputSystem.Gamepad.current?.buttonEast.wasPressedThisFrame == true;
+
         void OnDestroy() => Net?.Close();
 
         /// Leaves this town to play in the one at that address, taking the first player's character along.

@@ -286,7 +286,7 @@ namespace OpenTown
                             rows.Add(new Row { Label = $"Turn {name} away", Pick = () => game.Net.Answer(id, false) });
                         }
                         if (game.Net.Board == null && game.Net.Standing is "owner" or "admin")
-                            rows.Add(new Row { Label = "Running this world", Value = "not from this device yet", Hint = "Join once with a device code, from the game menu on a device that already runs it, or from the server's own pages" });
+                            rows.Add(new Row { Label = "Running this world", Value = "not from this device yet", Hint = "Join once with a code for this device, from the server's own pages" });
                         if (game.Net.Board != null) rows.Add(new Row { Label = $"Run {game.Net.Board.world}", Hint = "Who may play here, their homes, and the world's settings", Pick = () => player.Open(World(game, player)) });
                         rows.AddRange(new List<Row>
                         {
@@ -419,6 +419,7 @@ namespace OpenTown
         {
             // Changes are made here first and sent when chosen, so a slip of the stick changes nothing.
             string name = null, keeping = null;
+            var copied = false;
             return new Panel
             {
                 Title = "Running this world",
@@ -442,7 +443,17 @@ namespace OpenTown
                             Hint = member.you || member.role == "owner" ? "Owners are changed from the server's own pages" : "Select to change their home or role, or to send them away",
                             Pick = member.you || member.role == "owner" ? null : () => player.Open(Member(game, player, member.id)),
                         });
-                    rows.Add(new Row { Label = "Add another of your devices", Hint = "Gives a code, good for fifteen minutes, to enter as the invite code on your other device", Pick = () => net.Ask("device") });
+                    if (board.link is { Length: > 0 })
+                        rows.Add(new Row
+                        {
+                            Label = "Invite a friend", Value = copied ? "copied: paste it in a message to them" : board.link.Length > 44 ? board.link[..44] + "…" : board.link,
+                            Hint = "Copies this world's link for you to send. When they open it you'll be asked to let them in",
+                            Pick = () =>
+                            {
+                                UnityEngine.GUIUtility.systemCopyBuffer = board.link;
+                                copied = true;
+                            },
+                        });
                     if (owner)
                     {
                         string[] access = { "invite", "open" }, modes = { "world", "import", "bring" };

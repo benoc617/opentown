@@ -45,6 +45,8 @@ namespace OpenTown
         }
 
         public string world, access, characters;
+        /// The world's link with no invite in it, for sending to a friend.
+        public string link = "";
         public int max_players, walkers, drivers;
         public bool restart_needed;
         public List<Member> members = new();
