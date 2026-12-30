@@ -50,6 +50,11 @@ namespace OpenTown
         public Vector2 MapScreenPoint(Vector3 world) => map.ScreenAt(world);
         /// Where this player's map draws another player's arrow.
         public Vector3 MapMark(Player other) => map.Mark(other);
+        public Vector3 MapMark(Vector3 point) => map.Mark(point);
+
+        /// The vehicles this player owns and has left somewhere other than home, which their map marks.
+        public List<Vehicle> Left => game.Vehicles.FindAll(vehicle => vehicle.Owner == this && vehicle.Driver == null && Vector3.Distance(vehicle.transform.position, Home.Center) > HomeReach);
+        const float HomeReach = 22;
 
         /// Where the map sits on screen, in pixels from the bottom left: a corner inset, or large when open.
         public Rect MapFrame

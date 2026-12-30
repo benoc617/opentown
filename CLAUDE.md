@@ -67,7 +67,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Character.cs` — shared by players and townspeople: health, being thrown, knockouts, riding.
   - `Player.cs` — input, follow camera, cash, ladders, map cursor and destination.
   - `PlayerHud.cs` — the on-screen display. A bar across the top of each view holds health, cash, the status line and the bag, map and menu buttons (`Player.BarBox`, which drawing, clicks and taps all share); what the hands hold sits under its right-hand end and gives way to any panel, list or map.
-  - `MapView.cs` — each player's map: an overhead camera turned to their view, with markers on a private layer (27 to 30).
+  - `MapView.cs` — each player's map: an overhead camera turned to their view, with markers on a private layer (27 to 30). It marks, in the player's colour, each vehicle they own and have left away from home (`Player.Left`); like other players' arrows, a mark beyond the small map waits on its rim.
   - `Npc.cs` — townspeople who walk the sidewalks or drive in the right-hand lane. Drivers stop for red and yellow lights; walkers only start a signalled crossing on a walk sign.
   - `VehicleSpecs.cs` — `VehicleKind`, `Tune`, `VehicleSave`, and `VehicleSpecs`, which holds one `VehicleSpec` per model (price, size, hit points, top speed, acceleration, braking, turning, flags). A new model is an entry there plus a case in `CreateModel`.
   - `VehicleModels.cs` — `Vehicle.CreateModel`: how each model is put together from primitives.

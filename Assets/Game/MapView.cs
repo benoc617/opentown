@@ -5,7 +5,7 @@ using UnityEngine.Rendering.Universal;
 namespace OpenTown
 {
     /// The kinds of place that get a symbol on the map.
-    public enum MapIcon { Home, VehicleStore, FishMarket, Diner, Grocery, Clothes, AutoShop, Cafe, Marina, Post, Toys, Taxi, Board, Subway, Shop }
+    public enum MapIcon { Home, VehicleStore, FishMarket, Diner, Grocery, Clothes, AutoShop, Cafe, Marina, Post, Toys, Taxi, Board, Subway, Shop, Parked }
 
     /// One player's map: a camera looking straight down on the real town, turned so the way they are
     /// looking is up, plus markers on a layer only that camera draws.
@@ -39,7 +39,7 @@ namespace OpenTown
         readonly Camera camera;
         readonly Transform root, goal, cursor;
         readonly Transform[] arrows = new Transform[Game.MaxPlayers], border = new Transform[4];
-        readonly List<Transform> legs = new();
+        readonly List<Transform> legs = new(), parked = new();
         readonly List<(Transform icon, Vector3 at, MapIcon kind)> icons = new();
 
         public MapView(Game game, Player player)
@@ -77,6 +77,13 @@ namespace OpenTown
             Shape(PrimitiveType.Cylinder, 0, 0, 1, 1, color, lift: 0);
             switch (kind)
             {
+                case MapIcon.Parked:
+                    // A car from the side: body, cabin and two wheels.
+                    Shape(PrimitiveType.Cube, 0, -0.02f, 0.7f, 0.22f, Color.white);
+                    Shape(PrimitiveType.Cube, -0.04f, 0.16f, 0.36f, 0.18f, Color.white);
+                    Shape(PrimitiveType.Cylinder, -0.2f, -0.17f, 0.2f, 0.2f, ink, lift: 0.1f);
+                    Shape(PrimitiveType.Cylinder, 0.2f, -0.17f, 0.2f, 0.2f, ink, lift: 0.1f);
+                    break;
                 case MapIcon.Home:
                     Shape(PrimitiveType.Cube, 0, 0.13f, 0.34f, 0.34f, ink, turn: 45);
                     Shape(PrimitiveType.Cube, 0, -0.1f, 0.44f, 0.3f, ink);
@@ -205,6 +212,17 @@ namespace OpenTown
                 icon.rotation = Quaternion.Euler(0, player.Yaw, 0);
             }
 
+            // Each vehicle the player owns and has left somewhere, in their colour; off the small map it waits on the rim.
+            var left = player.Left;
+            while (parked.Count < left.Count) parked.Add(Icon(MapIcon.Parked, Player.Colors[player.Index]));
+            for (var i = 0; i < parked.Count; i++)
+            {
+                parked[i].gameObject.SetActive(i < left.Count);
+                if (i >= left.Count) continue;
+                Put(parked[i], Mark(left[i].transform.position), 5, Vector3.one * (span * (full ? 0.035f : 0.085f)));
+                parked[i].rotation = Quaternion.Euler(0, player.Yaw, 0);
+            }
+
             goal.gameObject.SetActive(player.Destination != null);
             if (player.Destination is { } destination) Put(goal, destination, 3, new Vector3(mark * 0.6f, 0.1f, mark * 0.6f));
             cursor.gameObject.SetActive(full);
@@ -234,10 +252,13 @@ namespace OpenTown
         }
 
         /// Where someone's arrow is drawn: where they are, or on the small map's rim when they are beyond it.
-        public Vector3 Mark(Player other)
+        public Vector3 Mark(Player other) => other == player ? Vector3.ProjectOnPlane(other.transform.position, Vector3.up) : Mark(other.transform.position);
+
+        /// Where a marker for that point is drawn: there, or on the small map's rim when it is beyond it.
+        public Vector3 Mark(Vector3 point)
         {
-            var place = Vector3.ProjectOnPlane(other.transform.position, Vector3.up);
-            if (player.MapOpen || other == player) return place;
+            var place = Vector3.ProjectOnPlane(point, Vector3.up);
+            if (player.MapOpen) return place;
             var turn = Quaternion.Euler(0, player.Yaw, 0);
             var offset = Quaternion.Inverse(turn) * (place - Vector3.ProjectOnPlane(player.transform.position, Vector3.up));
             var reach = MiniSpan / 2 * 0.9f;

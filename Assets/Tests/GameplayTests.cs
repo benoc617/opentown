@@ -697,6 +697,31 @@ namespace OpenTown.Tests
             Assert.That((Vector3.Distance(near, openRoad + new Vector3(30, 0, 40)) < 1, Mathf.Round(Mathf.Max(Mathf.Abs(rim.x), Mathf.Abs(rim.z))), Vector3.Angle(rim, toFriend) < 1), Is.EqualTo((true, 76f, true)));
         }
 
+        [UnityTest]
+        public IEnumerator TheMapMarksAnOwnedVehicleWhereItWasLeft()
+        {
+            var player = game.Players[0];
+            var (car, other) = (Parked(VehicleKind.Car), Parked(VehicleKind.Van));
+            car.Owner = player;
+            car.Place(openRoad, 90);
+            other.Place(openRoad + new Vector3(0, 0, 12), 90);
+            player.Teleport(car.transform.position + car.transform.right * (car.HalfWidth + 1.5f), 0);
+            yield return null;
+            // Their own bicycle is at home and the van isn't theirs, so only the car is marked; not while they drive it.
+            var seen = new List<string> { string.Join(",", player.Left.Select(vehicle => vehicle.Kind)) };
+            yield return Board(car);
+            seen.Add(string.Join(",", player.Left.Select(vehicle => vehicle.Kind)));
+            yield return Tap(keys.enterKey);
+            yield return new WaitForSeconds(0.3f);
+            seen.Add(string.Join(",", player.Left.Select(vehicle => vehicle.Kind)));
+            // From far away the mark waits on the small map's rim, toward the car.
+            player.Teleport(openRoad + new Vector3(-150, 0, -300), 0);
+            yield return null;
+            var rim = player.MapMark(car.transform.position) - Vector3.ProjectOnPlane(player.transform.position, Vector3.up);
+            Assert.That((string.Join(" | ", seen), Mathf.Round(Mathf.Max(Mathf.Abs(rim.x), Mathf.Abs(rim.z))), Vector3.Angle(rim, Vector3.ProjectOnPlane(car.transform.position - player.transform.position, Vector3.up)) < 1),
+                Is.EqualTo(("Car |  | Car", 76f, true)));
+        }
+
         [UnityTest, Category("Slow")]
         public IEnumerator HomeDoorsOpenOnlyForTheirOwner()
         {
@@ -1443,9 +1468,10 @@ namespace OpenTown.Tests
             Assert.That(Vector3.Distance(mine.transform.position, guest.transform.position), Is.LessThan(1));
 
             // What the host's menus say reaches the device, and a row chosen there is acted on by the host.
+            car.Owner = guest;
             guest.Teleport(guest.Home.Mirror, 0);
             yield return new WaitForSeconds(0.3f);
-            Assert.That(mine.Prompt, Is.EqualTo("Mirror"));
+            Assert.That((mine.Prompt, string.Join(",", mine.Left.Select(vehicle => vehicle.Kind))), Is.EqualTo(("Mirror", "Car")), "the device's own map marks the car its player left out");
 
             // When the host stops hosting, the visitor's character goes and their device returns to its own town.
             game.Net.Host(false);
