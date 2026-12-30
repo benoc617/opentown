@@ -34,8 +34,13 @@ namespace OpenTown
             return piece;
         }
 
-        static GameObject Box(Transform piece, float x, float y, float z, float sx, float sy, float sz, Color color, bool solid = false) =>
-            Build.Part(piece, PrimitiveType.Cube, new Vector3(x, y, z), new Vector3(sx, sy, sz), color, solid);
+        static GameObject Box(Transform piece, float x, float y, float z, float sx, float sy, float sz, Color color, bool solid = false)
+        {
+            var part = Build.Part(piece, PrimitiveType.Cube, new Vector3(x, y, z), new Vector3(sx, sy, sz), color, solid);
+            // Upholstery is soft all over; joinery has its edges eased.
+            var soft = color == fabric || color == cushion || (color == white && sy > 0.1f && sy < 0.3f);
+            return Build.Soften(part, soft ? 0.09f : 0.018f);
+        }
 
         static GameObject Rod(Transform piece, float x, float y, float z, float width, float height, Color color, bool solid = false) =>
             Build.Part(piece, PrimitiveType.Cylinder, new Vector3(x, y, z), new Vector3(width, height / 2, width), color, solid);
@@ -51,6 +56,27 @@ namespace OpenTown
             };
             layout.Add(seat);
             return seat;
+        }
+
+        /// A rug with a border, flat enough to walk over.
+        public static void Rug(Transform parent, Vector3 at, float width, float depth, Color color)
+        {
+            var rug = Piece(parent, "Rug", at, 0);
+            Build.Surface(Build.Part(rug, PrimitiveType.Cube, new Vector3(0, 0.008f, 0), new Vector3(width, 0.008f, depth), color), Walls.Surface.Grass, color);
+            Build.Surface(Build.Part(rug, PrimitiveType.Cube, new Vector3(0, 0.012f, 0), new Vector3(width - 0.3f, 0.008f, depth - 0.3f), color), Walls.Surface.Grass, Color.Lerp(color, white, 0.35f));
+        }
+
+        /// A framed picture of hills under a sky, facing out from its wall.
+        public static void Picture(Transform parent, Vector3 at, float yaw, int index)
+        {
+            var picture = Piece(parent, "Picture", at, yaw);
+            var sky = Color.HSVToRGB((0.55f + index * 0.13f) % 1, 0.3f, 0.85f);
+            Box(picture, 0, 0, 0, 0.92f, 0.66f, 0.04f, darkWood);
+            Box(picture, 0, 0, 0.022f, 0.82f, 0.56f, 0.008f, white);
+            Box(picture, 0, 0.05f, 0.028f, 0.72f, 0.36f, 0.004f, sky);
+            Box(picture, 0, -0.16f, 0.03f, 0.72f, 0.14f, 0.004f, leaf);
+            Ball(picture, -0.16f, -0.1f, 0.03f, 0.34f, 0.16f, 0.004f, new Color(0.3f, 0.42f, 0.25f));
+            Ball(picture, 0.2f, 0.12f, 0.03f, 0.09f, 0.09f, 0.004f, new Color(0.95f, 0.85f, 0.5f));
         }
 
         /// A slatted park bench for two.

@@ -111,6 +111,8 @@ namespace OpenTown
             // "-stats", or OPENTOWN_STATS=1 where arguments don't reach the game (iOS), logs frame rate and memory
             // every few seconds, for measuring on a device with no profiler.
             stats = System.Array.IndexOf(options, "-stats") >= 0 || System.Environment.GetEnvironmentVariable("OPENTOWN_STATS") == "1";
+            Measure.Read(options);
+            Picture.Read(options);
             var join = System.Array.IndexOf(options, "-join");
             // A world server is joined once the game is up, so Game Center can be asked first.
             if (join >= 0 && join + 1 < options.Length && Server == null && Worlds.Expand(options[join + 1]).StartsWith(Worlds.Scheme)) joinAtStart = options[join + 1];
@@ -158,9 +160,14 @@ namespace OpenTown
         void Awake()
         {
             foreach (var other in FindObjectsByType<Camera>()) other.gameObject.SetActive(false);
+            Measure.Attach(this, stats);
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            Props.Unseen = Server != null && Joining == null;
             Layout = Town.Create(transform);
             if (stats) Debug.Log($"STATS town built in {clock.Elapsed.TotalSeconds:0.0} s: {GetComponentsInChildren<Renderer>().Length} renderers, {GetComponentsInChildren<Collider>().Length} colliders");
+
+            // A world server's town is never looked at.
+            if (!Props.Unseen) picture = Picture.Create(this, Sun());
 
             foreach (var (kind, position, turn, spot) in Layout.Displays)
             {
@@ -225,6 +232,21 @@ namespace OpenTown
             public Game game;
 
             void LateUpdate() => game.Net?.Late();
+        }
+
+        Picture picture;
+
+        /// How finely the town is being drawn just now.
+        public Detail Quality => picture != null ? picture.Now : Picture.Chosen;
+
+        /// The scene's own sun, or one made for a scene without.
+        Light Sun()
+        {
+            var found = FindObjectsByType<Light>().FirstOrDefault(light => light.type == LightType.Directional);
+            if (found != null) return found;
+            var sun = Build.Group(transform, "Sun").gameObject.AddComponent<Light>();
+            sun.type = LightType.Directional;
+            return sun;
         }
 
         /// On the way into someone else's town there is no player yet to draw a screen for: this says what is
@@ -466,7 +488,7 @@ namespace OpenTown
             if (statsSince < StatsEvery) return;
             var where = Mine != null ? Mine.transform.position : Vector3.zero;
             Debug.Log($"STATS {frames / statsSince:0} fps, worst frame {slowest * 1000:0} ms, {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() >> 20} MB allocated, " +
-                $"{System.GC.GetTotalMemory(false) >> 20} MB managed, {Players.Count} players, {Townspeople.Count} people, {Vehicles.Count} vehicles, at ({where.x:0}, {where.z:0}), {Screen.width}x{Screen.height}");
+                $"{System.GC.GetTotalMemory(false) >> 20} MB managed, {Players.Count} players, {Townspeople.Count} people, {Vehicles.Count} vehicles, at ({where.x:0}, {where.z:0}), {Screen.width}x{Screen.height}, {Measure.Drawn}");
             (frames, statsSince, slowest) = (0, 0, 0);
         }
 

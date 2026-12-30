@@ -54,7 +54,7 @@ namespace OpenTown
         Rigidbody body;
         Transform model, rotor, smoke;
         Color bodyPaint;
-        List<(Renderer part, Color paint)> paintwork;
+        List<(Renderer part, int slot, Color paint)> paintwork;
         float wreckedFor;
         Vector3 size;
         float heading, wheelTop = 0.5f;

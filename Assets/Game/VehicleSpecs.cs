@@ -45,9 +45,9 @@ namespace OpenTown
 
         public static readonly (string name, Color color)[] Paints =
         {
-            ("Red", new(0.85f, 0.2f, 0.2f)), ("Blue", new(0.15f, 0.4f, 0.9f)), ("Green", new(0.2f, 0.6f, 0.35f)), ("Yellow", new(0.95f, 0.75f, 0.1f)),
-            ("Orange", new(0.95f, 0.5f, 0.1f)), ("Teal", new(0.2f, 0.7f, 0.75f)), ("Black", new(0.1f, 0.1f, 0.12f)), ("White", new(0.93f, 0.93f, 0.93f)),
-            ("Silver", new(0.7f, 0.72f, 0.75f)), ("Pink", new(0.95f, 0.5f, 0.7f)), ("Purple", new(0.55f, 0.3f, 0.8f)),
+            ("Red", new(0.6f, 0.05f, 0.07f)), ("Blue", new(0.07f, 0.22f, 0.5f)), ("Green", new(0.07f, 0.3f, 0.2f)), ("Yellow", new(0.9f, 0.66f, 0.05f)),
+            ("Orange", new(0.82f, 0.34f, 0.04f)), ("Teal", new(0.05f, 0.4f, 0.44f)), ("Black", new(0.04f, 0.04f, 0.05f)), ("White", new(0.88f, 0.88f, 0.87f)),
+            ("Silver", new(0.6f, 0.62f, 0.64f)), ("Pink", new(0.82f, 0.42f, 0.56f)), ("Purple", new(0.3f, 0.14f, 0.46f)),
         };
 
         static readonly Dictionary<VehicleKind, VehicleSpec> specs = new()
@@ -70,7 +70,7 @@ namespace OpenTown
             },
             [VehicleKind.SportBike] = new()
             {
-                Name = "Sport bike", Price = 4000, Size = new(0.8f, 1.25f, 2.2f), Paint = new(0.45f, 0.85f, 0.15f),
+                Name = "Sport bike", Price = 4000, Size = new(0.8f, 1.25f, 2.2f), Paint = new(0.36f, 0.66f, 0.08f),
                 Health = 80, TopSpeed = 42, Acceleration = 22, Braking = 36, Turning = 150, ShowsRider = true,
             },
             [VehicleKind.Helicopter] = new() { Name = "Helicopter", Price = 10000, Size = new(2.2f, 2.4f, 4.6f), Paint = Paints[3].color, TopSpeed = 24, Acceleration = 14, Turning = 90, Flies = true },

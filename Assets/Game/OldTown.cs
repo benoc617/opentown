@@ -21,8 +21,8 @@ namespace OpenTown
 
         static readonly Color[] paints =
         {
-            new(0.9f, 0.7f, 0.55f), new(0.75f, 0.6f, 0.5f), new(0.85f, 0.82f, 0.7f),
-            new(0.7f, 0.75f, 0.6f), new(0.8f, 0.65f, 0.7f), new(0.65f, 0.7f, 0.8f),
+            new(0.72f, 0.55f, 0.42f), new(0.62f, 0.4f, 0.32f), new(0.8f, 0.76f, 0.65f),
+            new(0.6f, 0.63f, 0.52f), new(0.68f, 0.54f, 0.5f), new(0.55f, 0.6f, 0.68f),
         };
 
         static Vector3 Around(float degrees, float radius) =>
@@ -77,6 +77,8 @@ namespace OpenTown
                             new Vector3(0.14f, 0.04f, length - near - far), Town.CenterLine).transform.localRotation = turn;
                 Strip(aside, Town.PavingHeight, wide, paving);
                 Strip(-aside, Town.PavingHeight, wide, paving);
+                var clear = (b - a).normalized * (Town.CenterLineGap - 1);
+                if (length > clear.magnitude * 2) Props.Dress(town, a + clear, b - clear, half, edge);
             }
             for (var edge = firstEdge; edge < roads.Edges.Count; edge++)
             {
@@ -99,8 +101,8 @@ namespace OpenTown
             {
                 var (half, walk, wide) = roads.Widest(node);
                 var kerb = walk + wide / 2;
-                Build.Part(town, PrimitiveType.Cylinder, roads.Nodes[node] + Vector3.up * Town.PavingHeight, new Vector3(kerb * 2, 0.02f, kerb * 2), paving);
-                Build.Part(town, PrimitiveType.Cylinder, roads.Nodes[node] + Vector3.up * Town.RoadHeight, new Vector3(half * 2, 0.02f, half * 2), asphalt);
+                Build.Surface(Build.Part(town, PrimitiveType.Cylinder, roads.Nodes[node] + Vector3.up * Town.PavingHeight, new Vector3(kerb * 2, 0.02f, kerb * 2), paving), Walls.Surface.Paving, paving);
+                Build.Surface(Build.Part(town, PrimitiveType.Cylinder, roads.Nodes[node] + Vector3.up * Town.RoadHeight, new Vector3(half * 2, 0.02f, half * 2), asphalt), Walls.Surface.Asphalt, asphalt);
             }
             Roundabouts(town, layout);
             // The roundabout has no sidewalks of its own, so a path on the paving joins each avenue's to the next.
@@ -132,10 +134,10 @@ namespace OpenTown
         /// The plaza: a wide circle of asphalt round a planted island with a monument, ringed by paving and benches.
         static void Roundabouts(Transform town, TownLayout layout)
         {
-            void Disc(float height, float radius, Color color, float thick = 0.02f) =>
-                Build.Part(town, PrimitiveType.Cylinder, Plaza + Vector3.up * height, new Vector3(radius * 2, thick, radius * 2), color);
-            Disc(Town.PavingHeight, Circle + 5, paving);
-            Disc(Town.RoadHeight, Circle, asphalt);
+            void Disc(float height, float radius, Color color, Walls.Surface surface) =>
+                Build.Surface(Build.Part(town, PrimitiveType.Cylinder, Plaza + Vector3.up * height, new Vector3(radius * 2, 0.02f, radius * 2), color), surface, color);
+            Disc(Town.PavingHeight, Circle + 5, paving, Walls.Surface.Paving);
+            Disc(Town.RoadHeight, Circle, asphalt, Walls.Surface.Asphalt);
             // A dashed white ring marks the lane round the island.
             for (var dash = 0; dash < 24; dash++)
                 Build.Part(town, PrimitiveType.Cube, Around(dash * 15, Island + 1.2f) + Vector3.up * Town.MarkingHeight, new Vector3(0.9f, 0.04f, 0.16f), Color.white)
@@ -143,7 +145,7 @@ namespace OpenTown
 
             var kerb = Build.Part(town, PrimitiveType.Cylinder, Plaza + Vector3.up * 0.25f, new Vector3(Island * 2, 0.25f, Island * 2), stone);
             kerb.AddComponent<MeshCollider>().convex = true;
-            Disc(0.51f, Island - 0.5f, new Color(0.4f, 0.66f, 0.36f));
+            Disc(0.51f, Island - 0.5f, new Color(0.4f, 0.66f, 0.36f), Walls.Surface.Grass);
             // The monument: a stepped plinth, a column and a gilded ball.
             Build.Prism(town, Plaza + Vector3.up * 0.5f, Build.Polygon(8, 2.2f, 0), 0.8f, stone, solid: true);
             Build.Prism(town, Plaza + Vector3.up * 1.3f, Build.Polygon(8, 1.5f, 0), 0.6f, stone, solid: false);
@@ -236,21 +238,20 @@ namespace OpenTown
                     Build.Part(town, PrimitiveType.Cylinder, at + Vector3.up * 0.45f, new Vector3(18.5f, 0.45f, 18.5f), stone);
                     Build.Part(town, PrimitiveType.Cylinder, at + Vector3.up * (height - 0.2f), new Vector3(18.6f, 0.25f, 18.6f), slate);
                     Build.Part(town, PrimitiveType.Cylinder, at + Vector3.up * (height + 5.4f), new Vector3(0.12f, 1.2f, 0.12f), stone);
-                    for (var y = 2.5f; y < height - 1; y += 3.5f)
-                        Build.Part(town, PrimitiveType.Cylinder, at + Vector3.up * y, new Vector3(18.2f, 0.65f, 18.2f), glass);
+                    Build.Clad(tower, Walls.Of(paint, Walls.Style.Stone, Walls.Face.Modern));
                     break;
                 case 3:
                     // An L of two wings.
-                    Build.Part(town, PrimitiveType.Cube, at + turn * new Vector3(-4, height / 2f, 0) , new Vector3(8, height, 20), paint, solid: true).transform.localRotation = turn;
-                    Build.Part(town, PrimitiveType.Cube, at + turn * new Vector3(4, height * 0.35f, -6), new Vector3(8, height * 0.7f, 8), paint, solid: true).transform.localRotation = turn;
+                    void Wing(Vector3 centre, Vector3 size)
+                    {
+                        var wing = Build.Part(town, PrimitiveType.Cube, at + turn * centre, size, paint, solid: true);
+                        wing.transform.localRotation = turn;
+                        Build.Clad(wing, Walls.Of(paint, Walls.Style.Brick, Walls.Face.Old));
+                    }
+                    Wing(new Vector3(-4, height / 2f, 0), new Vector3(8, height, 20));
+                    Wing(new Vector3(4, height * 0.35f, -6), new Vector3(8, height * 0.7f, 8));
                     Build.Part(town, PrimitiveType.Cube, at + turn * new Vector3(-4, height + 0.2f, 0), new Vector3(8.6f, 0.4f, 20.6f), slate).transform.localRotation = turn;
                     Build.Part(town, PrimitiveType.Cube, at + turn * new Vector3(4, height * 0.7f + 0.2f, -6), new Vector3(8.6f, 0.4f, 8.6f), slate).transform.localRotation = turn;
-                    for (var y = 2.5f; y < height - 1; y += 3.5f)
-                    {
-                        Build.Part(town, PrimitiveType.Cube, at + turn * new Vector3(-4, y, 0), new Vector3(8.12f, 1.3f, 18.5f), glass).transform.localRotation = turn;
-                        Build.Part(town, PrimitiveType.Cube, at + turn * new Vector3(-4, y, 0), new Vector3(6.5f, 1.3f, 20.12f), glass).transform.localRotation = turn;
-                        if (y < height * 0.7f - 1) Build.Part(town, PrimitiveType.Cube, at + turn * new Vector3(4, y, -6), new Vector3(8.12f, 1.3f, 6.5f), glass).transform.localRotation = turn;
-                    }
                     Build.Part(town, PrimitiveType.Cube, at + turn * new Vector3(-4, 0.4f, 0), new Vector3(8.2f, 0.8f, 20.2f), stone).transform.localRotation = turn;
                     break;
                 default:
@@ -261,7 +262,7 @@ namespace OpenTown
                         Hall(town, layout, at, degrees, sides, radius, height, paint, index);
                         break;
                     }
-                    Build.Block(town, at, Build.Polygon(sides, radius, degrees), height, Walls.Of(paint, Walls.Style.Brick), solid: true, convex: true);
+                    Build.Block(town, at, Build.Polygon(sides, radius, degrees), height, Walls.Of(paint, Walls.Style.Brick, Walls.Face.Modern), solid: true, convex: true);
                     Build.Prism(town, at + Vector3.up * height, Build.Polygon(sides, radius + 0.4f, degrees), 0.4f, slate, solid: false);
                     // A stone base, and a set-back top storey with its own cap on the taller ones.
                     Build.Prism(town, at, Build.Polygon(sides, radius + 0.25f, degrees), 0.9f, stone, solid: false);
@@ -271,8 +272,6 @@ namespace OpenTown
                         Build.Prism(town, at + Vector3.up * (height + 1.4f), Build.Polygon(sides, radius * 0.6f + 0.06f, degrees), 1.2f, glass, solid: false);
                         Build.Prism(town, at + Vector3.up * (height + 3.4f), Build.Polygon(sides, radius * 0.6f + 0.3f, degrees), 0.3f, slate, solid: false);
                     }
-                    for (var y = 2.5f; y < height - 1; y += 3.5f)
-                        Build.Prism(town, at + Vector3.up * y, Build.Polygon(sides, radius + 0.06f, degrees), 1.3f, glass, solid: false);
                     break;
             }
         }

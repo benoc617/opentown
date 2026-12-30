@@ -52,7 +52,7 @@ namespace OpenTown
                     var span = Curb - RoadGraph.Lane;
                     Fix(Build.Part(town, PrimitiveType.Cube, foot + reach * ((span + 0.6f) / 2) + Vector3.up * MastHeight, Vector3.one * 0.16f + new Vector3(Mathf.Abs(reachFlat.x), 0, Mathf.Abs(reachFlat.z)) * (span + 0.6f), steel));
                     var head = foot + reach * span + Vector3.up * (MastHeight - 0.9f);
-                    Fix(Build.Part(town, PrimitiveType.Cube, head, new Vector3(0.55f, 1.5f, 0.55f), housing));
+                    Fix(Build.Soften(Build.Part(town, PrimitiveType.Cube, head, new Vector3(0.5f, 1.5f, 0.45f), housing, finish: Finish.Satin), 0.09f));
                     for (var lamp = 0; lamp < 3; lamp++)
                     {
                         var bulb = Build.Part(signals.transform, PrimitiveType.Sphere, head + facing * 0.24f + Vector3.up * (0.48f - lamp * 0.48f), Vector3.one * 0.4f, unlit[lamp]);
@@ -116,7 +116,7 @@ namespace OpenTown
 
         static void Paint(List<Renderer> lamps, Color color)
         {
-            var material = Build.Paint(color);
+            var material = Build.Paint(color, System.Array.IndexOf(unlit, color) < 0 && color != dark ? Finish.Glow : Finish.Satin);
             if (lamps.Count == 0 || lamps[0].sharedMaterial == material) return;
             foreach (var lamp in lamps) lamp.sharedMaterial = material;
         }

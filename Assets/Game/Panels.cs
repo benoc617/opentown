@@ -298,6 +298,7 @@ namespace OpenTown
                         {
                         new() { Label = "About and credits", Hint = "Who and what this game is built on, and where its source is", Pick = () => player.Open(Credits(game, player)) },
                         new() { Label = "Display", Value = $"{UnityEngine.Mathf.RoundToInt(game.HudOpacity * 100)}% solid", Hint = "How see-through the health, map, prompts and buttons are drawn", Change = by => game.HudOpacity += by * 0.1f },
+                        Graphics(),
                         new() { Label = game.Net.In != null ? "Leave this world" : "Leave this town", Hint = "Go back to your local world", Pick = () => game.Leave() },
                         });
                         // A phone or tablet has no quitting, and saves by itself all the time: nothing to offer there.
@@ -390,6 +391,7 @@ namespace OpenTown
                         });
                     }
                     rows.Add(new Row { Label = "Display", Value = $"{UnityEngine.Mathf.RoundToInt(game.HudOpacity * 100)}% solid", Hint = "How see-through the health, map, prompts and buttons are drawn", Change = by => game.HudOpacity += by * 0.1f });
+                    rows.Add(Graphics());
                     if (Saves.On) rows.Add(new Row { Label = "Switch character", Hint = "Put this character away and choose or make another", Pick = () => game.Switch(player) });
                     rows.Add(new Row { Label = "About and credits", Hint = "Who and what this game is built on, and where its source is", Pick = () => player.Open(Credits(game, player)) });
                     if (!UnityEngine.Application.isMobilePlatform) rows.Add(new Row { Label = "Save and quit", Hint = "Save your character and close the game", Pick = () => game.Quit() });
@@ -398,6 +400,9 @@ namespace OpenTown
                 },
             };
         }
+
+        /// The quality switch. Wall textures and model detail follow it from the next start.
+        static Row Graphics() => new() { Label = "Graphics", Value = Picture.Chosen.ToString(), Hint = "Shadows, smoothing and lighting. Choose Low if the game stutters", Change = by => Picture.Chosen += by };
 
         /// What the game is built on and whose data it uses. `README.md` says the same at more length.
         /// A link to another world arrived while playing in this one: the player says whether to go.

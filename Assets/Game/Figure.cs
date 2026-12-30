@@ -58,8 +58,8 @@ namespace OpenTown
         public static readonly Color[] Eyes = { new(0.3f, 0.2f, 0.12f), new(0.25f, 0.45f, 0.8f), new(0.3f, 0.6f, 0.35f), new(0.45f, 0.45f, 0.5f), new(0.55f, 0.4f, 0.15f) };
         public static readonly Color[] Cloth =
         {
-            new(0.85f, 0.2f, 0.2f), new(0.2f, 0.45f, 0.9f), new(0.25f, 0.65f, 0.35f), new(0.95f, 0.8f, 0.2f),
-            new(0.13f, 0.13f, 0.15f), new(0.95f, 0.95f, 0.95f), new(0.95f, 0.55f, 0.7f), new(0.6f, 0.38f, 0.85f),
+            new(0.66f, 0.13f, 0.14f), new(0.17f, 0.32f, 0.6f), new(0.2f, 0.45f, 0.28f), new(0.87f, 0.68f, 0.18f),
+            new(0.11f, 0.11f, 0.13f), new(0.9f, 0.89f, 0.86f), new(0.84f, 0.5f, 0.6f), new(0.45f, 0.29f, 0.62f),
         };
         public static readonly string[] Cuts = { "Short", "Bald", "Long", "Ponytail", "Bun", "Spiky", "Bob", "Curly" };
         public static readonly string[] ClothNames = { "Red", "Blue", "Green", "Yellow", "Black", "White", "Pink", "Purple" };
@@ -128,7 +128,7 @@ namespace OpenTown
 
         Transform torso, head;
         readonly Transform[] shoulders = new Transform[2], elbows = new Transform[2], hips = new Transform[2], knees = new Transform[2];
-        readonly List<Renderer> skin = new(), hair = new(), irises = new(), feet = new();
+        readonly List<Renderer> skin = new(), hair = new(), irises = new(), feet = new(), faces = new();
         /// Covers that turn on for a garment: a slightly larger copy of the body part underneath.
         readonly Dictionary<string, List<GameObject>> covers = new();
         readonly List<GameObject>[] cuts = System.Linq.Enumerable.Range(0, Looks.Cuts.Length).Select(_ => new List<GameObject>()).ToArray();
@@ -137,15 +137,20 @@ namespace OpenTown
         /// Footfalls so far: it goes up by one each time a foot comes down.
         public int Steps => Mathf.FloorToInt(stride);
 
-        static readonly (float y, float r)[] torsoShape = { (0, 0.02f), (0.02f, 0.17f), (0.1f, 0.19f), (0.26f, 0.165f), (0.42f, 0.21f), (0.5f, 0.19f), (0.54f, 0.09f), (0.56f, 0.02f) };
+        static readonly (float y, float r)[] torsoShape =
+        {
+            (-0.02f, 0.1f), (0.02f, 0.172f), (0.1f, 0.178f), (0.19f, 0.162f), (0.27f, 0.17f), (0.36f, 0.2f), (0.43f, 0.215f), (0.48f, 0.208f), (0.515f, 0.175f), (0.54f, 0.11f), (0.56f, 0.06f), (0.565f, 0.02f),
+        };
         static readonly (float y, float r)[] headShape = { (0, 0.05f), (0.04f, 0.13f), (0.13f, 0.18f), (0.24f, 0.195f), (0.34f, 0.15f), (0.39f, 0.07f), (0.4f, 0.01f) };
         static readonly (float y, float r)[] hairShape = { (0.275f, 0.193f), (0.31f, 0.187f), (0.36f, 0.157f), (0.405f, 0.08f), (0.42f, 0.01f) };
         static readonly (float y, float r)[] domeShape = { (0.27f, 0.215f), (0.35f, 0.19f), (0.42f, 0.11f), (0.45f, 0.01f) };
 
         /// A limb segment hanging down from its joint, thicker at the top.
+        // Its ends are rounded and reach past the joints, so a bent limb shows no gap.
         static (float y, float r)[] Limb(float length, float top, float bottom) => new[]
         {
-            (0.02f, top * 0.5f), (-0.02f, top), (-length * 0.5f, (top + bottom) / 2 * 1.04f), (-length + 0.03f, bottom), (-length - 0.02f, bottom * 0.5f),
+            (top * 0.62f, 0.004f), (top * 0.5f, top * 0.55f), (top * 0.22f, top * 0.92f), (-0.03f, top), (-length * 0.35f, top * 0.96f), (-length * 0.65f, (top + bottom) / 2),
+            (-length + 0.02f, bottom * 1.02f), (-length - bottom * 0.35f, bottom * 0.82f), (-length - bottom * 0.62f, 0.004f),
         };
 
         public static Figure Create(Transform parent, Appearance look, List<Garment> worn)
@@ -172,7 +177,7 @@ namespace OpenTown
             foreach (var coverName in coverNames)
             {
                 var cover = Build.Shape(joint, mesh, Color.white);
-                cover.transform.localScale = new Vector3(1.16f, 1.02f, 1.16f);
+                cover.transform.localScale = new Vector3(1.12f, 1.015f, 1.12f);
                 cover.SetActive(false);
                 if (!covers.TryGetValue(coverName, out var list)) covers[coverName] = list = new List<GameObject>();
                 list.Add(cover);
@@ -187,6 +192,20 @@ namespace OpenTown
             list.Add(piece);
         }
 
+        const float HeadScale = 0.76f;
+
+        /// One of the authored parts under a joint; with no materials given, the caller dresses it.
+        static Renderer[] Placed(Transform joint, string name, bool unshaded = false, params Material[] materials)
+        {
+            var model = Props.Model(name);
+            var plain = materials.Length > 0 ? materials : new[] { Build.Paint(Color.white), Build.Paint(Color.white) };
+            var slot = 0;
+            var placed = model.Place(joint, _ => plain[slot++ % plain.Length]).GetComponentsInChildren<Renderer>(true);
+            if (unshaded)
+                foreach (var part in placed) part.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return placed;
+        }
+
         void Assemble()
         {
             var pelvis = Joint(Root, "Hips", 0, 0.93f, 0);
@@ -194,8 +213,14 @@ namespace OpenTown
             Part(torso, "torso", torsoShape, 0.62f, skin, "torso");
             Part(pelvis, "seat", new[] { (-0.1f, 0.05f), (-0.06f, 0.17f), (0.06f, 0.185f), (0.1f, 0.17f) }, 0.66f, null, "seat");
 
-            head = Joint(torso, "Head", 0, 0.55f, 0);
-            Part(head, "head", headShape, 0.95f, skin);
+            // A head is about a seventh of a person; everything on it shrinks with it.
+            head = Joint(torso, "Head", 0, 0.585f, 0);
+            head.localScale = Vector3.one * HeadScale;
+            skin.AddRange(Placed(head, "Head"));
+            // Brows take the hair's colour and lips the skin's, a little redder.
+            faces.AddRange(Placed(head, "Face", unshaded: true));
+            Placed(head, "Eyes", unshaded: true, Build.Paint(new Color(0.88f, 0.87f, 0.85f), Finish.Satin));
+            irises.AddRange(Placed(head, "Irises", unshaded: true));
             // Every hairstyle's pieces are built once; Apply shows the ones the chosen style uses. The cap and the
             // back of the head are shared by all but the bald, spiky and curly ones.
             void Lock(GameObject piece, params int[] styles)
@@ -215,23 +240,16 @@ namespace OpenTown
             for (var spike = 0; spike < 5; spike++) Lock(Tuft(0, 0.43f - Mathf.Abs(spike - 2) * 0.012f, -0.14f + spike * 0.07f, 0.07f, 0.2f, 0.09f), 5);
             Lock(Tuft(0, 0.13f, -0.13f, 0.4f, 0.34f, 0.2f), 6);
             Lock(Tuft(0, 0.33f, -0.06f, 0.52f, 0.42f, 0.44f), 7);
-            foreach (var side in new[] { -1, 1 })
-            {
-                // Eyes are too small for their shadows to show, so they cast none.
-                Build.Part(head, PrimitiveType.Sphere, new Vector3(side * 0.075f, 0.22f, 0.165f), new Vector3(0.07f, 0.075f, 0.04f), Color.white).GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                irises.Add(Build.Part(head, PrimitiveType.Sphere, new Vector3(side * 0.075f, 0.22f, 0.18f), new Vector3(0.04f, 0.045f, 0.03f), Color.black).GetComponent<Renderer>());
-                irises[^1].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
 
             for (var i = 0; i < 2; i++)
             {
                 var side = i == 0 ? -1 : 1;
-                shoulders[i] = Joint(torso, "Shoulder", side * 0.245f, 0.46f, 0);
+                shoulders[i] = Joint(torso, "Shoulder", side * 0.228f, 0.45f, 0);
                 Part(shoulders[i], "upperArm", Limb(0.27f, 0.068f, 0.056f), 1, skin, "upperArm");
                 elbows[i] = Joint(shoulders[i], "Elbow", 0, -0.27f, 0);
                 Part(elbows[i], "forearm", Limb(0.25f, 0.056f, 0.045f), 1, skin, "forearm");
                 var hand = Joint(elbows[i], "Hand", 0, -0.29f, 0.02f);
-                skin.Add(Build.Part(hand, PrimitiveType.Sphere, Vector3.zero, new Vector3(0.09f, 0.11f, 0.1f), Color.white).GetComponent<Renderer>());
+                skin.AddRange(Placed(hand, "Hand"));
                 if (i == 0) LeftHand = hand;
                 else RightHand = hand;
 
@@ -240,13 +258,14 @@ namespace OpenTown
                 knees[i] = Joint(hips[i], "Knee", 0, -0.42f, 0);
                 Part(knees[i], "shin", Limb(0.4f, 0.074f, 0.052f), 1, skin, "shin");
                 Part(knees[i], "bootShaft", new[] { (-0.2f, 0.07f), (-0.3f, 0.066f), (-0.41f, 0.064f) }, 1, null, "bootShaft");
-                feet.Add(Build.Part(knees[i], PrimitiveType.Sphere, new Vector3(0, -0.44f, 0.06f), new Vector3(0.13f, 0.1f, 0.27f), Color.white).GetComponent<Renderer>());
+                var shoe = Joint(knees[i], "Foot", 0, -0.44f, 0.045f);
+                feet.AddRange(Placed(shoe, "Shoe", unshaded: false, Build.Paint(Color.white), Build.Paint(new Color(0.12f, 0.11f, 0.1f), Finish.Rubber)));
             }
 
             // Skirts hang from the hips and don't follow the legs; hats sit on the head; a jacket shows a front panel.
             Extra(pelvis, "skirt", Build.Shape(null, Build.Lathe("skirt", new[] { (0.08f, 0.19f), (-0.1f, 0.24f), (-0.36f, 0.31f) }, 0.8f), Color.white));
             Extra(pelvis, "dress", Build.Shape(null, Build.Lathe("dressSkirt", new[] { (0.08f, 0.19f), (-0.2f, 0.26f), (-0.58f, 0.34f) }, 0.8f), Color.white));
-            Extra(torso, "lapel", Build.Part(torso, PrimitiveType.Cube, new Vector3(0, 0.27f, 0.125f), new Vector3(0.07f, 0.44f, 0.04f), Color.white));
+            Extra(torso, "lapel", Build.Part(torso, PrimitiveType.Cube, new Vector3(0, 0.26f, 0.128f), new Vector3(0.022f, 0.42f, 0.02f), Color.white));
             Extra(head, "dome", Build.Shape(null, Build.Lathe("dome", domeShape, 1), Color.white));
             Extra(head, "tallDome", Build.Shape(null, Build.Lathe("tallDome", new[] { (0.265f, 0.213f), (0.35f, 0.21f), (0.44f, 0.15f), (0.5f, 0.02f) }, 1), Color.white));
             Extra(head, "peak", Build.Part(head, PrimitiveType.Cube, new Vector3(0, 0.285f, 0.22f), new Vector3(0.26f, 0.025f, 0.2f), Color.white));
@@ -260,7 +279,11 @@ namespace OpenTown
             Root.localScale = new Vector3(build, Looks.Heights[look.Height], build);
             foreach (var part in skin) part.sharedMaterial = Build.Paint(Looks.Skins[look.Skin]);
             foreach (var part in hair) part.sharedMaterial = Build.Paint(Looks.Hairs[look.Hair]);
-            foreach (var part in irises) part.sharedMaterial = Build.Paint(Looks.Eyes[look.Eyes]);
+            var tone = Looks.Skins[look.Skin];
+            var lips = Build.Paint(Color.Lerp(tone, new Color(0.55f, 0.2f, 0.2f), 0.4f), Finish.Satin);
+            // Each in its mesh's submesh order: lips then brows, pupil then iris.
+            foreach (var part in faces) part.sharedMaterials = new[] { lips, Build.Paint(Looks.Hairs[look.Hair] * 0.8f + Color.black * 0.2f, Finish.Matte) };
+            foreach (var part in irises) part.sharedMaterials = new[] { Build.Paint(Color.black, Finish.Window), Build.Paint(Looks.Eyes[look.Eyes], Finish.Window) };
             foreach (var part in hair) part.gameObject.SetActive(false);
             foreach (var piece in cuts[look.Cut]) piece.SetActive(true);
         }

@@ -79,7 +79,7 @@ namespace OpenTown
             public float NextAt, LeaveBy, GoneAt;
             /// Which customer this is since the job opened, which fixes how they look.
             public int Number;
-            public List<(Renderer part, Color paint)> Paintwork;
+            public List<(Renderer part, int slot, Color paint)> Paintwork;
             public bool Leaving => GoneAt > 0;
         }
 

@@ -4,6 +4,8 @@ using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.TestTools;
 using UnityEngine.TestTools.Utils;
 
@@ -695,6 +697,28 @@ namespace OpenTown.Tests
             yield return null;
             var (rim, toFriend) = (me.MapMark(friend) - Vector3.ProjectOnPlane(me.transform.position, Vector3.up), Vector3.ProjectOnPlane(friend.transform.position - me.transform.position, Vector3.up));
             Assert.That((Vector3.Distance(near, openRoad + new Vector3(30, 0, 40)) < 1, Mathf.Round(Mathf.Max(Mathf.Abs(rim.x), Mathf.Abs(rim.z))), Vector3.Angle(rim, toFriend) < 1), Is.EqualTo((true, 76f, true)));
+        }
+
+        [UnityTest]
+        public IEnumerator StreetFurnitureStopsACarAndKerbsDoNot()
+        {
+            // A lamp on a street of the grid that runs north, well clear of its junctions.
+            var posts = Object.FindObjectsByType<CapsuleCollider>().Where(post => post.name.EndsWith(" post")).ToList();
+            var lamp = posts.First(post => post.name.StartsWith("StreetLamp") && Mathf.Abs(post.transform.position.x) < 12 && post.transform.position.z is > 20 and < 30);
+            var car = Parked(VehicleKind.Car);
+            car.Place(lamp.transform.position - Vector3.forward * 14, 0);
+            yield return Board(car);
+            yield return Hold(keys.wKey, 2.5f);
+            var (stopped, hit) = (car.transform.position.z < lamp.transform.position.z, car.LastCrash);
+            yield return Tap(keys.enterKey);
+
+            // Off open ground and over a street's kerb at speed: a bump, never a crash.
+            var other = Parked(VehicleKind.SportsCar);
+            other.Place(openRoad + new Vector3(35, 0, 0), 90);
+            yield return Board(other);
+            yield return Hold(keys.wKey, 2);
+            Assert.That((stopped, hit?.Split(' ')[0], other.transform.position.x > 116, other.LastCrash, other.Health == other.MaxHealth, string.Join(",", posts.Select(post => post.name.Split(' ')[0]).Distinct().OrderBy(name => name))),
+                Is.EqualTo((true, "StreetLamp", true, (string)null, true, "Bin,Hydrant,StreetLamp")));
         }
 
         [UnityTest]
@@ -1565,6 +1589,38 @@ namespace OpenTown.Tests
             var player = Restart();
             yield return null;
             Assert.That((player.Panel, player.Look.Name, player.Cash, player.Message), Is.EqualTo(((Panel)null, "Robin", 77, "The game you were in has ended")));
+        }
+
+        [UnityTest]
+        public IEnumerator TheGraphicsRowTurnsTheEffectsDownAndUp()
+        {
+            var kept = Picture.Chosen;
+            var player = game.Players[0];
+            Picture.Chosen = Detail.High;
+            yield return null;
+            (int, float) Drawing() => ((UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline) is var pipeline ? (pipeline.msaaSampleCount, pipeline.shadowDistance) : default;
+            var high = Picture.Levels[(int)Detail.High];
+            Assert.That((game.Quality, Drawing()), Is.EqualTo((Detail.High, (high.Smoothing, high.ShadowDistance))));
+
+            yield return Tap(keys.tabKey);
+            var row = player.Panel.Rows().FindIndex(entry => entry.Label == "Graphics");
+            for (var down = 0; down < row; down++) yield return Tap(keys.sKey);
+            yield return Tap(keys.aKey);
+            var medium = Picture.Levels[(int)Detail.Medium];
+            Assert.That((game.Quality, Drawing(), Picture.For(2)), Is.EqualTo((Detail.Medium, (medium.Smoothing, medium.ShadowDistance), Detail.Medium)));
+            Picture.Chosen = kept;
+        }
+
+        [UnityTest]
+        public IEnumerator LandmarksWearTheirOwnModelsOverTheSameBlocks()
+        {
+            yield return new WaitForFixedUpdate();
+            var shown = new[] { "CityHall", "FireStation" }.Select(name => game.GetComponentsInChildren<LODGroup>().Count(model => model.name == name));
+            Assert.That(shown, Is.EqualTo(new[] { 1, 1 }));
+            // The map's blocks are still what is run into: City Hall's face east of the avenue, the station's west.
+            float Wall(Vector3 from, Vector3 toward) => Physics.Raycast(from, toward, out var hit, 40, ~(1 << Build.ActorLayer)) ? hit.point.x : float.NaN;
+            Assert.That(Wall(new Vector3(-112, 2, -240), Vector3.right), Is.EqualTo(-99.5f).Within(0.3f));
+            Assert.That(Wall(new Vector3(-122, 2, -665), Vector3.left), Is.EqualTo(-129.6f).Within(0.3f));
         }
 
         [UnityTest]

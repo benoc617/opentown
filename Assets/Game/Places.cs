@@ -232,7 +232,8 @@ namespace OpenTown
             var home = new Home { Index = index, root = Build.Group(town, $"Home {index + 1}") };
             var rotation = Quaternion.Euler(0, yaw, 0);
             home.root.SetLocalPositionAndRotation(lot + rotation * Vector3.left * HouseOffset, rotation);
-            home.Construct(town, layout, Player.Colors[index]);
+            // The household's colour, as house paint would mix it.
+            home.Construct(town, layout, Color.Lerp(Player.Colors[index], new Color(0.16f, 0.18f, 0.2f), 0.45f));
             layout.Homes.Add(home);
             layout.Footprints.Add((home.Center, Size, Player.Colors[index]));
             layout.Icons.Add((home.Center, MapIcon.Home, Player.Colors[index]));
@@ -322,8 +323,9 @@ namespace OpenTown
             Box(-4.125f, 2.9f, -3.225f, 1.25f, 0.2f, 1.05f, wood);
             Box(-4.125f, 2.9f, 2.825f, 1.25f, 0.2f, 1.85f, wood);
             // No overhang: an eave would block the top of the ladder.
-            Box(0, RoofHeight - 0.1f, 0, 10, 0.2f, 8, concrete);
-            Box(0, 0.03f, 0, 9.5f, 0.04f, 7.5f, wood, solid: false);
+            Box(0, RoofHeight - 0.1f, 0, 10, 0.2f, 8, inner);
+            Build.Lay(root, new Vector3(0, RoofHeight, 0), new Vector2(10, 8), Walls.Surface.Gravel, concrete);
+            Build.Surface(Build.Part(root, PrimitiveType.Cube, new Vector3(0, 0.03f, 0), new Vector3(9.5f, 0.04f, 7.5f), wood), Walls.Surface.Planks, wood);
 
             // Stairs: steps to look at, one smooth ramp to walk on, and a wall that doubles as the upstairs rail.
             for (var step = 0; step < 12; step++)
@@ -343,6 +345,11 @@ namespace OpenTown
             Furniture.Kitchen(root, new Vector3(0, 0, -3.43f), 0);
             Furniture.Toilet(root, new Vector3(4.2f, 0, -3.35f), 0);
             Furniture.Basin(root, new Vector3(2.85f, 0, -3.45f), 0);
+
+            Furniture.Rug(root, new Vector3(1.5f, 0.05f, 1.7f), 3.2f, 2, Color.Lerp(trim, Color.gray, 0.4f));
+            Furniture.Picture(root, new Vector3(-2.25f, 1.6f, -0.38f), 0, index: 1);
+            Furniture.Rug(root, new Vector3(-1.4f, up, -0.6f), 2.2f, 1.6f, new Color(0.45f, 0.24f, 0.2f));
+            Furniture.Picture(root, new Vector3(1.38f, up + 1.7f, -1.2f), -90, index: 2);
 
             // Upstairs: bedroom and bathroom.
             Box(1.5f, 4.4f, -1.875f, 0.2f, 2.8f, 3.75f, inner);
@@ -376,7 +383,7 @@ namespace OpenTown
                 Box(x, y - 0.66f, 4.07f, 2.3f, 0.08f, 0.16f, inner, solid: false);
             }
             foreach (var x in new[] { 1.9f, 3.3f })
-                Build.Part(root, PrimitiveType.Sphere, new Vector3(x, 0.4f, 4.6f), new Vector3(1.5f, 1, 1), new Color(0.22f, 0.5f, 0.25f));
+                Props.Place(root, "Shrub", new Vector3(x, 0, 4.6f), x * 90, new Color(0.25f, 0.4f, 0.17f), 1.1f);
             Box(-0.4f, 0.08f, 4.5f, 1.8f, 0.16f, 0.9f, concrete, solid: false);
             Box(0.75f, 2, 4.06f, 0.16f, 0.26f, 0.12f, new Color(1, 0.95f, 0.7f), solid: false);
             Box(0.9f, 0.5f, 10.6f, 0.08f, 1, 0.08f, wood, solid: false);
@@ -384,7 +391,7 @@ namespace OpenTown
 
             // Outside: a door frame in the player's colour, a path, and a helipad on the roof.
             Box(-0.4f, 2.3f, 4.1f, 1.6f, 0.15f, 0.2f, trim, solid: false);
-            Box(-0.4f, 0.03f, 7.5f, 1.4f, 0.04f, 7, concrete, solid: false);
+            Build.Surface(Build.Part(root, PrimitiveType.Cube, new Vector3(-0.4f, 0.03f, 7.5f), new Vector3(1.4f, 0.04f, 7), concrete), Walls.Surface.Paving, concrete);
             Build.Part(root, PrimitiveType.Cylinder, new Vector3(0, RoofHeight + 0.01f, 0), new Vector3(5, 0.01f, 5), trim);
             Town.Ladder(town, layout, At(-5, 0, -2.5f), root.TransformDirection(Vector3.left), RoofHeight);
 
@@ -394,7 +401,7 @@ namespace OpenTown
             Wall(5, edge, 10.5f, edge, 0, GarageHeight, walls, Build.Gap.Door(0.75f, 4.75f, 0, 3.1f));
             Box(7.75f, GarageHeight + 0.1f, 0, 5.5f, 0.2f, 8, concrete);
             Box(7.75f, 0.03f, 0, 5, 0.04f, 7.5f, concrete, solid: false);
-            Box(7.75f, 0.03f, 7.6f, 4, 0.04f, 7.5f, concrete, solid: false);
+            Build.Surface(Build.Part(root, PrimitiveType.Cube, new Vector3(7.75f, 0.03f, 7.6f), new Vector3(4, 0.04f, 7.5f), concrete), Walls.Surface.Paving, concrete);
 
             // Doors: the front and garage doors open only for this home's player.
             FrontDoor = Hang(layout, new Vector3(-0.4f, 1.1f, edge), new Vector3(1.2f, 2.2f, 0.1f), Vector3.right, trim, locked: true);

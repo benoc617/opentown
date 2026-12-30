@@ -57,7 +57,7 @@ namespace OpenTown
                 // Set a little below the grass, so its top edge is never at road level where a bridge deck ends.
                 bank.localPosition = new Vector3(across + side * (flat + BankWidth) / 2, -RiverDepth / 2 - 0.06f, middle) - bank.up * 0.5f;
             }
-            Build.Part(town, PrimitiveType.Plane, new Vector3(across, Town.WaterLevel, middle), new Vector3((RiverEast - RiverWest) / 10, 1, length / 10), water);
+            Build.Water(Build.Part(town, PrimitiveType.Plane, new Vector3(across, Town.WaterLevel, middle), new Vector3((RiverEast - RiverWest) / 10, 1, length / 10), water));
 
             foreach (var z in Crossings) Bridge(town, z);
             foreach (var z in new[] { -90f, -30, 30, 90 }) block(new Vector3((Columns[0] + Columns[1]) / 2, 0, z));

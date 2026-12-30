@@ -56,7 +56,7 @@ namespace OpenTown
             camera.backgroundColor = new Color(0.2f, 0.33f, 0.22f);
             camera.cullingMask = ~AllLayers | 1 << layer;
             camera.farClipPlane = CameraHeight + 20;
-            camera.GetUniversalAdditionalCameraData().renderShadows = false;
+            Picture.Plain(camera);
 
             for (var i = 0; i < arrows.Length; i++) arrows[i] = Arrow(Player.Colors[i]);
             goal = Build.Part(root, PrimitiveType.Cylinder, Vector3.zero, Vector3.one, new Color(1, 0.3f, 0.75f)).transform;

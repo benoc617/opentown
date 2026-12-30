@@ -87,6 +87,9 @@ namespace OpenTown
                     "siding" => Walls.Style.Siding, "stone" => Walls.Style.Stone, "shingle" => Walls.Style.Shingle, "stucco" => Walls.Style.Stucco, "glass" => Walls.Style.Glass, _ => Walls.Style.Brick,
                 };
                 var windows = building.era == "old" ? Walls.Face.Old : building.era == "new" ? Walls.Face.Modern : Walls.Face.Windows;
+                // A landmark's block is put up as any other, then hidden behind its own model.
+                var drawnByHand = Landmarks.Has(building.name);
+                var before = town.childCount;
                 // A whole number of storeys, and a parapet's worth of plain wall above the top windows.
                 var storeys = Mathf.Max(1, Mathf.RoundToInt(building.height / Walls.Storey));
                 var top = storeys * Walls.Storey + 0.45f;
@@ -106,8 +109,16 @@ namespace OpenTown
                 };
                 if (building.roof is "gable" or "hip" or "mansard" && building.box is { Length: 5 } box)
                     Build.Roof(town, at + new Vector3(box[0], top, box[1]), new Vector2(box[2], box[3]), box[4], building.roof, roofing, Color.Lerp(paint, Color.black, 0.08f));
-                else Build.Block(town, at + Vector3.up * top, proud, 0.08f, roofing, solid: false);
-                if (building.kind == "cityhall") CityHall(town, layout, at, corners, top);
+                else Build.Block(town, at + Vector3.up * top, proud, 0.08f, Walls.Ground(roofing, Walls.Surface.Gravel, Vector2.one), solid: false);
+                if (building.kind == "cityhall") CityHall(town, layout, at, corners, top, building.name);
+                if (!drawnByHand) continue;
+                for (var made = before; made < town.childCount; made++)
+                {
+                    var part = town.GetChild(made);
+                    // The grounds stay: only what stands on the building's footprint is drawn again by the model.
+                    if (part.name is "Block" or "Roof" || part.position.y > 0.1f) foreach (var seen in part.GetComponentsInChildren<Renderer>()) seen.enabled = false;
+                }
+                Landmarks.Show(layout.Moving, at, building.name);
             }
             foreach (var site in Map.towers)
             {
@@ -115,7 +126,10 @@ namespace OpenTown
                 Tower.Create(town, layout, at, site.floors, new Color(site.r, site.g, site.b));
                 layout.Names.Add((at + new Vector3(Tower.Half + 0.5f, 3.2f, 0), site.name));
             }
-            foreach (var place in Map.places) layout.Names.Add((new Vector3(place.x, place.y, place.z), place.text));
+            // City Hall names itself over its front steps: over its middle the name would be inside the roof.
+            var hall = Map.buildings.FirstOrDefault(building => building.kind == "cityhall")?.name;
+            foreach (var place in Map.places)
+                if (place.text != hall) layout.Names.Add((new Vector3(place.x, place.y, place.z), place.text));
 
             // Only where two main streets meet is a junction named; a label on every corner is clutter.
             for (var node = 0; node < Map.nodes.Length; node++)
@@ -150,7 +164,7 @@ namespace OpenTown
             {
                 var at = new Vector3(lot.x, 0, lot.z);
                 var corners = Enumerable.Range(0, lot.outline.Length / 2).Select(i => new Vector2(lot.outline[i * 2], lot.outline[i * 2 + 1])).ToArray();
-                Build.Block(town, at, corners, 0.024f, tarmac, solid: false);
+                Build.Block(town, at, corners, 0.024f, Walls.Ground(tarmac, Walls.Surface.Asphalt, Vector2.one), solid: false);
                 layout.Lots.Add(corners.Select(corner => new Vector2(at.x + corner.x, at.z + corner.y)).ToArray());
                 for (var line = 0; line + 3 < lot.lines.Length; line += 4)
                 {
@@ -164,14 +178,14 @@ namespace OpenTown
         static void Park(Transform town, TownLayout layout, DistrictMap.Green park)
         {
             var at = new Vector3(park.x, 0, park.z);
-            Build.Part(town, PrimitiveType.Cube, at + Vector3.up * 0.012f, new Vector3(park.width, 0.02f, park.depth), Palette.Lawn);
+            Build.Surface(Build.Part(town, PrimitiveType.Cube, at + Vector3.up * 0.012f, new Vector3(park.width, 0.02f, park.depth), Palette.Lawn), Walls.Surface.Grass, Palette.Lawn);
             layout.Names.Add((at + Vector3.up * 4, park.name));
             layout.Landmarks.Add(at);
             foreach (var side in new[] { -1, 1 }) Furniture.Bench(town, layout, at + new Vector3(side * (park.width / 2 - 2), 0, park.depth / 2 - 2), 180);
             if (!park.court) return;
 
             var court = at + new Vector3(0, 0, -park.depth / 6);
-            Build.Part(town, PrimitiveType.Cube, court + Vector3.up * Town.PavingHeight, new Vector3(15, 0.04f, 26), new Color(0.3f, 0.42f, 0.36f));
+            Build.Surface(Build.Part(town, PrimitiveType.Cube, court + Vector3.up * Town.PavingHeight, new Vector3(15, 0.04f, 26), new Color(0.3f, 0.42f, 0.36f)), Walls.Surface.Asphalt, new Color(0.3f, 0.42f, 0.36f));
             Build.Part(town, PrimitiveType.Cube, court + Vector3.up * Town.MarkingHeight, new Vector3(15, 0.04f, 0.12f), Color.white);
             foreach (var end in new[] { -1, 1 })
             {
@@ -193,16 +207,17 @@ namespace OpenTown
         }
 
         /// The lawn, steps and clock tower in front of City Hall, and a second notice board on the lawn.
-        static void CityHall(Transform town, TownLayout layout, Vector3 at, Vector2[] corners, float height)
+        static void CityHall(Transform town, TownLayout layout, Vector3 at, Vector2[] corners, float height, string name)
         {
             float front = at.x + corners.Min(corner => corner.x), kerb = Town.RoadLines[0] + RoadGraph.Kerb;
             float south = at.z + corners.Min(corner => corner.y), north = at.z + corners.Max(corner => corner.y);
-            Build.Part(town, PrimitiveType.Cube, new Vector3((front + kerb) / 2, 0.012f, (south + north) / 2), new Vector3(front - kerb, 0.02f, north - south), lawn);
+            Build.Surface(Build.Part(town, PrimitiveType.Cube, new Vector3((front + kerb) / 2, 0.012f, (south + north) / 2), new Vector3(front - kerb, 0.02f, north - south), lawn), Walls.Surface.Grass, lawn);
             Build.Part(town, PrimitiveType.Cube, new Vector3((front + kerb) / 2, Town.PavingHeight, at.z), new Vector3(front - kerb, 0.04f, 4), paving);
             Build.Part(town, PrimitiveType.Cube, new Vector3(front - 1.2f, 0.25f, at.z), new Vector3(2.4f, 0.5f, 7), stone, solid: true);
             Build.Part(town, PrimitiveType.Cube, new Vector3(front + 3, height / 2 + 7, at.z), new Vector3(5.5f, height + 14, 5.5f), new Color(0.74f, 0.62f, 0.58f), solid: true);
             Build.Prism(town, new Vector3(front + 3, height + 14, at.z), Build.Polygon(4, 4.6f, 45), 2.5f, new Color(0.35f, 0.42f, 0.4f), solid: false);
             Build.Part(town, PrimitiveType.Cylinder, new Vector3(front + 0.2f, height + 9, at.z), new Vector3(3, 0.05f, 3), Color.white).transform.localRotation = Quaternion.Euler(0, 0, 90);
+            layout.Names.Add((new Vector3(front - 3.5f, 4.5f, at.z), name));
             layout.Boards.Add(new Vector3((front + kerb) / 2, 0, at.z + 9));
             layout.Landmarks.Add(new Vector3(kerb + 2, 0, at.z));
         }

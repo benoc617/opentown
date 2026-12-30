@@ -82,7 +82,7 @@ namespace OpenTown
                 north.localRotation = Quaternion.Euler(-side * slope, 0, 0);
                 north.localPosition = middle + new Vector3(0, -deep / 2 - 0.06f, side * (Lake.height - bank) / 2) - north.up * 0.5f;
             }
-            Build.Part(town, PrimitiveType.Plane, middle + Vector3.up * Town.WaterLevel, new Vector3(Lake.width / 10, 1, Lake.height / 10), water);
+            Build.Water(Build.Part(town, PrimitiveType.Plane, middle + Vector3.up * Town.WaterLevel, new Vector3(Lake.width / 10, 1, Lake.height / 10), water));
             for (var clump = 0; clump < 14; clump++)
             {
                 // Reeds and rocks round the edge, so it reads as a lake and not a tank.
@@ -116,7 +116,7 @@ namespace OpenTown
             var dock = new Dock { Shore = shore + Vector3.up * Dock.Height, End = shore + outward * length + Vector3.up * Dock.Height };
             var turn = Quaternion.LookRotation(outward);
             var aside = turn * Vector3.right;
-            Build.Part(town, PrimitiveType.Cube, shore + outward * (length / 2) + Vector3.up * (Dock.Height - 0.1f), new Vector3(Dock.HalfWidth * 2, 0.2f, length), plank, solid: true).transform.localRotation = turn;
+            Build.Surface(Build.Part(town, PrimitiveType.Cube, shore + outward * (length / 2) + Vector3.up * (Dock.Height - 0.1f), new Vector3(Dock.HalfWidth * 2, 0.2f, length), plank, solid: true), Walls.Surface.Planks, plank).transform.localRotation = turn;
             for (var along = 1f; along < length; along += 3)
             {
                 Build.Part(town, PrimitiveType.Cube, shore + outward * along + Vector3.up * (Dock.Height + 0.005f), new Vector3(Dock.HalfWidth * 2, 0.01f, 0.06f), post).transform.localRotation = turn;

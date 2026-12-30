@@ -44,12 +44,14 @@ The first capture after entering play mode can be flat cyan while shaders compil
 
 - `Assets/Game/` — all game code, assembly `OpenTown`.
   - `Game.cs` starts itself after scene load, builds the town, spawns vehicles, and keeps one player per gamepad (one keyboard player when there are none).
-  - `Town.cs`, `Build.cs` — the world and every model are generated from primitives at runtime. `Build.Wall` builds a wall round door and window gaps; `Build.Prism` makes a column of any convex footprint.
+  - `Picture.cs` — sun, sky, reflections, haze, post-processing and the Low/Medium/High quality switch.
+  - `Props.cs`, `Landmarks.cs`, `ModelAsset.cs` — places the authored models (planting, street furniture, landmarks; vehicles load theirs in `VehicleModels.cs`). `Resources/Art` is made by `Assets/Editor/Art/`; see `docs/graphics.md`.
+  - `Town.cs`, `Build.cs` — the world is generated at runtime. `Build.Wall` builds a wall round door and window gaps; `Build.Prism` makes a column of any convex footprint.
   - `Roads.cs` — `RoadGraph`: junctions, the stretches between them, and sidewalk points either side. Cars, pedestrians and routing all use it, so streets can run at any angle. The 5x5 grid's junctions come first (index `column * 5 + row`), then Old Town's.
   - `Signals.cs` — traffic lights on mast arms and walk signs for the grid, all on one 48-second clock (`Clock`, `Rate`). A walk sign shows white for 15 seconds, then flashes for the 9 the slowest walker needs before the cross traffic's green.
   - `OldTown.cs` — the district north of the grid: ring road, diagonal avenues, prism and round buildings, four enterable towers (one a café), five six- and eight-sided halls to walk into (`OldTown.Hall`), lights where streets meet the ring, and a roundabout at the plaza. The roundabout's junctions are joined with `RoadGraph.OneWay`, which has no sidewalks or road surface of its own.
   - `District.cs` — Central Square and The Port, south and south-east of the grid: Massachusetts Avenue from City Hall to Lafayette Square, and the streets behind it as far as Broadway and Market Street. Built from `Resources/Maps/central.json`, which `Tools/osm_import.py` writes from an OpenStreetMap extract and a patch file of hand choices (both in `MapData/cambridge/`). Never edit the JSON by hand: change the patch and run `python3 Tools/osm_import.py MapData/cambridge/central-slice`, which also draws a preview SVG. Its junctions come last in the road network.
-  - `Walls.cs` — wall materials drawn at run time: brick, clapboard, shingle, stucco, blockwork or curtain glass (`Walls.Style`), each with a window of its era, a shopfront, or left plain (`Walls.Face`). One tile is a bay wide and a storey high; `Build.Block` gives its walls UVs in bays and storeys, `Build.Wall` pieces share one run of courses, and a cube takes a tiling. `Build.Roof` puts a gable, hip or mansard on a near-rectangular outline.
+  - `Walls.cs` — wall and ground materials from authored pictures, coloured at run time: brick, clapboard, shingle, stucco, blockwork or curtain glass (`Walls.Style`), each with a window of its era, a shopfront, or left plain (`Walls.Face`). One tile is a bay wide and a storey high; `Build.Block` gives its walls UVs in bays and storeys, `Build.Wall` pieces share one run of courses, and a cube takes a tiling. `Build.Roof` puts a gable, hip or mansard on a near-rectangular outline.
   - `Heist.cs` — the spy heist's places and its three missions: a den under a manhole by the park, a maze under the records annex on the west bank, and a museum beside it with a diamond sealed in glass. The underground rooms sit 20 m below the town and every way in or out is a spot that sets the player down at the other end; nothing is dug.
   - `Subway.cs` — three stations (Central, Old Town, West Bank). A ride costs `Subway.Fare` and sets the rider down at the station chosen; there is no train or tunnel.
   - `West.cs` — the river down the grid's west side (sloped banks, deep enough to drown in), three raised bridges at Z = -120, 0 and 120 (deck 2.4 m up on 36 m approaches, clear for boats), and the district on the far bank. Its junctions come after Old Town's in the road network.
@@ -70,7 +72,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `MapView.cs` — each player's map: an overhead camera turned to their view, with markers on a private layer (27 to 30). It marks, in the player's colour, each vehicle they own and have left away from home (`Player.Left`); like other players' arrows, a mark beyond the small map waits on its rim.
   - `Npc.cs` — townspeople who walk the sidewalks or drive in the right-hand lane. Drivers stop for red and yellow lights; walkers only start a signalled crossing on a walk sign.
   - `VehicleSpecs.cs` — `VehicleKind`, `Tune`, `VehicleSave`, and `VehicleSpecs`, which holds one `VehicleSpec` per model (price, size, hit points, top speed, acceleration, braking, turning, flags). A new model is an entry there plus a case in `CreateModel`.
-  - `VehicleModels.cs` — `Vehicle.CreateModel`: how each model is put together from primitives.
+  - `VehicleModels.cs` — `Vehicle.CreateModel`: loads each vehicle's model and paints it. The shapes are in `Editor/Art/VehicleArt.cs`.
   - `Vehicle.cs` — arcade ground vehicles, boats and the helicopter: driving, grip, crash damage, wrecks, and striking people on foot.
   - `AutoShop.cs` — the drive-in garage (`Town.AutoSite`): repairs any owned vehicle inside its `Zone`; its panel repaints and sells `Tune` levels.
   - `Sound.cs` — sound effects (`Sfx`), synthesised on first use; `Sound.Play(kind, place)` for events, `Sound.Loop` for engines. Only the first player's camera listens.
@@ -90,12 +92,17 @@ The first capture after entering play mode can be flat cyan while shaders compil
 
 ## Conventions
 
-- Code-first: build the world, models and UI from code. Avoid hand-edited scenes and prefabs until real art arrives.
+- Code-first: the world and UI are built from code, with no hand-edited scenes or prefabs. Art that is the same everywhere (textures, vehicles, props, landmarks) is authored by the editor scripts in `Assets/Editor/Art/` and checked in under `Resources/Art`; change the script and regenerate, never the asset. All of it is our own work: nothing downloaded, traced or branded. Aim toward realism.
 - Every gameplay behaviour gets a PlayMode test. Run the suite before saying something works.
 - Rebuild the Mac app after gameplay changes so there is something to play.
 
 ## Things that have bitten us
 
+- After changing anything in `Editor/Art`, regenerate (menu OpenTown/Regenerate art, or `unity run . -- -executeMethod OpenTown.Art.ArtAssets.All -logFile "$PWD/Logs/art.log"`) and commit the assets with it.
+- A shader keyword must be on in a material asset under `Resources`, or a player build lacks the variant. The quality levels only turn pipeline settings down, on a copy: never write to the pipeline asset or `QualitySettings` without putting it back.
+- A mesh over 64k vertices is scrambled by static batching: keep it under `layout.Moving`, as landmarks are.
+- A town is built before its `Session` exists, so `Game.Dedicated` can't be asked there; use `Props.Unseen`.
+- A box with no bevel still needs face normals, and stones lying flush need UVs taken from their position (`Sculpt.Box` with a `unit`), or they flicker.
 - Any colour with alpha below 1 uses `Resources/Glass.mat` (transparent URP Lit). Both material assets were made in the editor; `Shader.Find` can't be relied on in a build.
 - A `CharacterController` isn't moved by a moving floor. `Elevator` carries its riders with `Character.Carry`, which also resets fall speed, or the ride counts as a long fall.
 - Runtime materials must come from `Resources/Paint.mat`. A primitive's built-in default material does not render in URP player builds.
@@ -135,6 +142,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - `West.SouthBridges` (Western Avenue and River Street) must match `bridges` in the map's patch file; the roads across them come from the map.
 - Hints are worded per device with `Player.Says(keys, pad, touch)`; never name a key in a string a touch or gamepad player will read. Which device that is (`Player.Uses`) starts from the platform (touch on a phone or tablet) and then follows whichever control was used last, so an iPad with a controller paired gets controller hints and no touch buttons once the controller is used.
 - `TouchPad.Modal` is set where controls are read, not where the HUD is drawn: it must be right in the same frame a panel opens, and tests do not draw.
+- Lamps, hydrants and bins are solid posts and each kerb is a low ridge (`Props.Dress`), made even on a world server, where nothing is drawn. Every face of the ridge slopes under ten degrees, so crossing it at speed is a bump and not a crash; keep it that way.
 - Nothing solid may have an edge or face exactly at road level where vehicles drive: a fast vehicle's underside catches it and is wrecked. Each bridge approach starts below the ground and rises through it, the deck and approaches tuck their ends inside each other, and the riverbanks sit 6 cm low for this. Coming down on a surface is forgiven up to `LandingSpeed`. `Vehicle.LastCrash` says what was hit.
 - A crash is judged by the speed into the surface hit (`Vehicle.OnCollisionEnter`), so driving onto a new collider at the same height is not one.
 - `Players[i]` is not the player in home `i`: homes are found by `player.Home`, since players on other devices take whichever is free.

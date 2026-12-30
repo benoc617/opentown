@@ -23,7 +23,7 @@ namespace OpenTown
         /// The place being headed for and the one just left: sidewalk points on foot, junctions when driving.
         int node, previous;
         float pace, waited;
-        List<(Renderer part, Color paint)> paintwork;
+        List<(Renderer part, int slot, Color paint)> paintwork;
         bool tinted, wasRiding;
         /// A bench being walked to, already kept for this townsperson.
         Seat goal;

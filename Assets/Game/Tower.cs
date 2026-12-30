@@ -92,7 +92,7 @@ namespace OpenTown
             tower.Roof(layout);
 
             // Street level: a shop floor, counter, awning and sliding entrance on the +X face.
-            tower.Box(0, 0.03f, 0, Inner * 2, 0.04f, Inner * 2, floor, solid: false);
+            Build.Surface(Build.Part(tower.root, PrimitiveType.Cube, new Vector3(0, 0.03f, 0), new Vector3(Inner * 2, 0.04f, Inner * 2), floor), Walls.Surface.Planks, floor);
             layout.Addresses.Add(center + Vector3.right * (Half + 2.5f));
             if (business == Business.Post) DeliveryJob.Fit(layout, center + new Vector3(3, 0, -4.8f), Item.Parcel, "parcel");
             if (business == Business.Diner) DeliveryJob.Fit(layout, center + new Vector3(6.5f, 0, 3), Item.Pizza, "pizza");
@@ -149,8 +149,11 @@ namespace OpenTown
         void Box(float x, float y, float z, float sx, float sy, float sz, Color color, bool solid = true) =>
             Build.Part(root, PrimitiveType.Cube, new Vector3(x, y, z), new Vector3(sx, sy, sz), color, solid);
 
-        void Slab(float x0, float x1, float z0, float z1, float top, Color color) =>
-            Box((x0 + x1) / 2, top - 0.1f, (z0 + z1) / 2, x1 - x0, 0.2f, z1 - z0, color);
+        void Slab(float x0, float x1, float z0, float z1, float top, Color color)
+        {
+            Box((x0 + x1) / 2, top - 0.1f, (z0 + z1) / 2, x1 - x0, 0.2f, z1 - z0, inner);
+            Build.Lay(root, new Vector3((x0 + x1) / 2, top, (z0 + z1) / 2), new Vector2(x1 - x0, z1 - z0), color == concrete ? Walls.Surface.Gravel : Walls.Surface.Planks, color);
+        }
 
         /// The floor at a level, leaving holes for the flight that arrives there and for the elevator.
         void Deck(int level, bool roof)
@@ -186,6 +189,8 @@ namespace OpenTown
                     Furniture.OfficeChair(root, layout, new Vector3(x, bottom, 6.55f), 0, new Vector3(0, 0, -0.9f));
                 }
                 Furniture.Plant(root, new Vector3(7.8f, bottom, 7.8f));
+                Furniture.Rug(root, new Vector3(3, bottom, 5.6f), 6.4f, 2.6f, Color.Lerp(paint, Color.black, 0.45f));
+                Furniture.Picture(root, new Vector3(CoreEdge + 0.08f, bottom + 1.7f, -4), 90, level);
                 Furniture.Shelves(root, new Vector3(4, bottom, -8.2f), 0, 3);
             }
 

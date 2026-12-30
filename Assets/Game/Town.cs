@@ -49,8 +49,8 @@ namespace OpenTown
 
         static readonly Color[] paints =
         {
-            new(0.93f, 0.76f, 0.6f), new(0.7f, 0.82f, 0.93f), new(0.95f, 0.87f, 0.6f),
-            new(0.8f, 0.7f, 0.88f), new(0.72f, 0.88f, 0.76f), new(0.93f, 0.66f, 0.62f),
+            new(0.74f, 0.6f, 0.47f), new(0.55f, 0.6f, 0.65f), new(0.78f, 0.71f, 0.55f),
+            new(0.6f, 0.36f, 0.29f), new(0.62f, 0.66f, 0.57f), new(0.66f, 0.45f, 0.37f),
         };
 
         /// Centre of the road intersection at this grid node.
@@ -83,8 +83,8 @@ namespace OpenTown
             Shelf(new Vector3((Shore + HeadEast) / 2, 0, HeadNorth), Vector3.forward, HeadEast - Shore);
             Shelf(new Vector3(HeadEast, 0, (South + HeadNorth) / 2), Vector3.right, HeadNorth - South);
             Build.Part(town, PrimitiveType.Cube, new Vector3((Shore + East) / 2, -SeaDepth - 0.5f, Center.z), new Vector3(East - Shore, 1, Length), sand, solid: true);
-            Build.Part(town, PrimitiveType.Plane, new Vector3((Shore + East) / 2, WaterLevel, Center.z), new Vector3((East - Shore) / 10, 1, Length / 10), sea);
-            Build.Part(town, PrimitiveType.Cube, ParkCenter + Vector3.up * 0.01f, new Vector3(50, 0.02f, 50), park);
+            Build.Water(Build.Part(town, PrimitiveType.Plane, new Vector3((Shore + East) / 2, WaterLevel, Center.z), new Vector3((East - Shore) / 10, 1, Length / 10), sea));
+            Build.Surface(Build.Part(town, PrimitiveType.Cube, ParkCenter + Vector3.up * 0.01f, new Vector3(50, 0.02f, 50), park), Walls.Surface.Grass, park);
 
             foreach (var line in RoadLines)
             {
@@ -111,6 +111,15 @@ namespace OpenTown
                     Build.Part(town, PrimitiveType.Cube, new Vector3(line + side, MarkingHeight, (from + to) / 2), new Vector3(0.14f, 0.04f, to - from), CenterLine);
                     Build.Part(town, PrimitiveType.Cube, new Vector3((from + to) / 2, MarkingHeight, line + side), new Vector3(to - from, 0.04f, 0.14f), CenterLine);
                 }
+            }
+
+            var stretchSeed = 0;
+            foreach (var line in RoadLines)
+            for (var stretch = 0; stretch < stops.Count - 1; stretch++)
+            {
+                float from = stops[stretch] + CenterLineGap - 1, to = stops[stretch + 1] - CenterLineGap + 1;
+                Props.Dress(town, new Vector3(line, 0, from), new Vector3(line, 0, to), RoadWidth / 2, stretchSeed++);
+                Props.Dress(town, new Vector3(from, 0, line), new Vector3(to, 0, line), RoadWidth / 2, stretchSeed++);
             }
 
             // Zebra crossings on all four arms of each grid intersection, in line with the sidewalks.
@@ -172,10 +181,15 @@ namespace OpenTown
                         AutoShop.Create(town, layout, at);
                         continue;
                     }
-                    // Blockwork with its windows drawn in, a whole number of storeys up the cube, and roofing on top.
-                    var walls = Walls.Of(paint, Walls.Style.Stone, tiling: new Vector2(6, Mathf.Max(2, Mathf.RoundToInt(height / Walls.Storey))));
+                    // Brick, render or blockwork with its windows drawn in, whole storeys up the cube, and roofing on top.
+                    var (style, windows) = (index % 6) switch
+                    {
+                        0 or 4 => (Walls.Style.Brick, Walls.Face.Old), 1 => (Walls.Style.Stone, Walls.Face.Modern),
+                        3 => (Walls.Style.Brick, Walls.Face.Windows), 5 => (Walls.Style.Stucco, Walls.Face.Windows), _ => (Walls.Style.Stone, Walls.Face.Windows),
+                    };
+                    var walls = Walls.Of(paint, style, windows, new Vector2(6, Mathf.Max(2, Mathf.RoundToInt(height / Walls.Storey))));
                     Build.Part(town, PrimitiveType.Cube, at + Vector3.up * (height / 2f), new Vector3(18, height, 18), paint, solid: true).GetComponent<Renderer>().sharedMaterial = walls;
-                    Build.Part(town, PrimitiveType.Cube, at + Vector3.up * (height + 0.011f), new Vector3(17.96f, 0.02f, 17.96f), Walls.Roofing);
+                    Build.Surface(Build.Part(town, PrimitiveType.Cube, at + Vector3.up * (height + 0.011f), new Vector3(17.96f, 0.02f, 17.96f), Walls.Roofing), Walls.Surface.Gravel, Walls.Roofing);
                     Facade(town, at, height, paint, Mathf.Sign(z), index);
                     // One building per block has a ladder to its roof, on the side facing the street.
                     if (x < 0 && z < 0) Ladder(town, layout, at + Vector3.left * ShopHalf, Vector3.left, height);
@@ -256,13 +270,6 @@ namespace OpenTown
                 wall.size = size3;
             }
 
-            if (Object.FindAnyObjectByType<Light>() == null)
-            {
-                var sun = Build.Group(root, "Sun").gameObject.AddComponent<Light>();
-                sun.type = LightType.Directional;
-                sun.shadows = LightShadows.Soft;
-                sun.transform.rotation = Quaternion.Euler(50, -30, 0);
-            }
             layout.Lamps.AddRange(root.GetComponentsInChildren<Light>().Where(light => light.type == LightType.Point));
             // Whatever lies flat on the ground and isn't grass or sand is paving, for wheels to tell the difference.
             foreach (var slab in town.GetComponentsInChildren<MeshFilter>())
@@ -301,12 +308,12 @@ namespace OpenTown
         /// The vehicle store: an office, a canopy over the vehicles for sale, and bays where purchases appear.
         static void Dealership(Transform town, TownLayout layout)
         {
-            Color brand = new(0.55f, 0.3f, 0.75f), concrete = Palette.Concrete;
+            Color brand = new(0.27f, 0.17f, 0.38f), concrete = Palette.Concrete;
             var lot = StoreCenter;
             layout.Store = lot + new Vector3(0, 0, 10);
             layout.Icons.Add((lot, MapIcon.VehicleStore, MapView.IconColor(MapIcon.VehicleStore)));
             layout.Footprints.Add((lot + new Vector3(0, 0, -3), new Vector2(40, 22), brand));
-            Build.Part(town, PrimitiveType.Cube, lot + new Vector3(0, 0.03f, 4), new Vector3(44, 0.04f, 36), concrete);
+            Build.Surface(Build.Part(town, PrimitiveType.Cube, lot + new Vector3(0, 0.03f, 4), new Vector3(44, 0.04f, 36), concrete), Walls.Surface.Paving, concrete);
             Build.Part(town, PrimitiveType.Cube, lot + new Vector3(0, 4, -11), new Vector3(40, 8, 6), brand, solid: true);
             Build.Part(town, PrimitiveType.Cube, lot + new Vector3(0, 2.2f, -7.95f), new Vector3(34, 2.4f, 0.1f), glass);
             Build.Part(town, PrimitiveType.Cube, lot + new Vector3(0, 6.2f, -1), new Vector3(40, 0.3f, 14), brand, solid: true);
@@ -336,62 +343,34 @@ namespace OpenTown
         {
             var pick = Mathf.Abs(Mathf.RoundToInt(position.x * 7 + position.z * 13));
             var scale = 0.85f + pick % 4 * 0.1f;
-            var tree = Build.Group(town, "Tree");
-            tree.SetLocalPositionAndRotation(position, Quaternion.Euler(0, pick * 37 % 360, 0));
-            tree.localScale = Vector3.one * scale;
-            Color bark = new(0.42f, 0.3f, 0.2f), deep = new(0.16f, 0.42f, 0.2f), light = new(0.34f, 0.62f, 0.27f);
-            void Blob(float x, float y, float z, float size, Color color) =>
-                Build.Part(tree, PrimitiveType.Sphere, new Vector3(x, y, z), new Vector3(size, size * 0.85f, size), color);
-
-            if (pick % 3 == 1)
-            {
-                // A conifer: tiers of cones, each smaller than the one below.
-                Build.Part(tree, PrimitiveType.Cylinder, Vector3.up * 0.8f, new Vector3(0.5f, 0.8f, 0.5f), bark, solid: true);
-                for (var tier = 0; tier < 4; tier++)
-                {
-                    var cone = Build.Shape(tree, Cone, tier % 2 == 0 ? deep : Color.Lerp(deep, light, 0.35f)).transform;
-                    cone.localPosition = Vector3.up * (1.2f + tier * 1.25f);
-                    cone.localScale = new Vector3(2.4f - tier * 0.5f, 2.2f, 2.4f - tier * 0.5f);
-                }
-                return;
-            }
-            // A broadleaf: a tapering trunk, two boughs, and a crown of overlapping clumps.
-            Build.Part(tree, PrimitiveType.Cylinder, Vector3.up * 1.1f, new Vector3(0.7f, 1.1f, 0.7f), bark, solid: true);
-            Build.Part(tree, PrimitiveType.Cylinder, Vector3.up * 2.7f, new Vector3(0.48f, 0.6f, 0.48f), bark);
-            foreach (var lean in new[] { -38f, 34f })
-                Build.Part(tree, PrimitiveType.Cylinder, new Vector3(-lean / 45, 3.1f, 0), new Vector3(0.24f, 0.9f, 0.24f), bark).transform.localRotation = Quaternion.Euler(0, 0, lean);
-            var tall = pick % 3 == 2;
-            Blob(0, tall ? 5.2f : 4.5f, 0, tall ? 3 : 3.8f, light);
-            Blob(1.3f, 4, 0.4f, 2.6f, deep);
-            Blob(-1.3f, 4.1f, -0.3f, 2.7f, Color.Lerp(deep, light, 0.5f));
-            Blob(0.2f, 3.9f, -1.3f, 2.4f, deep);
-            Blob(-0.2f, 4, 1.3f, 2.4f, Color.Lerp(deep, light, 0.7f));
-            if (tall) Blob(0, 6.4f, 0, 2, Color.Lerp(deep, light, 0.5f));
+            Trunk(town, position + Vector3.up * scale, new Vector3(0.5f, 1, 0.5f) * scale);
+            var leaf = (pick % 5) switch { 0 => new Color(0.3f, 0.43f, 0.16f), 1 => new Color(0.36f, 0.45f, 0.17f), 2 => new Color(0.24f, 0.4f, 0.2f), 3 => new Color(0.42f, 0.47f, 0.18f), _ => new Color(0.27f, 0.38f, 0.14f) };
+            var kind = pick % 3 == 1 ? "Conifer" : pick % 3 == 2 ? "TallTree" : "Broadleaf";
+            Props.Place(town, kind, position, pick * 37 % 360, kind == "Conifer" ? new Color(0.16f, 0.3f, 0.17f) : leaf, scale);
         }
 
-        static Mesh Cone => Build.Lathe("cone", new[] { (0f, 0.02f), (0.001f, 1), (1, 0.02f) }, 1);
+        /// What stops people and vehicles at the foot of a tree; the model is drawn over it.
+        static void Trunk(Transform town, Vector3 centre, Vector3 size, float lean = 0)
+        {
+            var trunk = Build.Part(town, PrimitiveType.Cylinder, centre, size, Color.black, solid: true);
+            trunk.transform.localRotation = Quaternion.Euler(0, 0, lean);
+            trunk.GetComponent<Renderer>().enabled = false;
+        }
 
         /// A leaning palm for the shore.
         static void Palm(Transform town, Vector3 position, float turn)
         {
-            var palm = Build.Group(town, "Palm");
-            palm.SetLocalPositionAndRotation(position, Quaternion.Euler(0, turn, 0));
-            Color bark = new(0.6f, 0.48f, 0.32f), frond = new(0.22f, 0.55f, 0.25f);
-            // The trunk is a stack of short lengths, each leaning a little further.
-            var top = Vector3.zero;
-            for (var joint = 0; joint < 6; joint++)
+            var yaw = Quaternion.Euler(0, turn, 0);
+            var top = position;
+            for (var joint = 0; joint < 2; joint++)
             {
-                var lean = Quaternion.Euler(0, 0, -joint * 3.5f);
-                var next = top + lean * Vector3.up * 1.05f;
-                Build.Part(palm, PrimitiveType.Cylinder, (top + next) / 2, new Vector3(0.42f - joint * 0.03f, 0.56f, 0.42f - joint * 0.03f), bark, solid: joint < 2).transform.localRotation = lean;
+                var next = top + yaw * Quaternion.Euler(0, 0, -joint * 3.5f) * Vector3.up * 1.05f;
+                var solid = Build.Part(town, PrimitiveType.Cylinder, (top + next) / 2, new Vector3(0.42f - joint * 0.03f, 0.56f, 0.42f - joint * 0.03f), Color.black, solid: true);
+                solid.transform.localRotation = yaw * Quaternion.Euler(0, 0, -joint * 3.5f);
+                solid.GetComponent<Renderer>().enabled = false;
                 top = next;
             }
-            for (var leaf = 0; leaf < 7; leaf++)
-            {
-                var around = Quaternion.Euler(0, leaf * 360f / 7, 0);
-                Build.Part(palm, PrimitiveType.Sphere, top + around * new Vector3(0, -0.25f, 1.3f), new Vector3(0.7f, 0.12f, 3), frond).transform.localRotation = around * Quaternion.Euler(22, 0, 0);
-            }
-            Build.Part(palm, PrimitiveType.Sphere, top, Vector3.one * 0.6f, bark);
+            Props.Place(town, "Palm", position, turn, new Color(0.3f, 0.45f, 0.15f));
         }
 
         /// A round fountain for the middle of the park.
@@ -400,7 +379,7 @@ namespace OpenTown
             Color stone = new(0.78f, 0.77f, 0.73f), water = new(0.45f, 0.7f, 0.9f);
             var rim = Build.Part(town, PrimitiveType.Cylinder, position + Vector3.up * 0.3f, new Vector3(5, 0.3f, 5), stone);
             rim.AddComponent<MeshCollider>().convex = true;
-            Build.Part(town, PrimitiveType.Cylinder, position + Vector3.up * 0.56f, new Vector3(4.4f, 0.05f, 4.4f), water);
+            Build.Part(town, PrimitiveType.Cylinder, position + Vector3.up * 0.56f, new Vector3(4.4f, 0.05f, 4.4f), water, finish: Finish.Window);
             Build.Part(town, PrimitiveType.Cylinder, position + Vector3.up * 0.9f, new Vector3(0.5f, 0.9f, 0.5f), stone);
             Build.Part(town, PrimitiveType.Cylinder, position + Vector3.up * 1.8f, new Vector3(2, 0.08f, 2), stone);
             Build.Part(town, PrimitiveType.Cylinder, position + Vector3.up * 1.9f, new Vector3(1.7f, 0.03f, 1.7f), water);

@@ -5,6 +5,9 @@ using UnityEngine;
 
 namespace OpenTown
 {
+    /// How a painted surface takes the light. Alpha below one is always glass-smooth.
+    public enum Finish { Paint, Matte, Satin, Gloss, Chrome, Window, Rubber, Glow, Coat }
+
     /// Builds everything from primitives so the project needs no art assets yet.
     [AutoStaticsCleanup]
     public static partial class Build
@@ -12,17 +15,17 @@ namespace OpenTown
         // Players and vehicles sit on this layer so follow cameras don't collide with them.
         public const int ActorLayer = 2;
 
-        static readonly Dictionary<Color, Material> materials = new();
+        static readonly Dictionary<(Color, Finish), Material> materials = new();
         static readonly Dictionary<string, Mesh> lathes = new();
         public static readonly Color Glass = new(0.6f, 0.8f, 0.95f, 0.3f);
 
-        static Material paint, glass;
+        static Material paint, glass, glow;
         static MaterialPropertyBlock block;
         static Mesh arrow;
         static readonly int baseColor = Shader.PropertyToID("_BaseColor");
 
         public static GameObject Part(Transform parent, PrimitiveType shape, Vector3 position, Vector3 scale,
-            Color color, bool solid = false)
+            Color color, bool solid = false, Finish finish = Finish.Paint)
         {
             var part = GameObject.CreatePrimitive(shape);
             // Unity's own sphere has 768 triangles; eyes, hands and lamps need far fewer.
@@ -32,7 +35,7 @@ namespace OpenTown
             part.transform.localScale = scale;
             part.layer = parent.gameObject.layer;
             var renderer = part.GetComponent<Renderer>();
-            renderer.sharedMaterial = Paint(color);
+            renderer.sharedMaterial = Paint(color, finish);
             if (color.a < 1) renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             if (!solid) Object.DestroyImmediate(part.GetComponent<Collider>());
             return part;
@@ -89,6 +92,12 @@ namespace OpenTown
         /// A bare point light. `Game` switches these off when no player is near.
         public static Light Lamp(Transform parent, Vector3 at, float range, float intensity)
         {
+            // The fitting it shines from, against the ceiling.
+            if (!Props.Unseen)
+            {
+                Soften(Part(parent, PrimitiveType.Cube, at + Vector3.up * 0.34f, new Vector3(0.62f, 0.07f, 0.62f), new Color(0.82f, 0.82f, 0.8f), finish: Finish.Satin), 0.03f);
+                Part(parent, PrimitiveType.Cube, at + Vector3.up * 0.3f, new Vector3(0.5f, 0.02f, 0.5f), new Color(1, 0.95f, 0.82f), finish: Finish.Glow);
+            }
             var lamp = Group(parent, "Lamp").gameObject.AddComponent<Light>();
             lamp.transform.localPosition = at;
             (lamp.type, lamp.range, lamp.intensity) = (LightType.Point, range, intensity);
@@ -111,15 +120,49 @@ namespace OpenTown
             }
         }
 
-        /// One shared material per colour. They come from the Paint and Glass assets because a primitive's own
+        /// One shared material per colour and finish. They come from material assets because a primitive's own
         /// default material doesn't render in URP player builds; alpha below one picks the see-through one.
-        public static Material Paint(Color color)
+        public static Material Paint(Color color, Finish finish = Finish.Paint)
         {
-            if (paint == null) (paint, glass) = (Resources.Load<Material>("Paint"), Resources.Load<Material>("Glass"));
-            if (!materials.TryGetValue(color, out var material))
-                materials[color] = material = new Material(color.a < 1 ? glass : paint) { color = color };
-            return material;
+            if (paint == null) (paint, glass, glow) = (Resources.Load<Material>("Paint"), Resources.Load<Material>("Glass"), Resources.Load<Material>("Art/Glow"));
+            if (materials.TryGetValue((color, finish), out var material) && material != null) return material;
+            var (smooth, metal) = color.a < 1 ? (0.95f, 0) : finish switch
+            {
+                Finish.Matte => (0.08f, 0),
+                Finish.Satin => (0.45f, 0),
+                Finish.Gloss => (0.82f, 0.25f),
+                Finish.Chrome => (0.88f, 0.95f),
+                Finish.Window => (0.94f, 0.55f),
+                Finish.Rubber => (0.18f, 0),
+                Finish.Glow => (0.5f, 0),
+                Finish.Coat => (0.62f, 0.3f),
+                _ => (0.25f, 0),
+            };
+            // Car paint has a lacquer of its own over the colour; phones make do with a plain gloss.
+            var lacquered = finish == Finish.Coat && Picture.Chosen != Detail.Low;
+            if (finish == Finish.Coat && !lacquered) (smooth, metal) = (0.82f, 0.25f);
+            material = new Material(color.a < 1 ? glass : finish == Finish.Glow ? glow : lacquered ? Resources.Load<Material>("Art/Lacquer") : paint) { color = color };
+            material.SetFloat("_Smoothness", smooth);
+            material.SetFloat("_Metallic", metal);
+            // Bright enough to spill over into bloom where bloom is on.
+            if (finish == Finish.Glow) material.SetColor("_EmissionColor", color.linear * 2.2f);
+            return materials[(color, finish)] = material;
         }
+
+        /// Water of this colour, with ripples that `Picture` sets drifting.
+        public static GameObject Water(GameObject part)
+        {
+            var renderer = part.GetComponent<Renderer>();
+            var size = part.transform.localScale * 10;
+            var tint = renderer.sharedMaterial.color;
+            // Deeper and less see-through than the colour asked for, so the sky it mirrors doesn't bleach it.
+            var water = new Material(Resources.Load<Material>("Art/Water")) { color = new Color(tint.r * 0.45f, tint.g * 0.6f, tint.b * 0.68f, 0.85f), mainTextureScale = new Vector2(size.x, size.z) / 8 };
+            renderer.sharedMaterial = water;
+            Ripples.Add(water);
+            return part;
+        }
+
+        public static readonly List<Material> Ripples = new();
 
         /// An opening in a wall: a stretch along it, between two heights, optionally filled with glass.
         public struct Gap
@@ -162,6 +205,7 @@ namespace OpenTown
                     uvs[i] = broad ? new Vector2((start + part * (end - start)) / Walls.Bay, (low + (corners[i].y + 0.5f) * (high - low)) / Walls.Storey) : Walls.Plain;
                 }
                 mesh.uv = uvs;
+                mesh.RecalculateTangents();
                 piece.GetComponent<MeshFilter>().sharedMesh = mesh;
             }
 
@@ -203,12 +247,15 @@ namespace OpenTown
                     }
                 });
                 var mesh = new Mesh { vertices = corners.ToArray(), triangles = triangles.ToArray() };
+                // Courses run level, measured in metres along the roof and up its slope.
+                mesh.uv = corners.ConvertAll(corner => new Vector2(corner.x + corner.z, corner.y * 1.6f + Mathf.Abs(corner.z) * 0.2f)).ToArray();
                 mesh.RecalculateNormals();
+                mesh.RecalculateTangents();
                 mesh.RecalculateBounds();
                 var shell = Group(parent, "Roof", parent.gameObject.layer).gameObject;
                 shell.transform.SetLocalPositionAndRotation(at, turn);
                 shell.AddComponent<MeshFilter>().sharedMesh = mesh;
-                shell.AddComponent<MeshRenderer>().sharedMaterial = Paint(color);
+                shell.AddComponent<MeshRenderer>().sharedMaterial = color == wall ? Paint(color) : Walls.Ground(color, color == Walls.Roofing ? Walls.Surface.Gravel : Walls.Surface.Shingle, Vector2.one);
                 return shell;
             }
 
@@ -260,12 +307,125 @@ namespace OpenTown
             for (var i = 0; i < corners.Length; i++)
             {
                 var at = part.transform.TransformPoint(corners[i]);
-                laid[i] = new Vector2(at.x, at.z) / Walls.Patch;
+                laid[i] = new Vector2(at.x, at.z);
             }
             mesh.uv = laid;
+            mesh.RecalculateTangents();
             filter.sharedMesh = mesh;
-            part.GetComponent<Renderer>().sharedMaterial = Walls.Ground(color, surface, Vector2.one * Walls.Patch);
+            part.GetComponent<Renderer>().sharedMaterial = Walls.Ground(color, surface, Vector2.one);
             return part;
+        }
+
+        /// A picture laid on top of a slab, leaving its sides and underside (a ceiling) plain.
+        public static void Lay(Transform parent, Vector3 top, Vector2 size, Walls.Surface surface, Color color)
+        {
+            if (!Props.Unseen) Surface(Part(parent, PrimitiveType.Cube, top + Vector3.up * 0.004f, new Vector3(size.x, 0.008f, size.y), color), surface, color);
+        }
+
+        /// Dresses a cube or cylinder that is a whole building in a wall material, its windows counted off in
+        /// real bays and storeys. Only what is seen changes: the collider stays as it was.
+        public static void Clad(GameObject part, Material material)
+        {
+            var size = part.transform.localScale;
+            var filter = part.GetComponent<MeshFilter>();
+            var mesh = Object.Instantiate(filter.sharedMesh);
+            var round = mesh.name.StartsWith("Cylinder");
+            Vector3[] corners = mesh.vertices, normals = mesh.normals;
+            var uvs = new Vector2[corners.Length];
+            var height = size.y * (round ? 2 : 1);
+            var bays = Mathf.Round(Mathf.PI * size.x / Walls.Bay);
+            for (var i = 0; i < corners.Length; i++)
+            {
+                var (corner, normal) = (corners[i], normals[i]);
+                if (Mathf.Abs(normal.y) > 0.5f) { uvs[i] = Walls.Plain; continue; }
+                var up = (corner.y + (round ? 1 : 0.5f)) * size.y / Walls.Storey;
+                if (round)
+                {
+                    // The seam's two sets of corners share a place but count the bays from either end.
+                    var turn = Mathf.Repeat(Mathf.Atan2(corner.z, corner.x) / (2 * Mathf.PI), 1);
+                    if (mesh.uv[i].x > 0.99f && turn < 0.01f) turn = 1;
+                    uvs[i] = new Vector2(turn * bays, up);
+                }
+                else
+                {
+                    var across = Mathf.Abs(normal.x) > 0.5f ? (corner.z + 0.5f, size.z) : (corner.x + 0.5f, size.x);
+                    uvs[i] = new Vector2(across.Item1 * Mathf.Max(1, Mathf.Round(across.Item2 / Walls.Bay)) + Walls.Plain.x, up);
+                }
+            }
+            mesh.uv = uvs;
+            mesh.RecalculateTangents();
+            filter.sharedMesh = mesh;
+            part.GetComponent<Renderer>().sharedMaterial = material;
+        }
+
+        static readonly Dictionary<(Vector3Int, int), Mesh> rounded = new();
+
+        /// Rounds off the edges of a cube part, to look at only: its collider stays a box. The radius is in
+        /// metres however the part is scaled.
+        public static GameObject Soften(GameObject part, float radius)
+        {
+            var size = part.transform.localScale;
+            var least = Mathf.Min(size.x, Mathf.Min(size.y, size.z));
+            if (Props.Unseen || least < 0.05f) return part;
+            radius = Mathf.Min(radius, least * 0.45f);
+            var key = (Vector3Int.RoundToInt(size * 100), Mathf.RoundToInt(radius * 1000));
+            if (!rounded.TryGetValue(key, out var mesh) || mesh == null) rounded[key] = mesh = Rounded(size, radius, 1);
+            part.GetComponent<MeshFilter>().sharedMesh = mesh;
+            return part;
+        }
+
+        /// A unit cube whose edges round to the given radius once scaled to the size.
+        static Mesh Rounded(Vector3 size, float radius, int steps)
+        {
+            var corners = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+            var half = size / 2;
+            var core = half - Vector3.one * radius;
+            float[] Cuts(float reach)
+            {
+                var cuts = new float[steps * 2 + 2];
+                for (var i = 0; i <= steps; i++)
+                {
+                    var in_ = radius * (1 - Mathf.Sin(i * Mathf.PI / 2 / steps));
+                    (cuts[i], cuts[cuts.Length - 1 - i]) = (-reach + in_, reach - in_);
+                }
+                return cuts;
+            }
+            for (var axis = 0; axis < 3; axis++)
+            foreach (var side in new[] { -1f, 1f })
+            {
+                int u = (axis + 1) % 3, v = (axis + 2) % 3;
+                float[] across = Cuts(half[u]), up = Cuts(half[v]);
+                var first = corners.Count;
+                foreach (var a in across)
+                foreach (var b in up)
+                {
+                    var point = Vector3.zero;
+                    (point[axis], point[u], point[v]) = (side * half[axis], a, b);
+                    var held = new Vector3(Mathf.Clamp(point.x, -core.x, core.x), Mathf.Clamp(point.y, -core.y, core.y), Mathf.Clamp(point.z, -core.z, core.z));
+                    var normal = (point - held).normalized;
+                    var at = held + normal * radius;
+                    corners.Add(new Vector3(at.x / size.x, at.y / size.y, at.z / size.z));
+                    // A normal is carried by the inverse of the scale it will be given.
+                    normals.Add(Vector3.Scale(normal, size).normalized);
+                    uvs.Add(new Vector2(a / half[u] / 2 + 0.5f, b / half[v] / 2 + 0.5f));
+                }
+                for (var i = 0; i + 1 < across.Length; i++)
+                for (var j = 0; j + 1 < up.Length; j++)
+                {
+                    int p = first + i * up.Length + j, q = p + up.Length;
+                    triangles.AddRange(side > 0 ? new[] { p, q, q + 1, p, q + 1, p + 1 } : new[] { p, q + 1, q, p, p + 1, q + 1 });
+                }
+            }
+            var mesh = new Mesh { name = "Rounded" };
+            mesh.SetVertices(corners);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateTangents();
+            return mesh;
         }
 
         /// The corners of a regular polygon round the origin, turned by the given angle.
@@ -326,7 +486,9 @@ namespace OpenTown
             }
             // The roof, an ear at a time: a corner whose triangle turns the right way and holds no other corner is cut off.
             static float Turn(Vector2 a, Vector2 b, Vector2 c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-            wrap = _ => Walls.Plain;
+            // A wall's own top takes the plain corner of its tile; anything else is mapped in metres.
+            var walled = material.HasProperty("_BaseMap") && material.mainTexture != null && material.mainTextureScale == Vector2.one;
+            wrap = walled ? _ => Walls.Plain : corner => new Vector2(corner.x, corner.z);
             var left = new List<Vector2>(ring);
             while (roof && left.Count >= 3)
             {
@@ -348,6 +510,7 @@ namespace OpenTown
 
             var mesh = new Mesh { vertices = vertices.ToArray(), triangles = triangles.ToArray(), uv = uvs.ToArray() };
             mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
             mesh.RecalculateBounds();
             var block = Group(parent, "Block", parent.gameObject.layer).gameObject;
             block.transform.localPosition = at;
@@ -362,7 +525,7 @@ namespace OpenTown
         public static Mesh Lathe(string name, (float y, float r)[] profile, float depth)
         {
             if (lathes.TryGetValue(name, out var made) && made != null) return made;
-            const int Around = 14;
+            var Around = Picture.Chosen == Detail.Low ? 12 : 16;
             var vertices = new List<Vector3>();
             var triangles = new List<int>();
             foreach (var (y, r) in profile)
@@ -399,22 +562,26 @@ namespace OpenTown
             return shape;
         }
 
-        /// Every renderer under a model with its own colour, ready for Tint.
-        public static List<(Renderer part, Color paint)> Paintwork(Transform model)
+        /// Every material of every renderer under a model with its own colour, ready for Tint.
+        public static List<(Renderer part, int slot, Color paint)> Paintwork(Transform model)
         {
-            var paintwork = new List<(Renderer, Color)>();
-            foreach (var part in model.GetComponentsInChildren<Renderer>(true)) paintwork.Add((part, part.sharedMaterial.color));
+            var paintwork = new List<(Renderer, int, Color)>();
+            foreach (var part in model.GetComponentsInChildren<Renderer>(true))
+            {
+                var worn = part.sharedMaterials;
+                for (var slot = 0; slot < worn.Length; slot++) paintwork.Add((part, slot, worn[slot].color));
+            }
             return paintwork;
         }
 
         /// Shifts a model's colours toward another; an amount of 0 restores them.
-        public static void Tint(List<(Renderer part, Color paint)> paintwork, Color toward, float amount)
+        public static void Tint(List<(Renderer part, int slot, Color paint)> paintwork, Color toward, float amount)
         {
             block ??= new MaterialPropertyBlock();
-            foreach (var (part, original) in paintwork)
+            foreach (var (part, slot, original) in paintwork)
             {
                 block.SetColor(baseColor, Color.Lerp(original, toward, amount));
-                part.SetPropertyBlock(block);
+                part.SetPropertyBlock(block, slot);
             }
         }
 
