@@ -156,7 +156,12 @@ namespace OpenTown
             var size = part.transform.localScale * 10;
             var tint = renderer.sharedMaterial.color;
             // Deeper and less see-through than the colour asked for, so the sky it mirrors doesn't bleach it.
-            var water = new Material(Resources.Load<Material>("Art/Water")) { color = new Color(tint.r * 0.45f, tint.g * 0.6f, tint.b * 0.68f, 0.85f), mainTextureScale = new Vector2(size.x, size.z) / 8 };
+            // The walls' own material with the ripples laid on it. A see-through material with ripples has no
+            // shader in an iPad build and is drawn magenta there; this one is known to work, and is as glossy.
+            var water = new Material(Resources.Load<Material>("Art/Relief")) { color = new Color(tint.r * 0.45f, tint.g * 0.6f, tint.b * 0.68f), mainTextureScale = new Vector2(size.x, size.z) / 8 };
+            water.SetTexture("_BaseMap", null);
+            water.SetTexture("_BumpMap", Resources.Load<Material>("Art/Water").GetTexture("_BumpMap"));
+            water.SetFloat("_Smoothness", 0.93f);
             renderer.sharedMaterial = water;
             Ripples.Add(water);
             return part;
