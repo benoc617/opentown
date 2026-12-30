@@ -7,6 +7,7 @@ from unittest import mock
 from vworld import __main__ as cli
 from vworld import wire
 from vworld.gamecenter import GameCenter
+from vworld.gateway import NOBODY
 
 from .harness import until, within
 from .test_manage import Playing
@@ -71,8 +72,7 @@ class Identity(Playing):
         self.assertTrue((await self.refusal(await self.knock(wire.TOKEN, ada.player, ada.token))).startswith(UNKNOWN))
         self.assertEqual((await self.api("POST", "/v1/members/Ada/unlink", {}))[0], 200)
         self.assertEqual((await self.api("POST", "/v1/members/Ada/unlink", {}))[0], 400)
-        self.assertEqual(await self.refusal(await self.sign_in("T:ada", "Ada")),
-                         "Asked to join. You'll get in once the owner says yes")
+        self.assertEqual(await self.refusal(await self.sign_in("T:ada", "Ada")), NOBODY)
         member = self.app.world.member("Ada")
         self.assertEqual((member["tokens"], member.get("game_center")), ([], None))
         done = [e["action"] for e in self.app.audit.tail()]

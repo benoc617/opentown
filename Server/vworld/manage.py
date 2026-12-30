@@ -25,6 +25,7 @@ def roster(operations, you):
                 "you": m["id"] == you} for m in sorted(world.members.values(), key=order)[:MOST_MEMBERS - len(visiting)]]
     return json.dumps({
         "world": world.data["name"],
+        "link": operations.shareable(),
         **{key: world.settings[key] for key in SETTABLE[1:]},
         "restart_needed": operations.restart_needed(),
         "members": sorted(members + visiting, key=order),

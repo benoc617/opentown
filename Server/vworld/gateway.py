@@ -11,13 +11,20 @@ from . import manage, wire
 from .gamecenter import Busy, GameCenter
 from .limits import Window, source
 from .log import log
-from .store import HOMES, ID, Refused, clean_name, parse_save
+from .store import HOMES, ID, REQUEST_SECONDS, Refused, clean_name, parse_save
 
 # Above this much unsent data, snapshots are skipped; far above it, the device is dropped.
 BEHIND, HOPELESS = 512 * 1024, 4 << 20
 # A generous ceiling for one device's Input messages, a few hundred a second.
 INPUT_BYTES_PER_SECOND = 100_000
 DEVICE_FIRST = "To run this world from this device, join once with a code for it from the server's own pages"
+BANNED = "You are banned from this world"
+# Said to someone who has asked to join.
+DECLINED = "The owner said no"
+NOBODY = "Asked to join. Nobody who can let you in is playing right now. Try again when they are"
+STILL_WAITING = "Still waiting for the owner to say yes. Try again later"
+# How often a held connection is looked at.
+LOOK_SECONDS = 0.1
 
 
 class Visit:
@@ -41,6 +48,19 @@ class Visit:
 
     def end(self, reason):
         self.reason, self.leaving = reason, True
+        self.kick.set()
+
+
+class Held:
+    """Someone in the waiting room: connected, and not yet a member."""
+
+    def __init__(self):
+        self.reason = ""
+        self.kick = asyncio.Event()
+        self.done = asyncio.Event()
+
+    def end(self, reason):
+        self.reason = reason
         self.kick.set()
 
 
@@ -74,6 +94,8 @@ class Gateway:
         self.limits, self.game_port = settings["limits"], settings["game"]["port"]
         self.world, self.supervisor = world, supervisor
         self.visits = {}
+        # The waiting room, by Game Center id.
+        self.held = {}
         # Connections by address: those not yet let in, and all of them.
         self.pending, self.open = {}, {}
         self.connects = Window(self.limits["connects_per_minute"], 60)
@@ -108,7 +130,7 @@ class Gateway:
         return bool(visit)
 
     async def kick_all(self, reason):
-        visits = list(self.visits.values())
+        visits = [*self.visits.values(), *self.held.values()]
         for visit in visits:
             visit.end(reason)
         await asyncio.gather(*(visit.done.wait() for visit in visits))
@@ -224,10 +246,10 @@ class Gateway:
 
     def _signed_in(self, hello, address):
         """The member or guest a verified Game Center player is, with the invite that makes them one or adds
-        this device if any; else a request to join."""
+        this device if any; else records a request to join and returns no member."""
         game_center = hello["player_id"]
         if self.world.game_center_banned(game_center):
-            raise Refused("You are banned from this world")
+            raise Refused(BANNED)
         member = self.world.game_center_member(game_center)
         if member:
             # Only a code made for this member is spent; any other is left for whoever it is for.
@@ -239,11 +261,10 @@ class Gateway:
             return self.world.invitee(number, hello["name"]), number
         if self.world.settings["access"] == "open":
             return self._guest(hello), None
-        if not self.world.ask(game_center, hello["name"], address):
-            raise Refused("Still waiting for the owner to say yes")
-        log("join_request", address=address, player=clean_name(hello["name"]))
-        self.notify()
-        raise Refused("Asked to join. You'll get in once the owner says yes")
+        if self.world.ask(game_center, hello["name"], address):
+            log("join_request", address=address, player=clean_name(hello["name"]))
+            self.notify()
+        return None, None
 
     async def _verify(self, hello, address):
         """The Enter to go on with: as it came if the proof holds, else as though none had been offered."""
@@ -270,6 +291,60 @@ class Gateway:
 
     def _decides(self, visit):
         return visit.privileged and self._helps_run(visit)
+
+    def _host(self):
+        """The name of who is playing that can let someone in (owners first, longest there first), or None."""
+        present = [v for v in self.visits.values()
+                   if v.writer and not v.leaving and not v.writer.is_closing() and self._decides(v)]
+        host = min(present, key=lambda v: (self._role(v) != "owner", v.since), default=None)
+        return host and self.world.members[host.member["id"]]["name"]
+
+    async def _wait(self, hello, reader, writer, address):
+        """Holds someone who has asked to join until they are a member, and returns that; None if they hang up."""
+        game_center = hello["player_id"]
+        asked = next(r for r in self.world.requests() if r["game_center"] == game_center)
+        if self._host() is None:
+            # So the device learns which world it asked.
+            writer.write(wire.wait(self.world.data["name"], "Asked to join"))
+            raise Refused(NOBODY)
+        if game_center in self.held:
+            self.held[game_center].end(STILL_WAITING)
+        held = self.held[game_center] = Held()
+        # A waiting device sends nothing, so this finishes only if it hangs up or misbehaves.
+        heard = asyncio.ensure_future(reader.read(1))
+        kicked = asyncio.ensure_future(held.kick.wait())
+        deadline, beat = time.monotonic() + self.limits["wait_minutes"] * 60, 0
+        try:
+            while True:
+                if held.kick.is_set():
+                    raise Refused(held.reason)
+                if heard.done():
+                    if heard.result():
+                        raise wire.BadMessage("sent something while waiting")
+                    return None
+                if self.world.game_center_banned(game_center) or self.world.address_banned(address):
+                    raise Refused(BANNED)
+                # Looked for rather than signalled: the game, pages, CLI and API all answer by changing the world.
+                member = self.world.game_center_member(game_center)
+                if member:
+                    return member
+                if not any(r["game_center"] == game_center for r in self.world.requests()):
+                    raise Refused(STILL_WAITING if asked["when"] + REQUEST_SECONDS <= time.time() else DECLINED)
+                host, now = self._host(), time.monotonic()
+                if host is None or now >= deadline:
+                    raise Refused(STILL_WAITING)
+                if now >= beat:
+                    writer.write(wire.wait(self.world.data["name"], f"Waiting for {host} to let you in"))
+                    beat = now + self.limits["wait_beat_seconds"]
+                await asyncio.wait([heard, kicked], timeout=LOOK_SECONDS, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            heard.cancel()
+            kicked.cancel()
+            # The reader takes one waiter at a time, so this one must be gone before play reads from it.
+            await asyncio.gather(heard, kicked, return_exceptions=True)
+            if self.held.get(game_center) is held:
+                del self.held[game_center]
+            held.done.set()
 
     def notify(self):
         """Sends online owners and admins the list of who is waiting, if they don't have it as it is now."""
@@ -420,21 +495,32 @@ class Gateway:
                 raise Refused("That world is full")
         return home, displaced
 
-    async def _play(self, hello, reader, writer, address):
+    def _open_to(self, hello):
+        """The game's status, if this device can be let into it now."""
         status = self.supervisor.status()
         if status is None or self.closing:
             raise Refused("The world is starting up; try again in a minute")
         self._check_version(hello["version"], status)
         if status.get("mapHash") and hello["map_hash"] != status["mapHash"]:
             raise Refused("Your copy of the game has a different map from this world")
+        return status
+
+    async def _play(self, hello, reader, writer, address):
+        status = self._open_to(hello)
         if hello["credential"] == wire.GAME_CENTER:
             hello = await self._verify(hello, address)
             # A restore may have shut the doors while Apple was being asked.
             if self.closing:
                 raise Refused("The world is starting up; try again in a minute")
         member, invite = self._identify(hello, address)
+        if member is None:
+            member = await self._wait(hello, reader, writer, address)
+            if member is None:
+                return
+            # The game may have restarted meanwhile.
+            status = self._open_to(hello)
         if member["banned"]:
-            raise Refused("You are banned from this world")
+            raise Refused(BANNED)
         if member["id"] in self.visits:
             raise Refused("You are already in this world; try again in a few seconds")
         if not self.joins.take(member["id"]):

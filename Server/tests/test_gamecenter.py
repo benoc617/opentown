@@ -13,6 +13,7 @@ from unittest import mock
 
 from vworld import __main__ as cli
 from vworld import config, wire
+from vworld.gateway import DECLINED, NOBODY
 from vworld.store import Refused, World
 
 from . import test_ui
@@ -20,8 +21,6 @@ from .harness import Running, until
 
 BUNDLE = "com.example.opentown"
 URL = "https://static.gc.apple.com/public-key/gc-prod-0.cer"
-ASKED = "Asked to join. You'll get in once the owner says yes"
-WAITING = "Still waiting for the owner to say yes"
 BANNED = "You are banned from this world"
 
 
@@ -90,7 +89,7 @@ class SignIn(Signing):
         self.assertEqual(await self.refusal(await self.sign_in("T:ada")), BANNED)
 
     async def test_a_stranger_makes_one_request_and_is_told_to_wait(self):
-        self.assertEqual([await self.refusal(await self.sign_in("T:new", "  Bea\n")) for _ in range(2)], [ASKED, WAITING])
+        self.assertEqual([await self.refusal(await self.sign_in("T:new", "  Bea\n")) for _ in range(2)], [NOBODY] * 2)
         self.assertEqual(self.waiting(), [("T:new", "Bea")])
         await self.api("POST", "/v1/settings", {"access": "open"})
         guest = await self.admitted("T:other")
@@ -148,10 +147,10 @@ class Requests(Signing):
         self.assertEqual((self.waiting(), self.app.world.data["game_center_bans"]), ([], {"T:Mal": "Mal"}))
         self.assertEqual((await self.admitted("T:Cy")).player, "c" * 32)
         self.assertEqual(await self.refusal(await self.sign_in("T:Mal")), BANNED)
-        self.assertEqual(await self.refusal(await self.sign_in("T:Bea", "Bea")), ASKED)
+        self.assertEqual(await self.refusal(await self.sign_in("T:Bea", "Bea")), NOBODY)
 
         self.assertEqual((await self.api("DELETE", "/v1/blocks", {"game_center": "T:Mal"}))[0], 200)
-        self.assertEqual(await self.refusal(await self.sign_in("T:Mal")), ASKED)
+        self.assertEqual(await self.refusal(await self.sign_in("T:Mal")), NOBODY)
         self.assertEqual((await self.api("POST", "/v1/requests/nothing/approve", {}))[0], 400)
         done = [(e["action"].split("/")[-1], e["detail"].get("player")) for e in self.app.audit.tail()]
         for entry in (("approve", "Ada"), ("decline", "Bea"), ("decline", "Mal"), ("link", "Cy"), ("blocks", None)):
@@ -176,7 +175,8 @@ class Requests(Signing):
             await owner.read(wire.WELCOME)
             plain = await self.admitted("T:plain")
 
-        self.assertEqual(await self.refusal(await self.sign_in("T:bea", "Bea")), ASKED)
+        asker = await self.sign_in("T:bea", "Bea")
+        await asker.wait()
         (bea, name), = await self.pending(owner)
         self.assertEqual(name, "Bea")
         plain.writer.write(wire.decide(bea, True))
@@ -192,13 +192,15 @@ class Requests(Signing):
         self.assertEqual((made["role"], made["home"]), ("member", None))
         self.assertIn(("game Olu", f"POST /v1/requests/{bea}/approve"), [(e["who"], e["action"]) for e in self.app.audit.tail()])
 
-        await self.refusal(await self.sign_in("T:dee", "Dee"))
+        dee_device = await self.sign_in("T:dee", "Dee")
+        await dee_device.wait()
         (dee, _), = await self.pending(owner)
         owner.writer.write(wire.decide(dee, False))
+        self.assertEqual(await self.refusal(dee_device), DECLINED)
         self.assertEqual(await self.pending(owner), [])
         self.assertEqual((self.waiting(), self.app.world.data["game_center_bans"]), ([], {}))
 
-        await self.refusal(await self.sign_in("T:eve", "Eve"))
+        await (await self.sign_in("T:eve", "Eve")).wait()
         await self.pending(owner)
         for request in self.app.world.data["requests"].values():
             request["when"] -= 8 * 86400

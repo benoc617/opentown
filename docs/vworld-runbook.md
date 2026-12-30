@@ -617,8 +617,22 @@ can't be checked (Apple unreachable, wrong clock), a code sent with it still get
 
 ### Everyone else
 
-**[unverified]** from the game. They join once, which leaves a request, and you answer it from the game
-menu (or the **Players** page). The pages can also set a role while approving, or **Link** a request to
+**[unverified]** from the game. With Game Center, and while you are playing:
+
+1. Open the game menu, choose **Invite a friend**, and send them the link.
+2. They tap it. Their game says it is waiting for you to let them in.
+3. You are told who is asking. Say yes.
+4. They are in, without doing anything more.
+
+If no owner or admin is playing, or nobody answers within 5 minutes, they are told to try again; the
+request stays, and you can answer it from the game menu or the **Players** page. Once approved they get in
+the next time they tap the link. To answer from the game your device needs this server's token (above).
+
+The link has no invite in it: it lets nobody in by itself. It does carry what starts an on-demand world.
+`vworld world-link` gives the same link. The game has none to offer if the server has neither
+`public_address` nor a wake URL.
+
+The pages can also set a role while approving, or **Link** a request to
 a member who already exists (it asks you to confirm both names).
 
 The name shown is whatever their device says. Be sure it is them before you approve. A request lapses
@@ -868,6 +882,10 @@ kubectl -n opentown logs -f vworld-0
 | "This world doesn't take Game Center sign-in" | No bundle id set | Section 6 |
 | "Game Center sign-in couldn't be checked" | Wrong bundle id, or Apple not reachable | Check the setting and the `game_center_key_failed` log line |
 | "That Game Center sign-in is out of date" | The device's or server's clock is wrong | Set the clock |
+| "Asked to join. Nobody who can let you in is playing right now. Try again when they are" | No owner or admin is playing on a device with this server's token | Play, then have them tap the link again; or approve from the **Players** page |
+| "Still waiting for the owner to say yes. Try again later" | 5 minutes passed, the last owner or admin left, or the same player knocked again | The request stays: approve it, and they try again |
+| "The owner said no" | The request was declined | They may ask again |
+| "You are banned from this world", while asking | Declined and blocked, or the address is banned | `vworld unblock`, `vworld unban-address` |
 | "Too many people are waiting to join" | 20 waiting, or 2 from that address | Approve or decline some |
 | "This world doesn't know this device" | Token lost or signed out, the member was removed, or 4 newer devices | `vworld invite --for NAME` |
 | "To run this world from this device, join once with a code for it from the server's own pages" | The device came in on Game Center alone | "Another device", section 6 |

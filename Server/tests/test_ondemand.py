@@ -21,7 +21,7 @@ from vworld import config, log, tls, wire
 from vworld.probe import connect
 
 from . import test_ui
-from .harness import Running, free_port, until, within
+from .harness import VERSION, Running, free_port, until, within
 from .test_wake import wake
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -102,7 +102,7 @@ class JoinOnTheWay(Sleeping):
         self.addCleanup(writer.close)
         await asyncio.sleep(2)
         self.assertFalse(self.stopped())
-        writer.write(wire.enter(16, "", wire.INVITE, "", code, "Ada", ""))
+        writer.write(wire.enter(VERSION, "", wire.INVITE, "", code, "Ada", ""))
         async def welcomed():
             while (await wire.read_frame(reader))[0] != wire.WELCOME:
                 pass

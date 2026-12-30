@@ -37,6 +37,11 @@ class Admin:
         short = self._short_link(code)
         return {"link": short, "long_link": self._long_link(code)} if short else {"link": self._long_link(code)}
 
+    def shareable(self):
+        """The world's link for a friend, or empty when all there would be is a placeholder address."""
+        known = self.app.settings["public_address"] or self.app.settings["wake"]["url"]
+        return self._short_link("") or (self._long_link("") if known else "")
+
     def _short_link(self, code):
         wake = self.app.settings["wake"]
         base, joined = wake["link"], wake["join_code"]

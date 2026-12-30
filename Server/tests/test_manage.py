@@ -149,14 +149,14 @@ class Rosters(Playing):
             return {"id": ids[name], "name": name, "role": role, "home": 0, "online": False, "banned": False, "you": False, **more}
 
         self.assertEqual(first, {
-            "world": "OpenTown world", "access": "invite", "characters": "world", "max_players": 4, "walkers": 60,
+            "world": "OpenTown world", "link": "", "access": "invite", "characters": "world", "max_players": 4, "walkers": 60,
             "drivers": 14, "restart_needed": False, "requests": [],
             "members": [person("Olu", "owner", online=True, you=True), person("Amy", "admin"), person("Bo", "member")]})
 
         began = time.monotonic()
         await self.api("POST", "/v1/members/Bo/home", {"home": 3})
         await self.api("POST", "/v1/settings", {"walkers": 5})
-        await self.refusal(await self.sign_in("T:dee", "Dee"))
+        await (await self.sign_in("T:dee", "Dee")).wait()
         board = await self.roster(olu)
         # Held back a second since the last, so the three changes arrive together.
         self.assertGreater(time.monotonic() - began, 0.5)

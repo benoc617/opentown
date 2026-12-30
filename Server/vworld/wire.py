@@ -10,6 +10,8 @@ ENTER, ADMIT, CREDENTIAL = 8, 9, 10
 PENDING, DECIDE = 11, 12
 # Running the world from the game, also between the gateway and an owner's or admin's device.
 MANAGE, ROSTER, TOLD = 13, 14, 15
+# Gateway to someone who has asked to join: known and waiting, stay connected.
+WAIT = 16
 # The largest Manage; the other messages a device sends once in are far smaller.
 MANAGE_BYTES = 512
 
@@ -161,6 +163,10 @@ def roster(document):
 
 def told(ok, message):
     return frame(TOLD, bytes([ok]) + text(message))
+
+
+def wait(world_name, message):
+    return frame(WAIT, text(world_name) + text(message))
 
 
 def refuse(reason):

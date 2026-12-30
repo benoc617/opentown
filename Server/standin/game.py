@@ -12,7 +12,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from vworld import wire  # noqa: E402
 
-VERSION = int(os.environ.get("STANDIN_VERSION", "16"))
+VERSION = int(os.environ.get("STANDIN_VERSION", "17"))
 SAVE_EVERY = float(os.environ.get("STANDIN_SAVE_EVERY", "2"))
 # Tests of a slow device want more than a real stand-in sends.
 STATE_BYTES = int(os.environ.get("STANDIN_STATE_BYTES", "8"))

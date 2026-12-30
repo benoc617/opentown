@@ -32,7 +32,9 @@ DEFAULTS = {
     "game": {"binary": "", "port": 47610, "frame_rate": 60, "startup_timeout": 120, "heartbeat_timeout": 15, "stop_timeout": 20},
     "limits": {"pending": 32, "pending_per_address": 4, "connections": 64, "per_address": 8, "connects_per_minute": 60,
                "joins_per_minute": 20, "handshake_seconds": 10, "idle_seconds": 10, "drain_seconds": 2.5,
-               "failures_per_minute": 10, "max_handshake_bytes": 65536},
+               "failures_per_minute": 10, "max_handshake_bytes": 65536,
+               # Someone asking to join is held this long at most, and told they still are this often.
+               "wait_minutes": 5, "wait_beat_seconds": 4},
 }
 
 # Environment variable -> where it lands.
@@ -151,6 +153,9 @@ def _check(settings):
         raise ConfigError("ui.alb_mode needs ui.alb_arn, the load balancer whose signature to trust")
     if ui["alb_mode"] == "accept" and not ui["alb_users"]:
         raise ConfigError("ui.alb_mode accept needs ui.alb_users, or anyone the identity provider knows would be an admin")
+    # A device takes silence for a lost server, so the beat may not be slow.
+    if not (settings["limits"]["wait_minutes"] > 0 and 0 < settings["limits"]["wait_beat_seconds"] <= 10):
+        raise ConfigError("limits.wait_minutes must be more than 0, and limits.wait_beat_seconds from 0 to 10")
     if settings["backup"]["keep"] < 1:
         raise ConfigError("backup.keep must be at least 1")
     if not settings["game_center"]["max_age_minutes"] > 0:

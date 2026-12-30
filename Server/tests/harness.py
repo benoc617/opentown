@@ -18,7 +18,7 @@ from vworld.probe import connect
 from . import DEADLINE
 
 # Session.Version in Assets/Game/Net.cs; test_versions holds the two together.
-VERSION = 16
+VERSION = 17
 
 
 def free_port():
@@ -65,6 +65,11 @@ class Device:
                 self.close()
             if kind == wanted:
                 return wire.Reader(body)
+
+    async def wait(self):
+        """The next Wait: the world's name and what the device is to show."""
+        reader = await self.read(wire.WAIT)
+        return reader.text(), reader.text()
 
     async def credential(self):
         reader = await self.read(wire.CREDENTIAL)

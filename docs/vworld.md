@@ -10,6 +10,7 @@ and refused the server after its certificate was replaced. There is no Linux ser
 yet, so the container has only run the stand-in. Nothing has been run on AWS. Game Center sign-in (section 3) is tested with a key of our own standing
 in for Apple's; it has not been tried with a real Game Center signature. The owner's link and managing
 from the game (section 7) are tested with the tests' own device; they have not been tried with the game.
+The waiting room (section 2) is tested the same way.
 On-demand mode (section 10) is tested against the stand-in and fake AWS clients, and its template is
 linted; **its cold-start time has not been measured**. Short links on a domain (section 10) are tested
 the same way; the CloudFront, certificate and DNS resources have only been linted, and no game build has
@@ -94,13 +95,42 @@ pod's credentials).
 
 1. The device opens TLS to `host:47600` and checks the certificate's fingerprint.
 2. It sends `Enter`: game version, who it is, and its Game Center proof, token or invite code.
-3. The gateway checks version, map, identity, bans and space, and picks a home.
-4. It connects to the game and sends `Admit` (home and character). The game answers `Welcome`.
-5. The gateway sends the device `Credential` (with a new token, if an invite or the claim link was
+3. The gateway checks version, map, identity and bans. Someone who has to ask first goes to the
+   **waiting room** (below); everyone else goes straight on.
+4. It checks space and picks a home.
+5. It connects to the game and sends `Admit` (home and character). The game answers `Welcome`.
+6. The gateway sends the device `Credential` (with a new token, if an invite or the claim link was
    redeemed), then
    `Welcome`. From there the protocol is exactly today's: `Input` up, `State` and sounds down.
-6. On leaving, the gateway sends the game one "nothing pressed" input and waits 2.5 seconds, so the
+7. On leaving, the gateway sends the game one "nothing pressed" input and waits 2.5 seconds, so the
    last change to the character is kept.
+
+### The waiting room
+
+For a good Game Center proof from someone who is not a member, on an `access: invite` world. The join
+request is recorded (section 3), and then:
+
+- **Nobody can answer** (no privileged owner or admin is playing): the device is sent one `Wait`, so it
+  learns the world's name, then `Refuse` "Asked to join. Nobody who can let you in is playing right now.
+  Try again when they are".
+- **Somebody can:** the connection is held. `Wait` says "Waiting for <name> to let you in" (an owner
+  before an admin) and is sent again every `wait_beat_seconds` (4), so the device knows the server is
+  still there. Owners and admins are sent `Pending` as before.
+
+A held connection ends one of these ways:
+
+| When | The device gets |
+|---|---|
+| The request is approved or linked to a member, from the game, pages, CLI or API | Admitted on the same connection (steps 4 to 6), as that member signing in with Game Center: an empty token in `Credential` |
+| Declined | `Refuse` "The owner said no" |
+| Blocked, or its address banned | `Refuse` "You are banned from this world" |
+| The last privileged owner or admin leaves, or `wait_minutes` (5) pass | `Refuse` "Still waiting for the owner to say yes. Try again later" |
+| The same Game Center id knocks again | The older connection gets that same "Still waiting…" |
+| The world restarts, restores or shuts down | `Refuse` with that reason |
+| It hangs up, or sends anything | Closed |
+
+However it ends without a yes, other than a decline or block, the request stays. Approved later, the
+player is simply a member next time.
 
 A player finds a world by its **address**, given to them by its owner. There is no directory
 of worlds and no lookup by name. An invite also comes as a link that carries the fingerprint:
@@ -110,7 +140,7 @@ opentown://play.example.com:47600/?fp=<sha-256 of certificate>&invite=ABCDE-FGHJ
 ```
 
 The **world link** is the same without the invite, for a Game Center player who will ask to join
-(`vworld world-link`, and the overview page). A world with a domain writes short links instead
+(`vworld world-link`, the overview page, and the `Roster`, so an owner can send it from the game). A world with a domain writes short links instead
 (section 10).
 
 ### TLS
@@ -155,7 +185,8 @@ Framing is unchanged: `int32` length, one byte of kind, then .NET `BinaryWriter`
 | 12 | Decide | device → gateway | `string` id; `bool` approve. Handled by the gateway |
 | 13 | Manage | device → gateway | `string` action; `string` target; `string` value. Up to 512 bytes. Handled by the gateway |
 | 14 | Roster | gateway → device | `string`, the world as JSON (section 7). To privileged owners and admins. Empty once, when the connection stops being entitled to it |
-| 15 | Told | gateway → device | `bool` ok; `string` message a player can read . One for every `Manage` from an owner or admin, or from a member who came in on a Game Center proof alone |
+| 15 | Told | gateway → device | `bool` ok; `string` message a player can read. One for every `Manage` from an owner or admin, or from a member who came in on a Game Center proof alone |
+| 16 | Wait | gateway → device | `string` worldName; `string` message a player can read. To someone in the waiting room, again every few seconds. The device keeps the connection open |
 
 The device drops a connection that has been silent for 6 seconds. When the game lets a player go
 without a `Refuse`, the gateway says "Lost touch with the town"; it says "The world is restarting" only
@@ -223,7 +254,7 @@ With a good signature:
 | Anyone else, with a good invite code | A member, as the invite says (below), with a token |
 | Anyone else, with a wrong or used-up code | "That invite code is wrong, used up or out of date". No request is made, and it counts as a failed attempt |
 | Anyone else, `access: open` | In, as a guest |
-| Anyone else, `access: invite` | A **join request** is recorded and they are refused: "Asked to join. You'll get in once the owner says yes", then "Still waiting for the owner to say yes" |
+| Anyone else, `access: invite` | A **join request** is recorded and they wait to be let in (the waiting room, section 2) |
 
 A code sent this way is spent as any invite is (role, home, uses, expiry). A `--for MEMBER` code adds a
 device to that member, and gives them the Game Center id if they have none; a link already made stays
@@ -312,6 +343,7 @@ IPv6 /64; the first five apply before the TLS handshake.
 | Size of `Enter`; of `Manage`; of each other later message | 64 KB; 512 bytes; 128 bytes |
 | `Manage` and `Decide` together, a minute by one member | 20 (`joins_per_minute`) |
 | Silence from a player before they are dropped | 10 s |
+| Time held in the waiting room (`wait_minutes`), and between `Wait`s (`wait_beat_seconds`, at most 10) | 5 min, 4 s |
 | Messages from one player | 100 KB a second |
 
 Every field of `Enter` has a length limit (the secret: 128 bytes, or 2,048 for Game Center), and
@@ -323,10 +355,10 @@ SHA-256 hashes are stored, and they are compared in constant time.
 | Attacker | Can | Cannot |
 |---|---|---|
 | Hostile client with no invite | Open a few connections per address; with many addresses, fill the 32 waiting places for seconds at a time, or the 8 Game Center checks; make the server fetch from an `apple.com` address it chooses | Reach the game, the admin API or the pages; guess codes at a useful rate; make the server fetch from elsewhere |
-| Game Center player nobody approved | Leave a request under any name; with several accounts and addresses, fill the 20 places until they lapse or are declined | Get in; approve anyone; ask again once blocked |
+| Game Center player nobody approved | Leave a request under any name; with several accounts and addresses, fill the 20 places until they lapse or are declined; hold one connection a request open while an owner or admin plays | Get in; approve anyone; ask again once blocked |
 | Another server a player joins | Take the Game Center proof the player sent **it** and use it here once, within 15 minutes, to play as them (Apple's signature names no server) | Manage anything, even as an owner; get a token without a code; reuse a proof this server has taken; do so for a player who never joined it |
 | Hostile member | Play badly within the game's rules; send any legal input | Manage anything; get anything but `Input` to the game; name another home; alter their stored character (`characters: world`); run script in an admin's browser with their name |
-| Hostile admin, in the game, or a stolen or impersonated admin device | Approve or decline anyone waiting, give homes, kick and ban members | Act on an owner or another admin; change roles or settings |
+| Hostile admin, in the game, or a stolen or impersonated admin device | Approve or decline anyone waiting, give homes, kick and ban members; read the world link, with its wake key or join code | Act on an owner or another admin; change roles or settings |
 | Hostile owner, or a stolen or impersonated owner device | Also open the world to guests, rename it, change its settings, make and unmake admins, ban and remove members with their characters, block, restart the game, make backups until the disk fills (20 a minute) | Make an owner; touch any owner; download, restore or delete backups; change the certificate; act unrecorded (audit log) |
 | Someone who gets the claim link (from `claim.txt`, the pages or a message) before the owner uses it | Become the owner | Use it once there is an owner |
 | Hostile member, `characters: bring` or `import` | Arrive with any cash and goods up to the game's limits | Choose the file name it is stored under on the server |
@@ -337,6 +369,13 @@ SHA-256 hashes are stored, and they are compared in constant time.
 | Someone who can reach the pages but has no token | Try five tokens, then wait 15 minutes | Guess a 256-bit token |
 | Hostile world admin | See members' addresses, names and Game Center ids; edit their characters; give themselves any member's token; see the character a device sends on joining; download backups, with the private key | Reach the device's files or other worlds' tokens (change 11) |
 | Compromised game process | Anything the control plane can: it runs as the same user and can read the data and the admin token. It is not given the `AWS_` variables, but can read the control plane's (`/proc`) and so use the task's or pod's cloud role | Do more in the cloud than that role allows |
+
+**A held connection is a resource.** Only a fresh Game Center proof with a recorded request gets one,
+only while an owner or admin is playing, one a Game Center id. So there are at most as many as there are
+requests (20, of which 2 can be recorded from one address), each for at most `wait_minutes`, each counted
+in the open connections (64 in all, 8 per address), and dropped at the first byte it sends. It does not
+count among the 32 waiting to send `Enter`. It takes no home and never reaches the game. It does keep an
+on-demand world awake, but no longer than the owner who must be there.
 
 Change 11, which stops a hostile host writing files on a joined device, is in the game as of this
 writing.
@@ -545,14 +584,16 @@ and then whenever anything in it changes, at most once a second. One who stops b
 an empty string, once.
 
 ```json
-{"world": "name", "access": "invite", "characters": "world", "max_players": 4, "walkers": 60, "drivers": 14,
+{"world": "name", "link": "https://play.example.com/j/XXXX-XXXX-XXXX", "access": "invite", "characters": "world", "max_players": 4, "walkers": 60, "drivers": 14,
  "restart_needed": false,
  "members": [{"id": "…", "name": "…", "role": "member", "home": 0, "online": true, "banned": false, "you": false}],
  "requests": [{"id": "…", "name": "…"}]}
 ```
 
 Every field is always there. `home` is 0 for none, else 1 to 4. Members are owners, admins, members
-then guests, by name, at most 200. Guests who are only visiting are listed with role `guest`, and can be
+then guests, by name, at most 200. `link` is the world's link with no invite, to send to a friend: the
+short form with a domain, else the long one, else (no `public_address` and no wake URL, so only a
+placeholder could be written) empty. Guests who are only visiting are listed with role `guest`, and can be
 kicked.
 
 The device sends `Manage` and is answered with one `Told`. The gateway does it all with the same code as
@@ -579,8 +620,8 @@ recorded.
 
 ## 8. Game-side changes
 
-Written when `Session.Version` was 6; it was 13 when this work began and is 16 with device tokens
-(messages in section 2, behaviour in section 3). The server takes the number from the game's heartbeat. **A** is needed for a real town to run under the
+Written when `Session.Version` was 6; it was 13 when this work began was 16 with device tokens
+and is 17 with the waiting room (messages in section 2, behaviour in sections 2 and 3). The server takes the number from the game's heartbeat. **A** is needed for a real town to run under the
 server, **B** for a player to join it.
 
 The contract the game must keep is what `Server/standin/game.py` does.
@@ -963,6 +1004,11 @@ waking off.
 ## Known gaps in the server
 
 - Never run on AWS; see the runbook for what that leaves unverified.
+- The waiting room has been tried only with the tests' own device, and only for Game Center: a device
+  without it needs an invite code.
+- Someone waiting is not let in as a guest if the world is opened meanwhile; they get in on their next try.
+- A player approved when the world is full, or their home in use, is refused on the held connection with
+  that reason, and gets in later as a member.
 - On demand: cold-start time is unmeasured. The game has 5 minutes; if starts come near that, raise
   `IdleWakeMinutes` or make the image smaller.
 - On demand: a world that goes to sleep in the seconds after saying `ready` refuses that join.

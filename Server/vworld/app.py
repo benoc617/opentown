@@ -218,7 +218,7 @@ class App:
         started = time.monotonic()
         while True:
             await asyncio.sleep(0.2)
-            if self.gateway.online() or self.operations.busy.locked():
+            if self.gateway.online() or self.gateway.held or self.operations.busy.locked():
                 continue
             left = self.gateway.emptied
             since, minutes = (left, idle["minutes"]) if left else (started, idle["wake_minutes"])
