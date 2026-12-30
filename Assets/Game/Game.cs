@@ -252,24 +252,29 @@ namespace OpenTown
         /// A sleeping world being woken, for the menu to show.
         public Waker Waking { get; private set; }
 
-        public void StopWaking() => Waking = null;
 
-        public void JoinWorld(string link)
+        /// Where a world that was asleep said it now is, and the certificate it said it shows. Set only here,
+        /// from the wake address's answer, for the join that follows.
+        public static (string host, int port, string pin)? Woken;
+
+        /// Joins a world server, waking it first if it sleeps while empty. One join at a time: a new one ends
+        /// whatever was under way.
+        public void JoinWorld(string link, bool awake = false)
         {
+            if (!awake) StopJoining();
             link = Worlds.Expand(link);
             var door = Worlds.Parse(link);
-            // A world that sleeps while empty is asked to wake first, and says where it is once it has.
-            var (wake, key, at) = Worlds.Extras(link);
-            if (wake.Length == 0 && door is { } named && Worlds.At($"{named.host}:{named.port}") is { wake: { Length: > 0 } } sleeper) (wake, key) = (sleeper.wake, sleeper.key);
-            if (wake.Length > 0 && at.Length == 0 && door is { } asleep)
+            var remembered = door is { } named ? Worlds.At($"{named.host}:{named.port}") : null;
+            // How a known world is woken is what this device remembers of it, whatever the link in hand says.
+            var (wake, key) = remembered?.wake is { Length: > 0 } ? (remembered.wake, remembered.key ?? "") : Worlds.Extras(link);
+            if (wake.Length > 0 && !awake && door is { } asleep)
             {
-                Waking = new Waker(Worlds.Link($"{asleep.host}:{asleep.port}", asleep.invite, asleep.pin, asleep.tls, wake, key), wake, key);
+                Waking = new Waker(link, wake, key);
                 Mine.Open(Panels.Waking(this, Mine));
                 return;
             }
-            var known = door is { } to && Worlds.At($"{to.host}:{to.port}") is { token: { Length: > 0 } };
             // A token from an earlier visit is enough by itself; an invite goes along with Game Center's word, to be tied to it.
-            if (!GameCenter.Available || (known && door is { invite: { Length: 0 } }))
+            if (!GameCenter.Available || (remembered is { token: { Length: > 0 } } && door is { invite: { Length: 0 } }))
             {
                 Join(link);
                 return;
@@ -280,8 +285,28 @@ namespace OpenTown
             Mine.Say("Asking Game Center who you are");
         }
 
+        /// Leaves the town being played in for the world a link names.
+        public void Follow(string link)
+        {
+            joinAtStart = link;
+            Leave();
+        }
+
+        /// Gives up whatever join is under way: waking, or waiting on Game Center.
+        public void StopJoining()
+        {
+            Waking?.Stop();
+            (Waking, knocking, Woken, Signed) = (null, null, null, null);
+        }
+
         void Knock()
         {
+            // A link that arrives while playing somewhere else is put to the player; it never moves them by itself.
+            if (joinAtStart is { } elsewhere && IsClient)
+            {
+                joinAtStart = null;
+                if (Net.Mine != null && Net.Mine.Panel == null) Net.Mine.Open(Panels.Elsewhere(this, Net.Mine, elsewhere));
+            }
             // A link is followed once a character has been chosen to take along (Invited says so on screen meanwhile).
             if (joinAtStart is { } waiting && Mine != null && !IsClient && (Mine.SaveId != null || !Saves.On || Application.isBatchMode))
             {
@@ -295,8 +320,9 @@ namespace OpenTown
                 {
                     var (woken, at, pin) = (Waking.Link, Waking.At, Waking.Pin);
                     Waking = null;
-                    // A link too short to carry the certificate's fingerprint takes the one the wake address gives.
-                    JoinWorld($"{woken}&at={at.host}:{at.port}{(pin.Length > 0 && Worlds.Parse(woken) is { pin: { Length: 0 } } ? $"&fp={pin}" : "")}");
+                    // Handed on as it was found, beside the link and never inside it.
+                    Woken = (at.host, at.port, pin);
+                    JoinWorld(woken, awake: true);
                     return;
                 }
             }

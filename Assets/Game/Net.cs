@@ -105,6 +105,9 @@ namespace OpenTown
             this.game = game;
             // Game Center's word is for one join only, whether or not that join gets anywhere.
             (signed, Game.Signed) = (Game.Signed, null);
+            // Where a woken world said it is, likewise: the game's own finding, never something a link can say.
+            var woke = Game.Woken;
+            Game.Woken = null;
             if (joining is not { } target) return;
             Role = NetRole.Client;
             hello = target.save ?? "";
@@ -112,11 +115,11 @@ namespace OpenTown
             brought = hello.Length > 0 ? JsonUtility.FromJson<CharacterSave>(hello)?.Id : null;
             var address = Worlds.Expand(target.address);
             var world = address.StartsWith(Worlds.Scheme, StringComparison.OrdinalIgnoreCase);
-            if (world && !Plan(address)) return;
-            var (host, port) = world ? (door.host, door.port) : (address, Port);
             // A world that was asleep is wherever it woke; its own name stays what this device knows it by.
+            var dialled = world && woke is { } found ? (found.host, found.port) : default;
+            if (world && !Plan(address, dialled.host, world ? woke?.pin ?? "" : "")) return;
+            var (host, port) = dialled.host != null ? dialled : world ? (door.host, door.port) : (address, Port);
             extras = world ? Worlds.Extras(address) : default;
-            if (world && Worlds.Parse(extras.at ?? "") is { } woke) (host, port) = (woke.host, woke.port);
             // Reaching the other end can take seconds, so it is done beside the game, not in it.
             connecting = System.Threading.Tasks.Task.Run(() => Reach(host, port, world && door.tls));
         }
@@ -129,12 +132,12 @@ namespace OpenTown
         (string host, int port, string pin, string invite, bool tls) door;
         World known;
         string renamed;
-        (string wake, string key, string at) extras;
+        (string wake, string key) extras;
         bool fresh, safe, welcomed, keeps = true, announce, byGameCenter;
         System.Threading.Tasks.Task<(TcpClient socket, Stream secure)> connecting;
 
         /// Works out how a world server may be approached, before anything is sent. False if it may not be.
-        bool Plan(string address)
+        bool Plan(string address, string dialled, string wakePin)
         {
             if (Worlds.Parse(address) is not { } parsed)
             {
@@ -145,20 +148,22 @@ namespace OpenTown
             known = Worlds.At($"{door.host}:{door.port}");
             fresh = door.invite.Length > 0;
             bool allowed;
-            (pin, allowed, safe) = Approach(known, door);
+            (pin, allowed, safe) = Approach(known, door, wakePin, dialled ?? door.host);
             if (!allowed) failure = "That link turns encryption off for a server this device already knows, so it wasn't followed";
             return allowed;
         }
 
         /// How a world server may be approached: the certificate to expect ("" for whichever it shows), whether
         /// to go at all, and whether secrets may be sent.
-        public static (string pin, bool allowed, bool safe) Approach(World known, (string host, int port, string pin, string invite, bool tls) door)
+        public static (string pin, bool allowed, bool safe) Approach(World known, (string host, int port, string pin, string invite, bool tls) door, string wakePin, string dialled)
         {
-            // The certificate seen before is the one that will do. Only a link that also carries an invite, a
-            // fresh introduction from the owner, may name another; a typed code or a bare link never does.
-            var pin = door.invite.Length > 0 && door.pin.Length > 0 ? door.pin : known?.fingerprint is { Length: > 0 } remembered ? remembered : door.pin;
-            // Secrets go only over an encrypted connection, or to this same machine.
-            return (pin, door.tls || known is not { plain: false }, door.tls || door.host is "127.0.0.1" or "localhost");
+            // The certificate this device has seen before is the only one that will do, whatever a link or a wake
+            // address says: a world whose certificate has really changed has to be forgotten first, by hand.
+            // A world never met takes the link's word, or failing that the wake address's.
+            var pin = known?.fingerprint is { Length: > 0 } remembered ? remembered : door.pin.Length > 0 ? door.pin : wakePin ?? "";
+            // Secrets go only over an encrypted connection, or to this same machine: judged by where the
+            // connection really goes, not by the name on the link.
+            return (pin, door.tls || known is not { plain: false }, door.tls || dialled is "127.0.0.1" or "localhost");
         }
 
         /// Runs off the main thread: the connection, and for a world server the encrypted stream over it.
@@ -176,7 +181,7 @@ namespace OpenTown
                     using var hash = System.Security.Cryptography.SHA256.Create();
                     shown = string.Concat(hash.ComputeHash(certificate.GetRawCertData()).Select(part => part.ToString("x2")));
                     if (wanted.Length == 0 || wanted == shown) return true;
-                    failure = "That server is not the one this device met before. Ask its owner for a new invite link, or forget the world in the game menu";
+                    failure = "That server is not the one this device met before. If its owner says it has changed, press Forget on it in the game menu and join again";
                     return false;
                 });
                 if (!secure.AuthenticateAsClientAsync(host).Wait(8000)) throw new IOException("The server didn't answer in time");
@@ -199,7 +204,8 @@ namespace OpenTown
             }
             var key = $"{door.host}:{door.port}";
             In = new World { address = key, fingerprint = shown ?? "", plain = !door.tls, name = known?.name ?? key, worldId = known?.worldId ?? "", playerId = "", token = "" };
-            (In.wake, In.key) = extras.wake is { Length: > 0 } ? (extras.wake, extras.key) : (known?.wake ?? "", known?.key ?? "");
+            // How a known world is woken is what this device remembers, not what the latest link says.
+            (In.wake, In.key) = known?.wake is { Length: > 0 } ? (known.wake, known.key ?? "") : (extras.wake ?? "", extras.key ?? "");
             // An invite stands in for an older token, which stays home.
             if (!fresh && safe) (In.playerId, In.token) = (known?.playerId ?? "", known?.token ?? "");
             // The same certificate under another name is the same server: a world first met by its long link and
@@ -219,7 +225,7 @@ namespace OpenTown
                 // What this server once gave the device says most; then Game Center's word, with any invite beside it; then an invite alone.
                 var (credential, id, secret) = In.token.Length > 0 ? ((byte)1, In.playerId, In.token)
                     : proof != null ? ((byte)3, proof.Id, proof.Proof + (fresh ? "\n" + door.invite : ""))
-                    : fresh ? ((byte)2, "", door.invite) : ((byte)0, "", "");
+                    : fresh && safe ? ((byte)2, "", door.invite) : ((byte)0, "", "");
                 writer.Write(credential);
                 writer.Write(id);
                 writer.Write(secret);
@@ -560,7 +566,8 @@ namespace OpenTown
                         (In.worldId, In.name, In.playerId) = (reader.ReadString(), reader.ReadString(), reader.ReadString());
                         var (role, token, mode) = (reader.ReadString(), reader.ReadString(), reader.ReadString());
                         // A spent code must not ride along on a later join.
-                        (game.InviteCode, game.ServerAddress) = ("", game.ServerAddress.Contains("invite=") ? In.address : game.ServerAddress);
+                        game.InviteCode = "";
+                        if (Worlds.Parse(Worlds.Expand(game.ServerAddress)) is { invite: { Length: > 0 } } typed && $"{typed.host}:{typed.port}" == In.address) game.ServerAddress = Worlds.Uninvited(game.ServerAddress);
                         if (token.Length > 0) In.token = token;
                         if (renamed != null) Worlds.Forget(renamed);
                         Worlds.Remember(In);
@@ -615,11 +622,17 @@ namespace OpenTown
                         // The server has forgotten this device: next time Game Center or a code must speak for it.
                         if (In != null && reason.StartsWith("This world doesn't know this device"))
                         {
+                            // The same dead token may sit under another name for this server, and would be tried again from there.
+                            foreach (var other in Worlds.All.Where(world => world.token == In.token && world.address != In.address).ToArray())
+                            {
+                                other.token = "";
+                                Worlds.Remember(other);
+                            }
                             In.token = "";
                             Worlds.Remember(In);
                         }
                         // A spent invite is dropped from the link, so the next try asks the owner instead of failing the same way.
-                        if (In != null && reason.StartsWith("That invite"))
+                        if (In != null && reason is "That invite code is wrong, used up or out of date" or "That invite was withdrawn")
                         {
                             (game.ServerAddress, game.InviteCode) = (Worlds.Uninvited(game.ServerAddress), "");
                             if (GameCenter.Available) reason += ". Join again to ask the world's owner to let you in";

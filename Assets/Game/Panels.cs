@@ -393,6 +393,18 @@ namespace OpenTown
         }
 
         /// What the game is built on and whose data it uses. `README.md` says the same at more length.
+        /// A link to another world arrived while playing in this one: the player says whether to go.
+        public static Panel Elsewhere(Game game, Player player, string link) => new()
+        {
+            Title = "You were sent a link to a world",
+            Note = Worlds.Parse(Worlds.Expand(link)) is { } door ? $"It is at {door.host}." : null,
+            Rows = () => new List<Row>
+            {
+                new() { Label = "Stay here", Pick = () => player.Open(null) },
+                new() { Label = "Leave this one and go there", Hint = "You will go back to your local world first, then on to the other", Pick = () => game.Follow(link) },
+            },
+        };
+
         /// Shown while a world that sleeps when empty is starting up: how it is going, and what to do if it doesn't.
         public static Panel Waking(Game game, Player player) => new()
         {
@@ -408,7 +420,7 @@ namespace OpenTown
                     {
                         Label = "Try again", Pick = () =>
                         {
-                            game.StopWaking();
+                            game.StopJoining();
                             game.JoinWorld(waking.Link);
                         },
                     });
@@ -423,7 +435,7 @@ namespace OpenTown
                 {
                     Label = "Cancel", Pick = () =>
                     {
-                        game.StopWaking();
+                        game.StopJoining();
                         player.Open(Network(game, player));
                     },
                 });

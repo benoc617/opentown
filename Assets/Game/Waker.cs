@@ -36,6 +36,17 @@ namespace OpenTown
         readonly float began = Time.unscaledTime;
         Func<(int status, string body)?> asking;
         float askAt;
+        int dropped;
+
+        /// Lets go of a request still in the air, when the player gives up or starts another join.
+        public void Stop()
+        {
+            (State, asking) = ("failed", null);
+            Abandon?.Invoke();
+        }
+
+        /// Set by whatever is sending, to cancel it.
+        public static Action Abandon;
 
         public Waker(string link, string url, string key) => (Link, this.url, this.key) = (link, url, key);
 
@@ -57,10 +68,15 @@ namespace OpenTown
                     // Not an answer at all: a wrong address, or something in between.
                 }
                 var retry = Mathf.Clamp(answer?.retry ?? 0, 1, 30);
-                if (answer?.state == "ready" && answer.host.Length > 0 && answer.port is > 0 and < 65536) (State, At, Pin) = ("ready", (answer.host, answer.port), answer.fp is { Length: 64 } print && print.All(Uri.IsHexDigit) ? print.ToLowerInvariant() : "");
-                else if (answer?.state is "starting" or "asleep") askAt = Time.unscaledTime + (answer.retry > 0 ? retry : 3);
-                // An answer that isn't the wake address's own (whatever stands in front of it is busy) is asked for again.
-                else if (answer?.state is not "failed" && status is not (0 or 401)) askAt = Time.unscaledTime + 5;
+                // Only a plain host will do: anything more could carry what a link is not allowed to say.
+                if (answer?.state == "ready" && Worlds.Bare(answer.host) && answer.port is > 0 and < 65536) (State, At, Pin) = ("ready", (answer.host, answer.port), answer.fp is { Length: 64 } print && print.All(Uri.IsHexDigit) ? print.ToLowerInvariant() : "");
+                else if (answer?.state == "ready") Fail("The wake address gave a place that makes no sense");
+                else if (answer?.state is "starting" or "asleep") (askAt, dropped) = (Time.unscaledTime + (answer.retry > 0 ? retry : 3), 0);
+                // A request that never arrived is tried a few times: one dropped packet shouldn't end the wait.
+                else if (status == 0 && ++dropped <= 3) askAt = Time.unscaledTime + 3;
+                // An answer that isn't the wake address's own, from whatever stands in front of it when busy, is asked
+                // for again; a plain "no such thing" is not.
+                else if (answer?.state is not "failed" && (status is 429 or >= 500)) askAt = Time.unscaledTime + 5;
                 else Fail(answer?.message is { Length: > 0 } said ? (said.Length > 200 ? said[..200] : said) : status == 401 ? "The link's key was not accepted" : status == 429 ? "It has been woken too often lately. Try again later" : status == 0 ? "The wake address couldn't be reached" : $"The wake address answered {status}");
             }
         }
@@ -70,7 +86,7 @@ namespace OpenTown
         static Func<(int, string)?> Post(string url, string key)
         {
             // The key must not go anywhere unencrypted, save to this same machine.
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var address) || (address.Scheme != "https" && !address.IsLoopback)) return () => (0, "");
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var address) || !(address.Scheme == "https" || (address.Scheme == "http" && address.IsLoopback))) return () => (0, "");
             var request = new UnityWebRequest(url, "POST")
             {
                 uploadHandler = new UploadHandlerRaw(System.Text.Encoding.UTF8.GetBytes("{\"v\": 1, \"wake\": true}")),
@@ -79,9 +95,17 @@ namespace OpenTown
             request.SetRequestHeader("Authorization", "Bearer " + key);
             request.SetRequestHeader("Content-Type", "application/json");
             request.SendWebRequest();
+            var done = false;
+            Abandon = () =>
+            {
+                if (!done) request.Abort();
+            };
             return () =>
             {
+                // An answer is a few lines; one that keeps coming is not an answer.
+                if (!request.isDone && request.downloadedBytes > 1 << 16) request.Abort();
                 if (!request.isDone) return null;
+                done = true;
                 var answer = ((int)request.responseCode, request.downloadHandler.text ?? "");
                 request.Dispose();
                 return answer;

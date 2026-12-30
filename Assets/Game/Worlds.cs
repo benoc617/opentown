@@ -120,12 +120,15 @@ namespace OpenTown
         }
 
         /// A link to a world server from its parts.
-        public static string Link(string address, string invite = "", string pin = "", bool tls = true, string wake = "", string key = "", string at = "") =>
+        public static string Link(string address, string invite = "", string pin = "", bool tls = true, string wake = "", string key = "") =>
             $"{Scheme}{address}/?" + string.Join("&", new[]
             {
-                pin.Length > 0 ? $"fp={pin}" : null, invite.Length > 0 ? $"invite={invite}" : null, tls ? null : "tls=off",
-                wake.Length > 0 ? $"wake={Uri.EscapeDataString(wake)}" : null, key.Length > 0 ? $"key={Uri.EscapeDataString(key)}" : null, at.Length > 0 ? $"at={at}" : null,
+                pin.Length > 0 ? $"fp={Uri.EscapeDataString(pin)}" : null, invite.Length > 0 ? $"invite={Uri.EscapeDataString(invite)}" : null, tls ? null : "tls=off",
+                wake.Length > 0 ? $"wake={Uri.EscapeDataString(wake)}" : null, key.Length > 0 ? $"key={Uri.EscapeDataString(key)}" : null,
             }.Where(part => part != null));
+
+        /// True for a plain host name or address: letters, digits, dots and hyphens, and nothing a link could hide in.
+        public static bool Bare(string host) => host is { Length: > 0 and <= 128 } && host.All(letter => letter < 128 && (char.IsLetterOrDigit(letter) || letter is '.' or '-'));
 
         /// A short link, `https://<domain>/j/<code>` with an invite after `#` if there is one, written out in full:
         /// the domain names the world, `https://<domain>/w` wakes it, and the code is the key for that. The same
@@ -148,17 +151,17 @@ namespace OpenTown
         {
             text = Expand(text);
             if (Parse(text) is not { } door) return text;
-            var (wake, key, _) = Extras(text);
+            var (wake, key) = Extras(text);
             return Link($"{door.host}:{door.port}", "", door.pin, door.tls, wake, key);
         }
 
-        /// What else a link may carry: for a world that sleeps, the address that wakes it and its key; and,
-        /// once woken, where it turned out to be (`at`, which the game adds itself).
-        public static (string wake, string key, string at) Extras(string text)
+        /// What else a link may carry: for a world that sleeps, the address that wakes it and its key. Where a
+        /// world is and which certificate it shows are never taken from a link beyond its own name and `fp`.
+        public static (string wake, string key) Extras(string text)
         {
             var query = (text ?? "").IndexOf('?') is var mark and >= 0 ? text[(mark + 1)..] : "";
             string Value(string name) => query.Split('&').Select(pair => pair.Split('=')).Where(pair => pair.Length == 2 && pair[0] == name).Select(pair => Uri.UnescapeDataString(pair[1])).FirstOrDefault() ?? "";
-            return (Value("wake"), Value("key"), Value("at"));
+            return (Value("wake"), Value("key"));
         }
 
         /// Reads a world server's address as typed (`host` or `host:port`) or as an invite link, which can also
@@ -170,7 +173,7 @@ namespace OpenTown
             var (place, query) = text.IndexOf('?') is var mark and >= 0 ? (text[..mark], text[(mark + 1)..]) : (text, "");
             var parts = place.TrimEnd('/').Split(':');
             var port = Session.DefaultPort;
-            if (parts.Length > 2 || parts[0].Length is 0 or > 128 || parts[0].Any(letter => !(char.IsLetterOrDigit(letter) || letter is '.' or '-'))) return null;
+            if (parts.Length > 2 || !Bare(parts[0])) return null;
             if (parts.Length == 2 && (!int.TryParse(parts[1], out port) || port is < 1 or > 65535)) return null;
             string Value(string key) => query.Split('&').Select(pair => pair.Split('=')).Where(pair => pair.Length == 2 && pair[0] == key).Select(pair => Uri.UnescapeDataString(pair[1])).FirstOrDefault() ?? "";
             return (parts[0].ToLowerInvariant(), port, Value("fp").ToLowerInvariant(), Value("invite"), Value("tls") != "off");

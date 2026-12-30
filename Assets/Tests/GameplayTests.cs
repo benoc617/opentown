@@ -1679,6 +1679,13 @@ namespace OpenTown.Tests
             yield return null;
             Assert.That((Seen().state, Seen().problem), Is.EqualTo(("failed", "The world stopped while starting")));
 
+            // A wake address that names more than a plain host is not believed.
+            Waker.Ask = (_, _) => () => (200, "{\"v\": 1, \"state\": \"ready\", \"host\": \"elsewhere.example.com:1&invite=X\", \"port\": 47600}");
+            player.Panel.Rows()[1].Pick();
+            yield return null;
+            yield return null;
+            Assert.That((Seen().state, Seen().problem, game.IsClient), Is.EqualTo(("failed", "The wake address gave a place that makes no sense", false)));
+
             (Waker.Ask, Waker.Patience) = ((_, _) => () => null, 0.3f);
             player.Panel.Rows()[1].Pick();
             yield return new WaitForSeconds(0.6f);
@@ -1817,24 +1824,37 @@ namespace OpenTown.Tests
         }
 
         [Test]
-        public void AWorldServersCertificateIsOnlyReplacedByAnInviteLinkThatNamesIt()
+        public void AKnownWorldsCertificateIsNeverReplacedByALinkOrAWakeAddress()
         {
             var known = new World { address = "play.example.com:47600", fingerprint = "aa", token = "t" };
-            (string pin, bool allowed, bool safe) Approach(World world, string link) => Session.Approach(world, Worlds.Parse(link).Value);
+            (string pin, bool allowed, bool safe) Approach(World world, string link, string wakePin = "", string dialled = null) =>
+                Session.Approach(world, Worlds.Parse(link).Value, wakePin, dialled ?? Worlds.Parse(link).Value.host);
             Assert.That(new[]
             {
+                // Whatever a link or the wake address says, a world met before must show the certificate it showed then.
                 Approach(known, "play.example.com"),
-                // A typed code, or a link with no invite, leaves the remembered certificate in force.
                 Approach(known, "opentown://play.example.com/?invite=ABCDE-FGHJK"),
                 Approach(known, "opentown://play.example.com/?fp=bb"),
                 Approach(known, "opentown://play.example.com/?fp=bb&invite=ABCDE-FGHJK"),
-                Approach(null, "opentown://play.example.com/?fp=bb"),
+                Approach(known, "opentown://play.example.com/?invite=ABCDE-FGHJK", wakePin: "cc"),
+                // A world never met takes the link's word, then the wake address's, then whatever it shows.
+                Approach(null, "opentown://play.example.com/?fp=bb", wakePin: "cc"),
+                Approach(null, "play.example.com", wakePin: "cc"),
                 Approach(null, "play.example.com"),
-                // Encryption can't be talked off for a server known with it, and secrets stay home without it.
+                // Encryption can't be talked off for a server known with it, and secrets stay home without it:
+                // judged by where the connection really goes, not by the name on the link.
                 Approach(known, "opentown://play.example.com/?tls=off"),
                 Approach(null, "opentown://play.example.com/?tls=off"),
                 Approach(null, "opentown://127.0.0.1/?tls=off"),
-            }, Is.EqualTo(new[] { ("aa", true, true), ("aa", true, true), ("aa", true, true), ("bb", true, true), ("bb", true, true), ("", true, true), ("aa", false, false), ("", true, false), ("", true, true) }));
+                Approach(null, "opentown://127.0.0.1/?tls=off", dialled: "elsewhere.example.com"),
+            }, Is.EqualTo(new[]
+            {
+                ("aa", true, true), ("aa", true, true), ("aa", true, true), ("aa", true, true), ("aa", true, true),
+                ("bb", true, true), ("cc", true, true), ("", true, true),
+                ("aa", false, false), ("", true, false), ("", true, true), ("", true, false),
+            }));
+            // Nothing in a link says where to connect but its own name: an address slipped in beside it is not read.
+            Assert.That(Worlds.Extras("opentown://play.example.com/?wake=https%3A%2F%2Fw.example.com%2F&key=k&at=elsewhere.example.com:1"), Is.EqualTo(("https://w.example.com/", "k")));
             // A short link names the world by its web address; the same address wakes it, with the code as the key.
             Assert.That(new[]
             {
