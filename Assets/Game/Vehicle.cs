@@ -60,7 +60,6 @@ namespace OpenTown
         float heading, wheelTop = 0.5f;
         Vector3 toldPlace, toldFrom;
         Quaternion toldTurn = Quaternion.identity, toldTurnFrom = Quaternion.identity;
-        Beat told;
         AudioSource engine;
 
         public float EnginePitch => 0.6f + Mathf.Abs(Speed) / TopSpeed * 1.3f;
@@ -115,6 +114,8 @@ namespace OpenTown
         {
             var ghost = Spawn(game, kind, Vector3.down * 100, 0, paint);
             ghost.Puppet = ghost.body.isKinematic = true;
+            // A copy is placed every frame; a body smoothing its own motion as well drags it back, and it shakes.
+            ghost.body.interpolation = RigidbodyInterpolation.None;
             ghost.GetComponent<BoxCollider>().enabled = false;
             return ghost;
         }
@@ -150,7 +151,6 @@ namespace OpenTown
             if (paint != PaintIndex && paint >= 0 && paint < VehicleSpecs.Paints.Length) Repaint(paint);
             (toldFrom, toldTurnFrom) = (transform.position, transform.rotation);
             (toldPlace, toldTurn) = (reader.Point(), reader.Turn());
-            told.Mark();
             (Health, Speed, Airborne) = (reader.ReadSingle(), reader.ReadSingle(), reader.ReadBoolean());
             var owner = reader.ReadSByte();
             Owner = town.Players.Find(player => player.Index == owner);
@@ -326,8 +326,8 @@ namespace OpenTown
             if (!Operable) Smoulder();
             if (Puppet)
             {
-                var along = told.Along;
-                transform.SetPositionAndRotation(Vector3.LerpUnclamped(toldFrom, toldPlace, along), Quaternion.SlerpUnclamped(toldTurnFrom, toldTurn, Mathf.Min(along, 1)));
+                var along = Session.Pace.Along;
+                transform.SetPositionAndRotation(Vector3.Lerp(toldFrom, toldPlace, along), Quaternion.Slerp(toldTurnFrom, toldTurn, along));
             }
             if (engine != null)
             {

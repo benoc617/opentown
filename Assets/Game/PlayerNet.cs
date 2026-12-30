@@ -49,8 +49,8 @@ namespace OpenTown
         public bool OnShift => Puppet ? shift : Job != null;
 
         bool shift;
-        Vector3 viewPlace;
-        Quaternion viewTurn = Quaternion.identity;
+        Vector3 viewPlace, viewFrom;
+        Quaternion viewTurn = Quaternion.identity, viewTurnFrom = Quaternion.identity;
 
         /// The wording for whatever this player is playing with.
         public string Says(string keys, string pad, string touch) => Uses == Device.Pad ? pad : Uses == Device.Touch ? touch : keys;
@@ -195,6 +195,8 @@ namespace OpenTown
             var legs = reader.ReadInt16();
             Route = legs < 0 ? null : Enumerable.Range(0, legs).Select(_ => reader.Point()).ToList();
             yaw = reader.ReadSingle();
+            // From where the camera is now to where the host says it should be, at the pace everything else moves.
+            (viewFrom, viewTurnFrom) = (View.transform.position, View.transform.rotation);
             (viewPlace, viewTurn) = (reader.Point(), reader.Turn());
             shift = reader.ReadBoolean();
             var carried = new List<Item>();
@@ -233,8 +235,10 @@ namespace OpenTown
         void ShadowView()
         {
             if (this != game.Mine) return;
-            var ease = 1 - Mathf.Exp(-20 * Time.deltaTime);
-            View.transform.SetPositionAndRotation(Vector3.Lerp(View.transform.position, viewPlace, ease), Quaternion.Slerp(View.transform.rotation, viewTurn, ease));
+            var along = Session.Pace.Along;
+            // A cut to somewhere else (waking at home, the subway) is a cut, not a swoop across the town.
+            if (Vector3.Distance(viewFrom, viewPlace) > 30) along = 1;
+            View.transform.SetPositionAndRotation(Vector3.Lerp(viewFrom, viewPlace, along), Quaternion.Slerp(viewTurnFrom, viewTurn, along));
             map.Refresh();
         }
     }

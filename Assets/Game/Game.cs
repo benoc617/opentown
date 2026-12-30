@@ -5,6 +5,8 @@ using UnityEngine.InputSystem;
 
 namespace OpenTown
 {
+    // First in a frame, so what the network brought is in place before anything moves by it.
+    [DefaultExecutionOrder(-100)]
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     public partial class Game : MonoBehaviour
     {
@@ -192,6 +194,7 @@ namespace OpenTown
                     Use = player => Layout.Deliveries.First(job => job.Offer(player, door) != null).Deliver(player),
                 });
             Net = new Session(this, Joining);
+            gameObject.AddComponent<Sender>().game = this;
             Joining = null;
             // A device playing in someone else's town has no people or traffic of its own: the host describes them.
             if (IsClient)
@@ -215,7 +218,14 @@ namespace OpenTown
             hostAtStart = false;
         }
 
-        void LateUpdate() => Net.Late();
+        /// Sends the town's state once everything in it, cameras included, has moved for the frame.
+        [DefaultExecutionOrder(10000)]
+        class Sender : MonoBehaviour
+        {
+            public Game game;
+
+            void LateUpdate() => game.Net?.Late();
+        }
 
         /// On the way into someone else's town there is no player yet to draw a screen for: this says what is
         /// happening, and takes a way out.

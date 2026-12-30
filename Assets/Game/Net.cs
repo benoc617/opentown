@@ -54,6 +54,9 @@ namespace OpenTown
         /// The town being joined, by the best name known for it so far.
         public string Joining => In?.name ?? "the town";
 
+        /// The one beat every copy and the camera on a joined device move to, so none drifts against another.
+        public static Beat Pace;
+
         /// The world as its server last described it; null for anyone who doesn't help run it.
         public Roster Board { get; private set; }
         /// The server's answer to the last thing asked of it.
@@ -650,6 +653,7 @@ namespace OpenTown
                 if (newest != null)
                 {
                     (lastState, welcomed, Held) = (Time.unscaledTime, true, null);
+                    Pace.Mark();
                     Mirror(newest);
                 }
             }

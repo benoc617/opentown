@@ -1445,6 +1445,62 @@ namespace OpenTown.Tests
             Assert.That((game.Players.Count, Object.FindObjectsByType<Game>().Count(town => town.IsClient)), Is.EqualTo((1, 0)));
         }
 
+        [DefaultExecutionOrder(20000)]
+        class Probe : MonoBehaviour
+        {
+            public System.Action Each;
+
+            void LateUpdate() => Each?.Invoke();
+        }
+
+        [UnityTest, Category("Slow")]
+        public IEnumerator AJoinedDriversCameraMovesAsOneWithTheirCar()
+        {
+            var car = Parked(VehicleKind.Car);
+            car.Place(openRoad, 90);
+            game.Net.Host(true);
+            Game.Joining = ("127.0.0.1", JsonUtility.ToJson(new CharacterSave { Id = "guest", Look = new Appearance { Name = "Guest" }, Closet = Looks.Starter(2), Worn = Looks.Starter(2) }));
+            var device = new GameObject("Device").AddComponent<Game>();
+            yield return new WaitForSeconds(1);
+            // The host's own player is kept out of the way: the same keys reach both.
+            var guest = game.Players[1];
+            game.Players[0].Teleport(openRoad + new Vector3(0, 0, 60), 0);
+            guest.Teleport(car.transform.position + car.transform.right * (car.HalfWidth + 1.5f), 0);
+            yield return new WaitForSeconds(0.3f);
+            yield return Tap(keys.enterKey);
+            yield return new WaitForSeconds(0.5f);
+            Assert.That(guest.Vehicle, Is.EqualTo(car));
+
+            // On the joined device the car's copy must only go forward, with the camera steady behind it.
+            Press(keys.wKey, queueEventOnly: true);
+            // At a device's frame rate: the fault depends on how frames fall against physics steps.
+            Application.targetFrameRate = 60;
+            yield return new WaitForSeconds(1.5f);
+            var copy = device.Vehicles.OrderBy(vehicle => Vector3.Distance(vehicle.transform.position, car.transform.position)).First();
+            var view = device.Mine.View.transform;
+            float Behind() => Vector3.Dot(view.position - copy.transform.position, copy.transform.forward);
+            float HostBehind() => Vector3.Dot(guest.View.transform.position - car.transform.position, car.transform.forward);
+            var (first, last, wandered) = (Behind(), Behind(), 0f);
+            var (hostLast, hostWandered, copyBack, viewBack, frames) = (HostBehind(), 0f, 0f, 0f, 0);
+            var (copyAt, viewAt) = (copy.transform.position.x, view.position.x);
+            var probe = new GameObject("Probe").AddComponent<Probe>();
+            probe.Each = () =>
+            {
+                (wandered, last) = (wandered + Mathf.Abs(Behind() - last), Behind());
+                (hostWandered, hostLast) = (hostWandered + Mathf.Abs(HostBehind() - hostLast), HostBehind());
+                var (c, v) = (copy.transform.position.x, view.position.x);
+                (copyBack, viewBack, copyAt, viewAt, frames) = (copyBack + Mathf.Max(0, copyAt - c), viewBack + Mathf.Max(0, viewAt - v), c, v, frames + 1);
+            };
+            first = last;
+            yield return new WaitForSeconds(1.5f);
+            Object.Destroy(probe.gameObject);
+            Release(keys.wKey, queueEventOnly: true);
+            yield return null;
+            Application.targetFrameRate = -1;
+            var said = $"{frames} frames: camera to and fro {wandered - Mathf.Abs(last - first):0.00} m (the host's own {hostWandered:0.00}), copy backwards {copyBack:0.00} m, camera backwards {viewBack:0.00} m";
+            Assert.That((car.Speed > 8, wandered - Mathf.Abs(last - first) < 0.5f, copyBack < 0.05f, viewBack < 0.05f), Is.EqualTo((true, true, true, true)), said);
+        }
+
         [UnityTest, Category("Slow")]
         public IEnumerator CarsCrossEveryBridgeAtSpeedBothWays()
         {
