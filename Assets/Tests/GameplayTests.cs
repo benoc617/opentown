@@ -1845,6 +1845,28 @@ namespace OpenTown.Tests
         }
 
         [Test]
+        public void ACopyNeverRunsBackwardsWhenItsUpdatesArriveUnevenly()
+        {
+            // Something moving steadily at 10 m/s, told of twenty times a second, over a connection that
+            // delivers late, early and two at a time, as the internet does.
+            var delays = new[] { 0f, 0.04f, 0f, 0.09f, 0.01f, 0.09f, 0.05f, 0f, 0.12f, 0.02f };
+            var arrivals = Enumerable.Range(1, 200).Select(tick => (when: tick * 0.05f + delays[tick % delays.Length], where: tick * 0.5f)).OrderBy(arrival => arrival.when).ToList();
+            var (beat, from, to, shown, next) = (new Beat(), 0f, 0f, 0f, 0);
+            var (backwards, behind) = (0f, 0f);
+            for (var now = 0f; now < 10; now += 1f / 120)
+            {
+                for (; next < arrivals.Count && arrivals[next].when <= now; next++)
+                {
+                    (from, to) = (shown, Mathf.Max(to, arrivals[next].where));
+                    beat.Mark(now);
+                }
+                var drawn = Mathf.Lerp(from, to, beat.Reach(now));
+                (backwards, behind, shown) = (Mathf.Max(backwards, shown - drawn), now > 1 ? Mathf.Max(behind, now * 10 - drawn) : behind, drawn);
+            }
+            Assert.That((backwards, behind < 3), Is.EqualTo((0f, true)), $"never a step back, and never far behind the truth (worst {behind:0.0} m at 10 m/s)");
+        }
+
+        [Test]
         public void AKnownWorldsCertificateIsNeverReplacedByALinkOrAWakeAddress()
         {
             var known = new World { address = "play.example.com:47600", fingerprint = "aa", token = "t" };

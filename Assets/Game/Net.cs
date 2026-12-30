@@ -560,6 +560,7 @@ namespace OpenTown
             }
             try
             {
+                BinaryReader newest = null;
                 foreach (var (kind, reader) in link.Receive())
                 {
                     if (kind == Welcome) mineHome = reader.ReadByte() is var home && home < game.Layout.Homes.Count ? home : throw new FormatException("a home that isn't there");
@@ -587,11 +588,8 @@ namespace OpenTown
                         (In.name, Held, lastState) = (called, said, Time.unscaledTime);
                         if (news) Worlds.Remember(In);
                     }
-                    if (kind == State)
-                    {
-                        (lastState, welcomed, Held) = (Time.unscaledTime, true, null);
-                        Mirror(reader);
-                    }
+                    // Each state is the whole picture, so when several arrive together only the newest is worth drawing.
+                    if (kind == State) newest = reader;
                     if (kind == SoundMessage) Replay(reader);
                     if (kind == Save && Saves.On && keeps) Keep(reader.ReadString(), brought);
                     if (kind == Pending)
@@ -648,6 +646,11 @@ namespace OpenTown
                         game.Leave(reason.Length > 200 ? reason[..200] : reason);
                         return;
                     }
+                }
+                if (newest != null)
+                {
+                    (lastState, welcomed, Held) = (Time.unscaledTime, true, null);
+                    Mirror(newest);
                 }
             }
             catch (Exception problem)

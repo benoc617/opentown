@@ -24,7 +24,7 @@ namespace OpenTown
         static readonly Dictionary<(Color, Style, Face, Vector2), Material> made = new();
         static readonly Dictionary<(Color, Surface, Vector2), Material> grounds = new();
         static readonly Dictionary<(Color, Surface), Texture2D> patches = new();
-        const float Patch = 4;
+        public const float Patch = 4;
         static Material paint;
 
         /// A wall of this colour and make. Tiling is for meshes whose UVs run 0 to 1 across a whole face, such

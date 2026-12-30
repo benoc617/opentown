@@ -246,11 +246,25 @@ namespace OpenTown
                 });
         }
 
-        /// Dresses a flat slab or plane as grass, asphalt or paving, tiled to its size.
+        /// Dresses a flat slab or plane as grass, asphalt or paving. The pattern is laid by where the piece lies
+        /// in the world, not by its own size: two pieces that overlap at the same height, as sidewalks do where
+        /// they meet, then show the same thing, and can't be seen to flicker between two patterns.
         public static GameObject Surface(GameObject part, Walls.Surface surface, Color color)
         {
-            var size = part.transform.localScale * (part.GetComponent<MeshFilter>().sharedMesh.name == "Plane" ? 10 : 1);
-            part.GetComponent<Renderer>().sharedMaterial = Walls.Ground(color, surface, new Vector2(size.x, size.z));
+            var filter = part.GetComponent<MeshFilter>();
+            var mesh = Object.Instantiate(filter.sharedMesh);
+            // The town tells cubes and cylinders on the ground apart by name when it works out what is paved.
+            mesh.name = filter.sharedMesh.name;
+            var corners = mesh.vertices;
+            var laid = new Vector2[corners.Length];
+            for (var i = 0; i < corners.Length; i++)
+            {
+                var at = part.transform.TransformPoint(corners[i]);
+                laid[i] = new Vector2(at.x, at.z) / Walls.Patch;
+            }
+            mesh.uv = laid;
+            filter.sharedMesh = mesh;
+            part.GetComponent<Renderer>().sharedMaterial = Walls.Ground(color, surface, Vector2.one * Walls.Patch);
             return part;
         }
 

@@ -45,15 +45,29 @@ namespace OpenTown
         public static string Text(this BinaryReader reader) => reader.ReadBoolean() ? reader.ReadString() : null;
     }
 
-    /// The beat at which a copy is told where to be. Between tellings it moves steadily from the last place to
-    /// the new one, and a little on past it if the next telling is late.
+    /// The beat at which a copy is told where to be. Between tellings it moves steadily from where it is to
+    /// the new place, at the pace tellings have been coming, and waits there if the next is late.
     public struct Beat
     {
-        float at, every;
+        float at, every, wobble;
 
-        public void Mark() => (every, at) = (Mathf.Clamp(Time.unscaledTime - at, 0.03f, 0.25f), Time.unscaledTime);
+        public void Mark() => Mark(Time.unscaledTime);
 
-        public float Along => Mathf.Min((Time.unscaledTime - at) / (every > 0 ? every : 0.05f), 1.4f);
+        /// Over the internet tellings come late, early and in pairs. The pace follows their average, with room
+        /// for how uneven they are, so one odd gap doesn't speed a copy up or slow it down.
+        public void Mark(float now)
+        {
+            var gap = Mathf.Clamp(now - at, 0.02f, 0.5f);
+            if (every <= 0) (every, wobble) = (0.05f, 0);
+            else (wobble, every) = (Mathf.Lerp(wobble, Mathf.Abs(gap - every), 0.2f), Mathf.Lerp(every, gap, 0.15f));
+            at = now;
+        }
+
+        public float Along => Reach(Time.unscaledTime);
+
+        /// How far from the last place to the new one, never past it: a copy that ran on ahead would be pulled
+        /// back by the next telling, and be seen to shake.
+        public float Reach(float now) => Mathf.Clamp01((now - at) / Mathf.Clamp(every + wobble * 2, 0.04f, 0.4f));
     }
 
     /// One connection: whole messages in and out over TCP, never blocking the game for long.
