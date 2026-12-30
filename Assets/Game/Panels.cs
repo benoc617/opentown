@@ -552,7 +552,7 @@ namespace OpenTown
                             value => value switch { "import" => "Brought once, then kept here", "bring" => "Each player's own", _ => "Kept by this world" }, "Applies to players as they next come in"));
                         rows.Add(Dial("Players at once", "max_players", $"{board.max_players}", (value, by) => Step(value, by, 1, 1, Game.MaxPlayers), value => value));
                         rows.Add(Dial("People on foot", "walkers", $"{board.walkers}", (value, by) => Step(value, by, 10, 0, 200), value => value, "Takes effect when the town restarts"));
-                        rows.Add(Dial("Traffic", "drivers", $"{board.drivers}", (value, by) => Step(value, by, 2, 0, 24), value => value, "Takes effect when the town restarts"));
+                        rows.Add(Dial("Traffic", "drivers", $"{board.drivers}", (value, by) => Step(value, by, 2, 0, 60), value => value, "Takes effect when the town restarts"));
                         rows.Add(new Row { Label = "Back up now", Hint = "Keep a copy of everyone's characters and the settings on the server", Pick = () => net.Ask("backup") });
                         rows.Add(new Row
                         {

@@ -160,7 +160,7 @@ class Rosters(Playing):
 
         self.assertEqual(first, {
             "world": "OpenTown world", "link": "", "access": "invite", "characters": "world", "max_players": 4, "walkers": 60,
-            "drivers": 14, "restart_needed": False, "requests": [],
+            "drivers": 28, "restart_needed": False, "requests": [],
             "members": [person("Olu", "owner", online=True, you=True), person("Amy", "admin"), person("Bo", "member")]})
 
         began = time.monotonic()

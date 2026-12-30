@@ -651,7 +651,7 @@ and then whenever anything in it changes, at most once a second. One who stops b
 an empty string, once.
 
 ```json
-{"world": "name", "link": "https://play.example.com/j/XXXX-XXXX-XXXX", "access": "invite", "characters": "world", "max_players": 4, "walkers": 60, "drivers": 14,
+{"world": "name", "link": "https://play.example.com/j/XXXX-XXXX-XXXX", "access": "invite", "characters": "world", "max_players": 4, "walkers": 60, "drivers": 28,
  "restart_needed": false,
  "members": [{"id": "…", "name": "…", "role": "member", "home": 0, "online": true, "banned": false, "you": false}],
  "requests": [{"id": "…", "name": "…"}]}

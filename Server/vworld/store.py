@@ -39,7 +39,7 @@ SETTINGS = {
     "characters": ("world", "world", "import", "bring"),
     "max_players": (HOMES, range(1, HOMES + 1)),
     "walkers": (60, range(0, 201)),
-    "drivers": (14, range(0, 25)),
+    "drivers": (28, range(0, 61)),
     "map": ("default", "default"),
 }
 
