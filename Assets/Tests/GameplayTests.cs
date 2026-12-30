@@ -1916,6 +1916,14 @@ namespace OpenTown.Tests
                 Send(Session.RosterMessage, writer => writer.Write("{\"world\": \"Test world\", \"access\": \"invite\", \"characters\": \"world\", \"max_players\": 4, \"walkers\": 60, \"drivers\": 14, \"restart_needed\": false, \"link\": \"https://play.example.com/j/ABCD-EFGH-JKLM\", \"members\": [{\"id\": \"m2\", \"name\": \"Robin\", \"role\": \"member\", \"home\": 0, \"online\": true, \"banned\": false, \"you\": false}], \"requests\": []}"));
                 for (var frame = 0; frame < 3; frame++) yield return null;
                 Assert.That(device.Net.Board.link, Is.EqualTo("https://play.example.com/j/ABCD-EFGH-JKLM"));
+
+                // A renamed world says who the player is again under its new name, and the device takes it up at once.
+                Send(Session.Credential, writer =>
+                {
+                    foreach (var word in new[] { "w1", "Maple Street", "p1", "owner", "", "world" }) writer.Write(word);
+                });
+                for (var frame = 0; frame < 3; frame++) yield return null;
+                Assert.That((device.Net.Joining, Worlds.At($"127.0.0.1:{door}")?.name), Is.EqualTo(("Maple Street", "Maple Street")));
                 var panel = Panels.Member(device, device.Mine, "m2");
                 // Turning the dial only chooses; selecting the row is what sends it.
                 panel.Rows().Single(row => row.Label == "Home").Change(1);

@@ -297,8 +297,9 @@ namespace OpenTown
                         new() { Label = "About and credits", Hint = "Who and what this game is built on, and where its source is", Pick = () => player.Open(Credits(game, player)) },
                         new() { Label = "Display", Value = $"{UnityEngine.Mathf.RoundToInt(game.HudOpacity * 100)}% solid", Hint = "How see-through the health, map, prompts and buttons are drawn", Change = by => game.HudOpacity += by * 0.1f },
                         new() { Label = game.Net.In != null ? "Leave this world" : "Leave this town", Hint = "Go back to your local world", Pick = () => game.Leave() },
-                        new() { Label = UnityEngine.Application.isMobilePlatform ? "Save now" : "Save and quit", Hint = UnityEngine.Application.isMobilePlatform ? "Save your character" : "Save your character and close the game", Pick = () => game.Quit() },
                         });
+                        // A phone or tablet has no quitting, and saves by itself all the time: nothing to offer there.
+                        if (!UnityEngine.Application.isMobilePlatform) rows.Add(new() { Label = "Save and quit", Hint = "Save your character and close the game", Pick = () => game.Quit() });
                         return rows;
                     },
                 };
@@ -384,7 +385,7 @@ namespace OpenTown
                     rows.Add(new Row { Label = "Display", Value = $"{UnityEngine.Mathf.RoundToInt(game.HudOpacity * 100)}% solid", Hint = "How see-through the health, map, prompts and buttons are drawn", Change = by => game.HudOpacity += by * 0.1f });
                     if (Saves.On) rows.Add(new Row { Label = "Switch character", Hint = "Put this character away and choose or make another", Pick = () => game.Switch(player) });
                     rows.Add(new Row { Label = "About and credits", Hint = "Who and what this game is built on, and where its source is", Pick = () => player.Open(Credits(game, player)) });
-                    rows.Add(new Row { Label = UnityEngine.Application.isMobilePlatform ? "Save now" : "Save and quit", Hint = UnityEngine.Application.isMobilePlatform ? "Save your character" : "Save your character and close the game", Pick = () => game.Quit() });
+                    if (!UnityEngine.Application.isMobilePlatform) rows.Add(new Row { Label = "Save and quit", Hint = "Save your character and close the game", Pick = () => game.Quit() });
                     rows.Add(new Row { Label = "Close", Pick = () => player.Open(null) });
                     return rows;
                 },

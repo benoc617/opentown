@@ -595,6 +595,12 @@ namespace OpenTown
                         Board = reader.ReadString() is { Length: > 0 } text ? JsonUtility.FromJson<Roster>(text) : null;
                         if (before == null && Board != null) Debug.Log("This device helps run the world");
                         if (Board == null) Requests.Clear();
+                        // So does a new name for the world, for those who help run it.
+                        if (Board?.world is { Length: > 0 } called && In != null && In.name != called)
+                        {
+                            In.name = called;
+                            Worlds.Remember(In);
+                        }
                         // A promotion or demotion while playing shows here first.
                         Standing = Board?.members.Find(member => member.you)?.role ?? (Board == null && Standing is "owner" or "admin" ? "member" : Standing);
                     }

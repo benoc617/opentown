@@ -136,6 +136,16 @@ class Claim(Playing):
 
 
 class Rosters(Playing):
+    async def test_a_renamed_world_tells_everyone_playing_in_it(self):
+        self.member("T:olu", "Olu", "owner")
+        self.member("T:bo", "Bo")
+        olu, bo = await self.admitted("T:olu"), await self.admitted("T:bo")
+        self.assertEqual(await self.told(olu, "set", "name", "Maple Street"), (True, "Saved"))
+        for device in (olu, bo):
+            # Who they are again, under the new name, and no new token: nothing else about them has changed.
+            reader = await device.read(wire.CREDENTIAL)
+            self.assertEqual([reader.text() for _ in range(6)][1::3], ["Maple Street", ""])
+
     async def test_owners_and_admins_are_shown_the_world_and_every_change_to_it(self):
         self.member("T:olu", "Olu", "owner")
         self.member("T:bo", "Bo")

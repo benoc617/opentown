@@ -38,6 +38,8 @@ class Visit:
         self.invite, self.refused = None, False
         self.since = time.time()
         self.leaving = False
+        # The world's name as this device was last told it.
+        self.named = None
         self.kick = asyncio.Event()
         self.reason = ""
         self.done = asyncio.Event()
@@ -360,6 +362,10 @@ class Gateway:
         for visit in self.visits.values():
             if not visit.writer or visit.leaving or visit.writer.is_closing():
                 continue
+            if visit.named != self.world.data["name"]:
+                # A renamed world tells everyone in it at once, with no new token, so their screens say where they are.
+                visit.named = self.world.data["name"]
+                visit.writer.write(wire.credential(self.world.data["id"], visit.named, visit.member["id"], visit.member["role"], "", visit.characters))
             if not self._decides(visit):
                 if visit.roster is not None:
                     # An empty one clears the menu on the device.
@@ -594,7 +600,7 @@ class Gateway:
                 member["last_seen"] = int(time.time())
                 self.world.save()
             writer.write(wire.credential(self.world.data["id"], self.world.data["name"], member["id"], member["role"], token, visit.characters))
-            visit.writer = writer
+            visit.writer, visit.named = writer, self.world.data["name"]
             if invite:
                 # An owner may have just arrived.
                 self.operations.claim()
