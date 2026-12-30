@@ -242,7 +242,9 @@ namespace OpenTown
         public static Identity Signed;
         static string joinAtStart;
         string knocking;
-        bool told;
+
+        /// True while a link to a world is waiting for this device's player to have a character to take there.
+        public bool Invited => joinAtStart != null && !IsClient;
         float knockingUntil;
 
         /// Joins a world server. Where there is Game Center it says who this is, unless an invite or an
@@ -280,12 +282,7 @@ namespace OpenTown
 
         void Knock()
         {
-            // A link is followed once a character has been chosen to take along; until then the player is told it is waiting.
-            if (joinAtStart != null && Mine != null && !IsClient && !told)
-            {
-                told = true;
-                Mine.Say("You'll go to the world you were invited to once you have a character");
-            }
+            // A link is followed once a character has been chosen to take along (Invited says so on screen meanwhile).
             if (joinAtStart is { } waiting && Mine != null && !IsClient && (Mine.SaveId != null || !Saves.On || Application.isBatchMode))
             {
                 joinAtStart = null;

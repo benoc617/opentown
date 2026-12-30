@@ -67,6 +67,20 @@ namespace OpenTown
             if (Uses == Device.Touch) DrawTouchPad(unit);
             else if (Panel == null) DrawGear(area, unit);
             if (Panel != null) DrawPanel(area, unit);
+            if (game.Invited && this == game.Mine)
+            {
+                // Stays up beside the character screens, clear of them, for as long as the invitation is waiting.
+                var words = new GUIStyle(GUI.skin.label) { fontSize = (int)(unit * 0.85f), wordWrap = true, alignment = TextAnchor.MiddleCenter, padding = new RectOffset((int)(unit * 0.6f), (int)(unit * 0.6f), (int)(unit * 0.4f), (int)(unit * 0.4f)) };
+                var room = Panel != null ? area.width - PanelWidth(area.width) - unit * 3 : area.width - unit * 2;
+                var note = new Rect(unit, unit * 3.2f, Mathf.Clamp(room, unit * 8, unit * 16), 0);
+                const string invited = "You've been invited to a world. Choose or finish a character and you'll go straight there.";
+                note.height = words.CalcHeight(new GUIContent(invited), note.width);
+                GUI.color = Faded(Color.white);
+                GUI.DrawTexture(note, Build.Backing);
+                GUI.color = Faded(new Color(1, 0.85f, 0.2f));
+                GUI.Label(note, invited, words);
+                GUI.color = Faded(Color.white);
+            }
             else if (!MapOpen) DrawInventory(area, unit);
             if (Lift != null) DrawFloors(area, unit, text);
             if (Menu != null) DrawMenu(area, unit);
