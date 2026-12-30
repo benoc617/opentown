@@ -53,6 +53,9 @@ public static class Builder
         project.WriteToFile(projectPath);
         var capabilities = new UnityEditor.iOS.Xcode.ProjectCapabilityManager(projectPath, "OpenTown.entitlements", targetGuid: project.GetUnityMainTargetGuid());
         capabilities.AddGameCenter();
+        // With a world's web address named, its short links open the game directly. It is each deployment's own, so not checked in.
+        var links = System.Environment.GetEnvironmentVariable("OPENTOWN_LINK_DOMAIN");
+        if (!string.IsNullOrEmpty(links)) capabilities.AddAssociatedDomains(new[] { $"applinks:{links}" });
         capabilities.WriteToFile();
     }
 #endif

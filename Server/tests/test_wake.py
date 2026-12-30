@@ -1,10 +1,14 @@
 """The wake function (deploy/ecs/wake.py) against stand-ins for ECS, EC2 and Secrets Manager."""
+import base64
 import contextlib
 import datetime
+import hashlib
 import importlib.util
 import io
 import json
 import os
+import re
+import socket
 import unittest
 
 ECS_FILES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "deploy", "ecs")
@@ -81,9 +85,12 @@ class Ec2:
 class Secrets:
     reads = 0
 
+    def __init__(self, **held):
+        self.held = {"secret": KEY, **held}
+
     def get_secret_value(self, SecretId):
         self.reads += 1
-        return {"SecretString": KEY}
+        return {"SecretString": self.held[SecretId]}
 
 
 def event(body={"v": 1, "wake": True}, key=KEY, method="POST"):
@@ -96,7 +103,8 @@ class Wake(unittest.TestCase):
         self.secrets = Secrets()
 
     def waker(self, ecs, ec2=None, **settings):
-        return wake.Waker(ecs, ec2 or Ec2(), self.secrets, {**SETTINGS, **settings}, clock=lambda: NOW)
+        return wake.Waker(ecs, ec2 or Ec2(), self.secrets, {**SETTINGS, **settings}, clock=lambda: NOW,
+                          probe=lambda host, port: None)
 
     def ask(self, waker, *args, **options):
         with contextlib.redirect_stdout(io.StringIO()) as self.said:
@@ -200,6 +208,105 @@ class Wake(unittest.TestCase):
         ecs.tasks = [task("t", health="HEALTHY")]
         self.assertEqual(self.ask(self.waker(ecs, unaddressed))[0], 500)
         self.assertNotIn(KEY, self.said.getvalue())
+
+
+CODE = "ABCD2345WXYZ"
+DOMAIN = {"DOMAIN": "play.example.com", "CODE_SECRET": "code"}
+APPS = "<TEAM_ID>.com.example.opentown, <TEAM_ID>.com.example.other"
+ASSOCIATION = "/.well-known/apple-app-site-association"
+
+
+def visit(path, method="GET", by_domain=True, key=KEY):
+    asked = event(key=key, method=method)
+    asked["rawPath"] = path
+    if by_domain:
+        asked["headers"]["x-opentown-domain"] = "1"
+    return asked
+
+
+class Domain(unittest.TestCase):
+    def waker(self, probe=lambda host, port: None, ecs=None, **settings):
+        self.secrets = Secrets(code=CODE)
+        self.ecs = ecs or Ecs(task("t", health="HEALTHY"))
+        return wake.Waker(self.ecs, Ec2(), self.secrets, {**SETTINGS, **DOMAIN, **settings}, clock=lambda: NOW, probe=probe)
+
+    def ask(self, waker, *args, **options):
+        with contextlib.redirect_stdout(io.StringIO()):
+            reply = waker(visit(*args, **options))
+        return reply["statusCode"], reply["headers"], reply["body"]
+
+    def test_the_join_code_however_typed_and_the_wake_key_both_wake_and_nothing_else_does(self):
+        waker = self.waker()
+        for given in (KEY, CODE, "ABCD-2345-WXYZ", "abcd 2345-wxyz"):
+            for path, by_domain in (("/w", True), ("/", False)):
+                status, _, body = self.ask(waker, path, "POST", by_domain, given)
+                self.assertEqual((status, json.loads(body)["state"]), (200, "ready"), (given, path))
+        self.assertEqual(self.secrets.reads, 2)
+        for wrong in ("", "ABCD-2345-WXY2", CODE[:-1], CODE + "A", KEY.upper(), "Bearer " + CODE):
+            self.assertEqual(self.ask(waker, "/w", "POST", key=wrong)[0], 401, wrong)
+        # A code that is no code is nobody's credential, the empty one included.
+        unusable = self.waker(CODE_SECRET="secret")
+        for given, expected in (("", 401), (CODE, 401), (KEY, 200)):
+            self.assertEqual(self.ask(unusable, "/w", "POST", key=given)[0], expected, given)
+        without = self.waker(CODE_SECRET="")
+        self.assertEqual((self.ask(without, "/w", "POST", key=CODE)[0], self.secrets.reads), (401, 1))
+
+    def test_the_domain_serves_the_wake_path_the_landing_page_and_nothing_else(self):
+        waker = self.waker(APPLE_APP_IDS=APPS)
+        bad = [("GET", "/"), ("POST", "/"), ("GET", "/w"), ("PUT", "/w"), ("POST", "/w/"), ("GET", "/j"), ("GET", "/j/"),
+               ("POST", "/j/ABCD-2345-WXYZ"), ("HEAD", "/j/ABCD-2345-WXYZ"), ("GET", "/j/ABCD-2345-WXY"),
+               ("GET", "/j/ABCD-2345-WXYZA"), ("GET", "/j/ABCD-2345-WXY0"), ("GET", "/j/ABCD-2345-WXYI"),
+               ("GET", "/j/ABCD-2345-WXYZ/"), ("GET", "/j/%3Cscript%3E"), ("GET", "/j/ABCD%0A2345WXYZ"),
+               ("POST", ASSOCIATION), ("GET", "/favicon.ico")]
+        for method, path in bad:
+            status, headers, body = self.ask(waker, path, method)
+            self.assertEqual((status, body, headers["referrer-policy"], headers["cache-control"],
+                              headers["x-content-type-options"], "default-src 'none'" in headers["content-security-policy"]),
+                             (404, "Not found", "no-referrer", "no-store", "nosniff", True), (method, path))
+        # No credential is needed, checked or read for a page, and no task is looked at.
+        self.assertEqual((self.ask(waker, "/j/abcd%202345wxyz", key="")[0], self.secrets.reads, self.ecs.runs), (200, 0, []))
+        # The function URL answers every path as it always has, and so does the domain's header without a domain.
+        for path, by_domain, settings in (("/j/x", False, {}), ("/anything", False, {}), ("/j/x", True, {"DOMAIN": ""})):
+            status, _, body = self.ask(self.waker(**settings), path, "POST", by_domain)
+            self.assertEqual((status, json.loads(body)["state"]), (200, "ready"), path)
+
+    def test_the_landing_page_hands_off_to_the_app_under_a_policy_that_allows_only_itself(self):
+        status, headers, body = self.ask(self.waker(), "/j/abcd2345-WXYZ")
+        self.assertEqual((status, headers["content-type"]), (200, "text/html; charset=utf-8"))
+        self.assertIn('data-link="opentown://play.example.com/j/ABCD-2345-WXYZ"', body)
+        self.assertIn("location.hash", body)
+        self.assertIn("Paste a link", body)
+        inline = {tag: re.findall(f"<{tag}>(.*?)</{tag}>", body, re.DOTALL) for tag in ("script", "style")}
+        for tag, (content,) in inline.items():
+            digest = base64.b64encode(hashlib.sha256(content.encode()).digest()).decode()
+            self.assertIn(f"{tag}-src 'sha256-{digest}'", headers["content-security-policy"])
+        self.assertNotIn("http", body)
+        escaped = self.ask(self.waker(DOMAIN='x"><img>'), "/j/ABCD-2345-WXYZ")[2]
+        self.assertNotIn("<img>", escaped)
+
+    def test_the_association_file_names_the_apps_and_is_absent_without_any(self):
+        status, headers, body = self.ask(self.waker(APPLE_APP_IDS=APPS), ASSOCIATION)
+        self.assertEqual((status, headers["content-type"], json.loads(body)), (200, "application/json", {"applinks": {
+            "details": [{"appIDs": ["<TEAM_ID>.com.example.opentown", "<TEAM_ID>.com.example.other"],
+                         "components": [{"/": "/j/*"}]}]}}))
+        for none in ("", " , "):
+            self.assertEqual(self.ask(self.waker(APPLE_APP_IDS=none), ASSOCIATION)[0], 404, repr(none))
+
+    def test_ready_carries_the_fingerprint_when_it_can_be_read(self):
+        asked = []
+        for pin, extra in (("ab" * 32, {"fp": "ab" * 32}), (None, {})):
+            def probe(host, port, pin=pin):
+                asked.append((host, port))
+                return pin
+
+            for path, by_domain in (("/w", True), ("/", False)):
+                body = json.loads(self.ask(self.waker(probe), path, "POST", by_domain)[2])
+                self.assertEqual(body, {"v": 1, "state": "ready", "host": "203.0.113.9", "port": 47600, **extra})
+        self.assertEqual(set(asked), {("203.0.113.9", 47600)})
+        # Nothing listening, which is also what a narrow PlayerCidr looks like.
+        with socket.socket() as closed:
+            closed.bind(("127.0.0.1", 0))
+            self.assertIsNone(wake.fingerprint("127.0.0.1", closed.getsockname()[1]))
 
 
 class Template(unittest.TestCase):

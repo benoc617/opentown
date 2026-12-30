@@ -2,9 +2,13 @@
 import base64
 import hashlib
 import hmac
+import html
 import json
 import os
+import socket
+import ssl
 import time
+from urllib.parse import unquote
 
 POLL = 5
 # How long a failed start is reported before another wake tries again.
@@ -13,6 +17,55 @@ FAILED_FOR = 30
 STARTUP = 180
 STOPPED = ("DEPROVISIONING", "STOPPED", "DELETED")
 STOPPING = ("DEACTIVATING", "STOPPING")
+# A world's join code, which short links carry: no I, O, 0 or 1.
+ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+PROBE_SECONDS = 2
+# CloudFront adds this, so only then are the domain's pages served. The function URL answers as ever.
+VIA_DOMAIN = "x-opentown-domain"
+ASSOCIATION = "/.well-known/apple-app-site-association"
+# Both are constants, so the policy can name them by hash. The part after # stays in the browser.
+SCRIPT = 'document.getElementById("open").onclick = function () { location.href = this.dataset.link + location.hash; };'
+STYLE = ("body { font: 18px/1.5 system-ui, sans-serif; max-width: 30em; margin: 3em auto; padding: 0 1em; text-align: center; } "
+         "button { font: inherit; padding: .8em 1.6em; }")
+PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open in OpenTown</title><style>%s</style></head>
+<body><h1>Open in OpenTown</h1>
+<p><button id="open" type="button" data-link="%s">Open in OpenTown</button></p>
+<p>Nothing happens? Install the game, or copy this page's whole address and use "Paste a link" in the game menu.</p>
+<script>%s</script></body></html>
+"""
+
+
+def hashed(text):
+    return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode()).digest()).decode() + "'"
+
+
+SECURITY = {"content-security-policy": f"default-src 'none'; script-src {hashed(SCRIPT)}; style-src {hashed(STYLE)}; "
+                                       "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "no-store"}
+
+
+def join_code(text):
+    """A join code as it is compared, or empty if the text isn't one."""
+    code = text.replace("-", "").replace(" ", "").upper()
+    return code if len(code) == 12 and set(code) <= set(ALPHABET) else ""
+
+
+def fingerprint(host, port, timeout=PROBE_SECONDS):
+    """SHA-256 of the certificate at that address, as the game pins it; None if it can't be had."""
+    # The world signs its own certificate, so there is no chain to check: the address is from EC2.
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+    try:
+        with socket.create_connection((host, port), timeout) as plain, context.wrap_socket(plain) as secured:
+            return hashlib.sha256(secured.getpeercert(binary_form=True)).hexdigest()
+    except OSError:
+        return None
+
+
+def page(status, kind, body):
+    return {"statusCode": status, "headers": {"content-type": kind, **SECURITY}, "body": body}
 
 
 def answer(status, state, **more):
@@ -42,12 +95,16 @@ def failed_to_start(task, now):
 
 
 class Waker:
-    def __init__(self, ecs, ec2, secrets, settings, clock=time.time):
+    def __init__(self, ecs, ec2, secrets, settings, clock=time.time, probe=fingerprint):
         self.ecs, self.ec2, self.secrets = ecs, ec2, secrets
-        self.settings, self.clock = settings, clock
-        self.key = None
+        self.settings, self.clock, self.probe = settings, clock, probe
+        self.key, self.code = None, ""
 
     def __call__(self, event):
+        if self.settings.get("DOMAIN") and VIA_DOMAIN in (event.get("headers") or {}):
+            method, path = event["requestContext"]["http"]["method"], event.get("rawPath", "")
+            if (method, path) != ("POST", "/w"):
+                return self.web(method, path)
         try:
             status, body = self.respond(event)
         except Exception as problem:  # the caller is always owed an answer in the contract's shape
@@ -56,11 +113,36 @@ class Waker:
         return {"statusCode": status, "headers": {"content-type": "application/json", "cache-control": "no-store"},
                 "body": json.dumps(body)}
 
-    def respond(self, event):
+    def web(self, method, path):
+        """What a browser, or Apple, is given at the domain. No secret is read or checked here."""
+        apps = [name.strip() for name in self.settings.get("APPLE_APP_IDS", "").split(",") if name.strip()]
+        if method == "GET" and path == ASSOCIATION and apps:
+            details = [{"appIDs": apps, "components": [{"/": "/j/*"}]}]
+            return page(200, "application/json", json.dumps({"applinks": {"details": details}}))
+        code = join_code(unquote(path[3:])) if method == "GET" and path.startswith("/j/") else ""
+        if code:
+            link = f"opentown://{self.settings['DOMAIN']}/j/{code[:4]}-{code[4:8]}-{code[8:]}"
+            return page(200, "text/html; charset=utf-8", PAGE % (STYLE, html.escape(link), SCRIPT))
+        return page(404, "text/plain; charset=utf-8", "Not found")
+
+    def secret(self, name):
+        return self.secrets.get_secret_value(SecretId=self.settings[name])["SecretString"]
+
+    def authorised(self, header):
         if self.key is None:
-            self.key = self.secrets.get_secret_value(SecretId=self.settings["KEY_SECRET"])["SecretString"]
-        given = (event.get("headers") or {}).get("authorization", "")
-        if not hmac.compare_digest(given.encode(), f"Bearer {self.key}".encode()):
+            if self.settings.get("CODE_SECRET"):
+                self.code = join_code(self.secret("CODE_SECRET"))
+                if not self.code:
+                    print(json.dumps({"event": "join_code_unusable"}))
+            self.key = self.secret("KEY_SECRET")
+        given = header[7:] if header.startswith("Bearer ") else ""
+        # Both are always compared, so the time taken doesn't say which was close.
+        as_key = hmac.compare_digest(given.encode(), self.key.encode())
+        as_code = hmac.compare_digest(join_code(given).encode(), self.code.encode())
+        return as_key or (as_code and self.code != "")
+
+    def respond(self, event):
+        if not self.authorised((event.get("headers") or {}).get("authorization", "")):
             return failed(401, "This link can't wake the world; ask its owner for a new one")
         try:
             if event["requestContext"]["http"]["method"] != "POST":
@@ -100,7 +182,9 @@ class Waker:
         address = found[0].get("Association", {}).get("PublicIp") if found else None
         if not address:
             return failed(500, "The world has no public address; tell its owner")
-        return answer(200, "ready", host=address, port=int(self.settings["PLAY_PORT"]))
+        port = int(self.settings["PLAY_PORT"])
+        pin = self.probe(address, port)
+        return answer(200, "ready", host=address, port=port, **({"fp": pin} if pin else {}))
 
     def tasks(self):
         """Every task ECS still knows of: those running, and those stopped in the last hour or so."""

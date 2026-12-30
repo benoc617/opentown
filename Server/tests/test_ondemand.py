@@ -1,10 +1,12 @@
 """A world that stops when empty, and hands out links that wake it."""
 import asyncio
 import contextlib
+import hashlib
 import io
 import json
 import os
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -15,15 +17,17 @@ from urllib.parse import parse_qs, urlsplit
 
 from vworld import __main__ as cli
 from vworld import app as server
-from vworld import config, log, wire
+from vworld import config, log, tls, wire
 from vworld.probe import connect
 
 from . import test_ui
 from .harness import Running, free_port, until, within
+from .test_wake import wake
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 URL = "https://abc123.lambda-url.us-east-1.on.aws/?w=1&x=a b"
 KEY = "K3y" * 16
+LINK = "https://play.example.com/j/"
 
 
 class Sleeping(Running):
@@ -142,6 +146,7 @@ class Program(unittest.TestCase):
 
 
 class WakeLinks(test_ui.Pages):
+    """Without a short link's settings, every link is the long one and nothing mentions another."""
     tls = True
 
     def adjust(self, settings):
@@ -170,6 +175,10 @@ class WakeLinks(test_ui.Pages):
         self.assertEqual((await self.api("POST", "/v1/claim", {}))[1], {"link": claim})
         made = (await self.api("POST", "/v1/invites", {"name": "Ada"}))[1]
         self.check(made["link"], made["code"])
+        self.assertEqual(sorted(made), ["code", "id", "link"])
+        self.assertNotIn("long_link", (await self.api("GET", "/v1/status"))[1])
+        world = (await self.api("GET", "/v1/world-link"))[1]
+        self.assertEqual(world, {"link": claim.replace(f"invite={parse_qs(urlsplit(claim).query)['invite'][0]}&", "")})
 
         printed = io.StringIO()
         path = os.path.join(self.settings["data_dir"], "cli.json")
@@ -186,8 +195,9 @@ class WakeLinks(test_ui.Pages):
 
         browser = await self.signed_in()
         overview = (await self.web(browser, "GET", "/"))[2].replace("&amp;", "&")
-        for shown in (claim, "invite=CODE&wake=", "Wake URL"):
+        for shown in (claim, "invite=CODE&wake=", "Wake URL", world["link"]):
             self.assertIn(shown, overview)
+        self.assertNotIn("older versions", overview)
         await self.web(browser, "GET", "/invites")
         await self.web(browser, "POST", "/do/invite", {"csrf": browser.csrf, "name": "Cy", "role": "member", "home": "none",
                                                        "uses": "1", "hours": "1"})
@@ -210,6 +220,77 @@ class WakeLinks(test_ui.Pages):
         self.assertNotIn(KEY, started[0].values())
 
 
+class ShortLinks(WakeLinks):
+    def adjust(self, settings):
+        super().adjust(settings)
+        settings["wake"].update(link=LINK, join_code="ABCD-2345-WXYZ")
+
+    def claim_file(self):
+        with open(os.path.join(self.settings["data_dir"], "claim.txt")) as file:
+            return file.read().strip()
+
+    async def command(self, *words):
+        printed = io.StringIO()
+        path = os.path.join(self.settings["data_dir"], "cli.json")
+        with open(path, "w") as file:
+            json.dump({"run_dir": self.settings["run_dir"], "admin": {"port": self.app.port(self.app.admin)}}, file)
+
+        def run():
+            with contextlib.redirect_stdout(printed):
+                return cli.main(["--config", path, *words])
+
+        self.assertEqual(await asyncio.get_running_loop().run_in_executor(None, run), 0)
+        return json.loads(printed.getvalue()[printed.getvalue().index("{\n"):])
+
+    async def test_every_link_carries_the_wake_url_and_key_and_the_key_is_not_logged(self):
+        short = LINK + "ABCD-2345-WXYZ"
+        claim = self.claim_file()
+        self.assertRegex(claim, rf"^{short}#[A-Z2-9]{{5}}-[A-Z2-9]{{5}}$")
+        code = claim.partition("#")[2]
+        reply = (await self.api("POST", "/v1/claim", {}))[1]
+        self.assertEqual(reply["link"], claim)
+        self.check(reply["long_link"], code)
+        for made in ((await self.api("POST", "/v1/invites", {"name": "Ada"}))[1], await self.command("invite", "Bo")):
+            self.assertEqual(made["link"], f"{short}#{made['code']}")
+            self.check(made["long_link"], made["code"])
+        world = await self.command("world-link")
+        self.assertEqual((world["link"], "invite=" in world["long_link"], f"&key={KEY}" in world["long_link"]),
+                         (short, False, True))
+        self.assertEqual((await self.command("status"))["link"], short + "#CODE")
+
+        browser = await self.signed_in()
+        overview = (await self.web(browser, "GET", "/"))[2].replace("&amp;", "&")
+        for shown in (f'value="{claim}"', reply["long_link"], short + "#CODE", world["long_link"], "older versions"):
+            self.assertIn(shown, overview)
+        await self.web(browser, "GET", "/invites")
+        page = (await self.do(browser, "invite", name="Cy", role="member", home="none", uses="1", hours="1")).replace("&amp;", "&")
+        for shown in (f'value="{short}#', "invite=", "older versions"):
+            self.assertIn(shown, page)
+        self.assertNotIn("ABCD", json.dumps(list(log.recent)) + json.dumps(self.app.audit.tail()))
+
+    async def test_a_claim_link_issued_long_keeps_its_code_and_a_new_join_code_replaces_it(self):
+        short = self.claim_file()
+        code = short.partition("#")[2]
+        with open(os.path.join(self.settings["data_dir"], "claim.txt"), "w") as file:
+            file.write(self.app.operations.links(code)["long_link"] + "\n")
+        self.assertEqual((self.app.operations.claim(), self.claim_file()), (short, short))
+        self.app.settings["wake"]["join_code"] = "Z" * 12
+        replaced = self.app.operations.claim()
+        self.assertTrue(replaced.startswith(LINK + "ZZZZ-ZZZZ-ZZZZ#"))
+        self.assertNotIn(code, replaced)
+        self.assertIsNone(self.app.world.find_invite(code))
+
+    async def test_the_wake_function_reads_the_fingerprint_the_game_pins(self):
+        port = self.app.port(self.app.players)
+        seen = await asyncio.get_running_loop().run_in_executor(None, wake.fingerprint, "127.0.0.1", port)
+        with open(tls.path(self.settings["data_dir"])) as file:
+            der = ssl.PEM_cert_to_DER_cert(tls.CERTIFICATE.search(file.read())[0])
+        self.assertEqual((seen, seen), (hashlib.sha256(der).hexdigest(), self.app.fingerprint))
+        await asyncio.sleep(0.3)
+        # A look at the certificate is not a bad client.
+        self.assertEqual([r for r in log.tail("warning") if r["event"] in ("bad_client", "refused")], [])
+
+
 # Only the harness is wanted from the pages' tests.
 for name in [n for n in dir(test_ui.Pages) if n.startswith("test_") and n in vars(test_ui.Pages)]:
     setattr(WakeLinks, name, None)
@@ -220,12 +301,28 @@ class Settings(unittest.TestCase):
         loaded = config.load(environment={"VWORLD_IDLE_MINUTES": "10", "VWORLD_IDLE_WAKE_MINUTES": "7",
                                           "VWORLD_WAKE_URL": "https://wake.example.com/", "VWORLD_WAKE_KEY": KEY})
         self.assertEqual((loaded["idle"], loaded["wake"]),
-                         ({"minutes": 10, "wake_minutes": 7}, {"url": "https://wake.example.com/", "key": KEY}))
+                         ({"minutes": 10, "wake_minutes": 7},
+                          {"url": "https://wake.example.com/", "key": KEY, "link": "", "join_code": ""}))
         self.assertEqual(server.wake_key(loaded, {}), KEY)
         for bad in ({"VWORLD_IDLE_WAKE_MINUTES": "0"}, {"VWORLD_IDLE_MINUTES": "-1"},
                     {"VWORLD_WAKE_URL": "http://wake.example.com/"}, {"VWORLD_WAKE_URL": "wake.example.com"}):
             with self.assertRaises(config.ConfigError, msg=bad):
                 config.load(environment=bad)
+
+    def test_the_short_link_settings_come_from_the_environment_or_a_file_and_are_checked(self):
+        loaded = config.load(environment={"VWORLD_LINK_BASE": LINK, "VWORLD_JOIN_CODE": "abcd-2345 wxyz"})
+        self.assertEqual((loaded["wake"]["link"], server.join_code(loaded, {})), (LINK, "ABCD2345WXYZ"))
+        with tempfile.NamedTemporaryFile("w") as file:
+            file.write("ABCD2345WXYZ\n")
+            file.flush()
+            self.assertEqual(server.join_code(config.load(environment={}), {"VWORLD_JOIN_CODE_FILE": file.name}),
+                             "ABCD2345WXYZ")
+        for bad in ("http://play.example.com/j/", "https://play.example.com/j", "https:///j/", LINK + "?a=/", LINK + "#/"):
+            with self.assertRaises(config.ConfigError, msg=bad):
+                config.load(environment={"VWORLD_LINK_BASE": bad})
+        for bad in ("ABCD2345WXY", "ABCD2345WXYZA", "ABCD2345WXY0"):
+            with self.assertRaisesRegex(SystemExit, "join code", msg=bad):
+                server.join_code(config.load(environment={"VWORLD_JOIN_CODE": bad}), {})
 
     def test_a_wake_url_without_a_key_stops_the_server_from_starting(self):
         folder = tempfile.mkdtemp()

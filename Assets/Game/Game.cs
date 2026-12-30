@@ -109,11 +109,12 @@ namespace OpenTown
             stats = System.Array.IndexOf(options, "-stats") >= 0 || System.Environment.GetEnvironmentVariable("OPENTOWN_STATS") == "1";
             var join = System.Array.IndexOf(options, "-join");
             // A world server is joined once the game is up, so Game Center can be asked first.
-            if (join >= 0 && join + 1 < options.Length && Server == null && options[join + 1].StartsWith(Worlds.Scheme)) joinAtStart = options[join + 1];
+            if (join >= 0 && join + 1 < options.Length && Server == null && Worlds.Expand(options[join + 1]).StartsWith(Worlds.Scheme)) joinAtStart = options[join + 1];
             else if (join >= 0 && join + 1 < options.Length && Server == null) Joining = (options[join + 1], "");
             // A link opened from elsewhere on the device (a message, a web page) is followed the same way.
-            if (Application.absoluteURL is { Length: > 0 } opened && opened.StartsWith(Worlds.Scheme)) joinAtStart = opened;
-            Application.deepLinkActivated += link => joinAtStart = link.StartsWith(Worlds.Scheme) ? link : joinAtStart;
+            // That includes a short link on the world's own web address, which the device hands straight to the game.
+            if (Application.absoluteURL is { Length: > 0 } opened && Worlds.Expand(opened).StartsWith(Worlds.Scheme)) joinAtStart = opened;
+            Application.deepLinkActivated += link => joinAtStart = Worlds.Expand(link).StartsWith(Worlds.Scheme) ? link : joinAtStart;
             if (FindAnyObjectByType<Game>() == null) new GameObject("Game").AddComponent<Game>();
         }
 
@@ -236,6 +237,7 @@ namespace OpenTown
 
         public void JoinWorld(string link)
         {
+            link = Worlds.Expand(link);
             var door = Worlds.Parse(link);
             // A world that sleeps while empty is asked to wake first, and says where it is once it has.
             var (wake, key, at) = Worlds.Extras(link);
@@ -277,9 +279,10 @@ namespace OpenTown
                 Waking.Tick();
                 if (Waking.State == "ready")
                 {
-                    var (woken, at) = (Waking.Link, Waking.At);
+                    var (woken, at, pin) = (Waking.Link, Waking.At, Waking.Pin);
                     Waking = null;
-                    JoinWorld($"{woken}&at={at.host}:{at.port}");
+                    // A link too short to carry the certificate's fingerprint takes the one the wake address gives.
+                    JoinWorld($"{woken}&at={at.host}:{at.port}{(pin.Length > 0 && Worlds.Parse(woken) is { pin: { Length: 0 } } ? $"&fp={pin}" : "")}");
                     return;
                 }
             }

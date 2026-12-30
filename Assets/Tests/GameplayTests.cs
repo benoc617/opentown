@@ -1812,6 +1812,17 @@ namespace OpenTown.Tests
                 Approach(null, "opentown://play.example.com/?tls=off"),
                 Approach(null, "opentown://127.0.0.1/?tls=off"),
             }, Is.EqualTo(new[] { ("aa", true, true), ("aa", true, true), ("aa", true, true), ("bb", true, true), ("bb", true, true), ("", true, true), ("aa", false, false), ("", true, false), ("", true, true) }));
+            // A short link names the world by its web address; the same address wakes it, with the code as the key.
+            Assert.That(new[]
+            {
+                Worlds.Expand("https://Play.Example.com/j/ABCD-EFGH-JKLM"), Worlds.Expand("opentown://play.example.com/j/ABCD-EFGH-JKLM#QRSTU-VWXYZ"),
+                Worlds.Expand("https://play.example.com/other/ABCD"), Worlds.Expand("https://play.example.com/j/AB<CD"), Worlds.Expand("opentown://play.example.com/?fp=bb"),
+            }, Is.EqualTo(new[]
+            {
+                "opentown://play.example.com:47600/?wake=https%3A%2F%2Fplay.example.com%2Fw&key=ABCD-EFGH-JKLM",
+                "opentown://play.example.com:47600/?invite=QRSTU-VWXYZ&wake=https%3A%2F%2Fplay.example.com%2Fw&key=ABCD-EFGH-JKLM",
+                "https://play.example.com/other/ABCD", "https://play.example.com/j/AB<CD", "opentown://play.example.com/?fp=bb",
+            }));
             // Taking a spent invite out of a link leaves where the world is, its certificate and how to wake it.
             Assert.That(Worlds.Uninvited("opentown://play.example.com:47600/?fp=bb&invite=ABCDE-FGHJK&wake=https%3A%2F%2Fwake.example.com%2F&key=k1"),
                 Is.EqualTo("opentown://play.example.com:47600/?fp=bb&wake=https%3A%2F%2Fwake.example.com%2F&key=k1"));

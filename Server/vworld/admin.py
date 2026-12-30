@@ -28,7 +28,23 @@ class Admin:
     def _member(self, member):
         return self._public(member, online=member["id"] in self.app.gateway.visits)
 
-    def link(self, code):
+    def link(self, code=""):
+        """The link to show: short if the world has a domain for one. With no code, the world's own link."""
+        return self._short_link(code) or self._long_link(code)
+
+    def links(self, code=""):
+        """For where there is room: older builds of the game only understand the long form."""
+        short = self._short_link(code)
+        return {"link": short, "long_link": self._long_link(code)} if short else {"link": self._long_link(code)}
+
+    def _short_link(self, code):
+        wake = self.app.settings["wake"]
+        base, joined = wake["link"], wake["join_code"]
+        if not (base and joined):
+            return ""
+        return f"{base}{joined[:4]}-{joined[4:8]}-{joined[8:]}" + (f"#{code}" if code else "")
+
+    def _long_link(self, code):
         app = self.app
         url, address = app.settings["wake"]["url"], app.settings["public_address"]
         if not address:
@@ -36,14 +52,27 @@ class Admin:
             host = urlsplit(url).hostname if url else "YOUR-SERVER-ADDRESS"
             host = f"[{host}]" if ":" in host else host
             address = f"{host}:{app.settings['listen']['port']}"
-        pin = f"fp={app.fingerprint}&" if app.fingerprint else ""
-        plain = "" if app.settings["tls"] else "&tls=off"
-        wake = f"&wake={quote(url, safe='')}&key={quote(app.settings['wake']['key'], safe='')}" if url else ""
-        return f"opentown://{address}/?{pin}invite={code}{plain}{wake}"
+        query = [
+            app.fingerprint and f"fp={app.fingerprint}",
+            code and f"invite={code}",
+            not app.settings["tls"] and "tls=off",
+            url and f"wake={quote(url, safe='')}&key={quote(app.settings['wake']['key'], safe='')}",
+        ]
+        return f"opentown://{address}/?{'&'.join(part for part in query if part)}"
 
     @property
     def claim_path(self):
         return os.path.join(self.app.world.folder, "claim.txt")
+
+    def claim_links(self):
+        """claim() in both forms, or nothing once there is an owner."""
+        kept = self.claim()
+        return self.links(self._claim_code(kept)) if kept else {}
+
+    @staticmethod
+    def _claim_code(link):
+        found = re.search(r"(?:invite=|#)([A-Z0-9-]+)", link)
+        return found[1] if found else ""
 
     def claim(self, announce=False):
         """The link that makes its first user the owner, kept in claim.txt while nobody is; else empty.
@@ -61,10 +90,12 @@ class Admin:
                     kept = file.read().strip()
             except FileNotFoundError:
                 kept = ""
-            code = re.search(r"invite=([A-Z0-9-]+)", kept)
-            # Spent, replaced by a restore, or naming an old certificate or address: make another.
-            if not (code and world.find_invite(code[1]) == CLAIM and kept == self.link(code[1])):
-                kept = self.link(world.claim_invite())
+            code = self._claim_code(kept)
+            # Spent, replaced by a restore, or naming an old certificate, address or join code: make another.
+            usable = code and world.find_invite(code) == CLAIM and kept in (self.link(code), self._long_link(code))
+            # A long link issued before there was a domain keeps its code and is only written afresh, short.
+            if not usable or kept != self.link(code):
+                kept = self.link(code if usable else world.claim_invite())
                 write_atomically(self.claim_path, kept + "\n")
                 announce = True
             if announce:
@@ -84,12 +115,13 @@ class Admin:
         backups = world.backups()
         newest = max((os.path.getmtime(world.backup_path(name)) for name in backups), default=None)
         disk = shutil.disk_usage(world.folder)
+        link = self.links("CODE")
         return {
             "world": world.data["name"], "ready": status is not None, "game": status, "restarts": supervisor.restarts,
             "uptime": supervisor.uptime(), "stand_in": not app.settings["game"]["binary"],
             "online": app.gateway.online(), "settings": world.settings, "homes": HOMES,
             "restart_needed": self.restart_needed(),
-            "public_address": app.settings["public_address"], "link": self.link("CODE"),
+            "public_address": app.settings["public_address"], **link,
             "wake_url": app.settings["wake"]["url"], "idle_minutes": app.settings["idle"]["minutes"],
             "tls": app.settings["tls"], "fingerprint": app.fingerprint,
             "certificate_expires": tls.expires(world.folder) if app.settings["tls"] else "",
@@ -167,13 +199,15 @@ class Admin:
         if match == ("GET", "backups", 1):
             return 200, {"backups": world.backups()}
         if match == ("POST", "claim", 1):
-            link = self.claim()
-            return (200, {"link": link}) if link else (400, {"error": "This world already has an owner"})
+            links = self.claim_links()
+            return (200, links) if links else (400, {"error": "This world already has an owner"})
+        if match == ("GET", "world-link", 1):
+            return 200, self.links()
         if match == ("POST", "invites", 1):
             code, number = world.invite(body.get("name", ""), body.get("role", "member"), home,
                                         body.get("uses", 1), body.get("hours", 168), body.get("member"),
                                         body.get("device") is True)
-            return 200, {"code": code, "id": number, "link": self.link(code)}
+            return 200, {"code": code, "id": number, **self.links(code)}
         if match == ("DELETE", "invites", 2):
             world.revoke(parts[1])
             return 200, {}

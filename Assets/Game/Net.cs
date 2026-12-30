@@ -103,7 +103,7 @@ namespace OpenTown
             hello = target.save ?? "";
             lastState = Time.unscaledTime;
             brought = hello.Length > 0 ? JsonUtility.FromJson<CharacterSave>(hello)?.Id : null;
-            var address = target.address.Trim();
+            var address = Worlds.Expand(target.address);
             var world = address.StartsWith(Worlds.Scheme, StringComparison.OrdinalIgnoreCase);
             if (world && !Plan(address)) return;
             var (host, port) = world ? (door.host, door.port) : (address, Port);
@@ -121,6 +121,7 @@ namespace OpenTown
         readonly Identity signed;
         (string host, int port, string pin, string invite, bool tls) door;
         World known;
+        string renamed;
         (string wake, string key, string at) extras;
         bool fresh, safe, welcomed, keeps = true, announce, byGameCenter;
         System.Threading.Tasks.Task<(TcpClient socket, Stream secure)> connecting;
@@ -194,6 +195,10 @@ namespace OpenTown
             (In.wake, In.key) = extras.wake is { Length: > 0 } ? (extras.wake, extras.key) : (known?.wake ?? "", known?.key ?? "");
             // An invite stands in for an older token, which stays home.
             if (!fresh && safe) (In.playerId, In.token) = (known?.playerId ?? "", known?.token ?? "");
+            // The same certificate under another name is the same server: a world first met by its long link and
+            // now by its short one keeps the token it gave this device.
+            if (!fresh && safe && In.token.Length == 0 && shown is { Length: > 0 } && Worlds.All.Find(other => other.fingerprint == shown && other.address != key && other.token is { Length: > 0 }) is { } same)
+                (In.playerId, In.token, renamed) = (same.playerId, same.token, same.address);
             // A server met for the first time is remembered at once, so its certificate is the one expected next time.
             if (known == null && door.tls) Worlds.Remember(In);
             link = new Link(socket, secure);
@@ -550,6 +555,7 @@ namespace OpenTown
                         // A spent code must not ride along on a later join.
                         (game.InviteCode, game.ServerAddress) = ("", game.ServerAddress.Contains("invite=") ? In.address : game.ServerAddress);
                         if (token.Length > 0) In.token = token;
+                        if (renamed != null) Worlds.Forget(renamed);
                         Worlds.Remember(In);
                         // Only a world that leaves characters with their players may write this device's save.
                         (Standing, keeps) = (role, mode == "bring");
@@ -572,7 +578,9 @@ namespace OpenTown
                     if (kind == RosterMessage)
                     {
                         // Nothing in it means this player no longer helps run the world.
+                        var before = Board;
                         Board = reader.ReadString() is { Length: > 0 } text ? JsonUtility.FromJson<Roster>(text) : null;
+                        if (before == null && Board != null) Debug.Log("This device helps run the world");
                         if (Board == null) Requests.Clear();
                         // A promotion or demotion while playing shows here first.
                         Standing = Board?.members.Find(member => member.you)?.role ?? (Board == null && Standing is "owner" or "admin" ? "member" : Standing);

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -12,7 +13,7 @@ namespace OpenTown
         [Serializable]
         class Answer
         {
-            public string state = "", host = "", message = "";
+            public string state = "", host = "", message = "", fp = "";
             public int port, retry;
         }
 
@@ -26,6 +27,8 @@ namespace OpenTown
         /// "starting", "ready" or "failed"; with it, where the world is, or why it isn't.
         public string State { get; private set; } = "starting";
         public (string host, int port) At { get; private set; }
+        /// The world's certificate, as the wake address reports it: what a device that has never met the world pins.
+        public string Pin { get; private set; } = "";
         public string Problem { get; private set; } = "";
         public float Waited => Time.unscaledTime - began;
 
@@ -54,7 +57,7 @@ namespace OpenTown
                     // Not an answer at all: a wrong address, or something in between.
                 }
                 var retry = Mathf.Clamp(answer?.retry ?? 0, 1, 30);
-                if (answer?.state == "ready" && answer.host.Length > 0 && answer.port is > 0 and < 65536) (State, At) = ("ready", (answer.host, answer.port));
+                if (answer?.state == "ready" && answer.host.Length > 0 && answer.port is > 0 and < 65536) (State, At, Pin) = ("ready", (answer.host, answer.port), answer.fp is { Length: 64 } print && print.All(Uri.IsHexDigit) ? print.ToLowerInvariant() : "");
                 else if (answer?.state is "starting" or "asleep") askAt = Time.unscaledTime + (answer.retry > 0 ? retry : 3);
                 // An answer that isn't the wake address's own (whatever stands in front of it is busy) is asked for again.
                 else if (answer?.state is not "failed" && status is not (0 or 401)) askAt = Time.unscaledTime + 5;

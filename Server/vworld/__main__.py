@@ -41,6 +41,7 @@ def parser():
         arg("--home", type=int, help="1 to 4"), arg("--uses", type=int, default=1), arg("--hours", type=float, default=168),
         arg("--for", dest="member", help="give this existing member a code for another device"))
     add("claim", "print the link that makes its first user the owner, while there is none")
+    add("world-link", "print the world's link with no invite, for Game Center players to ask to join with")
     add("invites", "invite codes not yet used up")
     add("revoke", "cancel an invite", arg("invite"))
     add("role", "change a member's role", player, arg("role", choices=ROLES))
@@ -76,7 +77,7 @@ def request(args):
         return "POST", f"/v1/members/{quote(args.player)}/link", {"request": args.request}
     if name == "unblock":
         return "DELETE", "/v1/blocks", {"game_center": args.game_center}
-    if name in ("status", "members", "invites", "requests", "backups", "audit"):
+    if name in ("status", "members", "invites", "requests", "backups", "audit", "world-link"):
         return "GET", f"/v1/{name}", None
     if name == "invite":
         return "POST", "/v1/invites", {k: getattr(args, k) for k in ("name", "role", "home", "uses", "hours", "member")}

@@ -12,7 +12,7 @@ from .admin import Admin
 from .audit import Audit
 from .gateway import Gateway
 from .log import log
-from .store import Refused, World
+from .store import ALPHABET, Refused, World
 from .supervisor import Supervisor
 from .ui import Pages
 
@@ -35,15 +35,28 @@ def admin_token(folder, environment=None, create=True):
     return token
 
 
-def wake_key(settings, environment=None):
-    """From the settings or VWORLD_WAKE_KEY, else a file named by VWORLD_WAKE_KEY_FILE."""
+def wake_secret(settings, name, variable, environment=None):
+    """From the settings or their environment variable, else a file named by `variable`."""
     environment = os.environ if environment is None else environment
-    key = settings["wake"]["key"].strip()
-    path = environment.get("VWORLD_WAKE_KEY_FILE")
-    if not key and path:
+    secret = settings["wake"][name].strip()
+    path = environment.get(variable)
+    if not secret and path:
         with open(path, encoding="utf-8") as file:
-            key = file.read().strip()
-    return key
+            secret = file.read().strip()
+    return secret
+
+
+def wake_key(settings, environment=None):
+    return wake_secret(settings, "key", "VWORLD_WAKE_KEY_FILE", environment)
+
+
+def join_code(settings, environment=None):
+    """The join code as it is compared, empty if none is set; refuses one the wake endpoint would not take."""
+    given = wake_secret(settings, "join_code", "VWORLD_JOIN_CODE_FILE", environment)
+    code = given.replace("-", "").replace(" ", "").upper()
+    if given and (len(code) != 12 or set(code) - set(ALPHABET)):
+        raise SystemExit(f"The join code must be 12 characters of {ALPHABET}")
+    return code
 
 
 def private_folder(path):
@@ -91,6 +104,9 @@ class App:
             settings["wake"]["key"] = wake_key(settings)
             if len(settings["wake"]["key"]) < 16:
                 raise SystemExit("wake.url is set but the wake key is missing or shorter than 16 characters")
+        settings["wake"]["join_code"] = join_code(settings)
+        if bool(settings["wake"]["link"]) != bool(settings["wake"]["join_code"]):
+            log("short_links_off", "warning", note="Short links need both wake.link and the join code")
         private_folder(settings["run_dir"])
         self.supervisor = Supervisor(settings, self.world)
         # For the CLI, whose shell (`ecs execute-command`, say) may not inherit the server's environment.

@@ -18,6 +18,13 @@ Parameters:
     Default: 2
     MinValue: 0
     Description: "On demand: reserved concurrency of the wake function; 0 reserves none (for accounts whose limit is too low)"
+  DomainName:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^([a-z0-9-]+\\.)+[a-z]{2,}$"
+    Description: "On demand, us-east-1: a name for short links, for example play.example.com; empty makes none"
+  HostedZoneId: { Type: String, Default: "", Description: The Route 53 zone DomainName is in }
+  AppleAppIds: { Type: String, Default: "", Description: "For universal links: TEAMID.bundle.id, comma separated" }
   VpcId: { Type: "AWS::EC2::VPC::Id" }
   PublicSubnetA: { Type: "AWS::EC2::Subnet::Id" }
   PublicSubnetB: { Type: "AWS::EC2::Subnet::Id", Description: In another availability zone }
@@ -64,6 +71,15 @@ Parameters:
   AdminUsers: { Type: String, Default: "", Description: "Emails allowed in, comma separated; empty allows the whole pool" }
 
 Rules:
+  DomainNeedsItsSettings:
+    RuleCondition: !Not [!Equals [!Ref DomainName, ""]]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref HostedZoneId, ""]]
+        AssertDescription: HostedZoneId is required with DomainName
+      - Assert: !Equals [!Ref Mode, on-demand]
+        AssertDescription: DomainName is only for on-demand mode
+      - Assert: !Equals [!Ref "AWS::Region", us-east-1]
+        AssertDescription: CloudFront takes its certificate from us-east-1, so deploy the stack there
   OnDemandHasNoAdminBalancer:
     RuleCondition: !Equals [!Ref Mode, on-demand]
     Assertions:
@@ -88,6 +104,7 @@ Rules:
 Conditions:
   OnDemand: !Equals [!Ref Mode, on-demand]
   AlwaysOn: !Not [!Condition OnDemand]
+  HasDomain: !And [!Condition OnDemand, !Not [!Equals [!Ref DomainName, ""]], !Not [!Equals [!Ref HostedZoneId, ""]]]
   ReserveWake: !And [!Condition OnDemand, !Not [!Equals [!Ref WakeConcurrency, "0"]]]
   HasAdmin: !Not [!Equals [!Ref AdminCertificateArn, ""]]
   HasAdminUsers: !And [!Condition HasAdmin, !Not [!Equals [!Ref AdminUsers, ""]]]
@@ -348,6 +365,10 @@ Resources:
                 - OnDemand
                 - { Effect: Allow, Action: "secretsmanager:GetSecretValue", Resource: !Ref WakeKey }
                 - !Ref AWS::NoValue
+              - !If
+                - HasDomain
+                - { Effect: Allow, Action: "secretsmanager:GetSecretValue", Resource: !Ref JoinCode }
+                - !Ref AWS::NoValue
 
   TaskRole:
     Type: AWS::IAM::Role
@@ -435,6 +456,7 @@ Resources:
             - !If [OnDemand, { Name: VWORLD_IDLE_MINUTES, Value: !Ref IdleMinutes }, !Ref AWS::NoValue]
             - !If [OnDemand, { Name: VWORLD_IDLE_WAKE_MINUTES, Value: !Ref IdleWakeMinutes }, !Ref AWS::NoValue]
             - !If [OnDemand, { Name: VWORLD_WAKE_URL, Value: !GetAtt WakeUrl.FunctionUrl }, !Ref AWS::NoValue]
+            - !If [HasDomain, { Name: VWORLD_LINK_BASE, Value: !Sub "https://${DomainName}/j/" }, !Ref AWS::NoValue]
             - !If [HasGameCenter, { Name: VWORLD_GAME_CENTER_BUNDLE_IDS, Value: !Ref GameCenterBundleIds }, !Ref AWS::NoValue]
             - !If [HasAdmin, { Name: VWORLD_UI_HOST, Value: 0.0.0.0 }, !Ref AWS::NoValue]
             - !If [HasAdmin, { Name: VWORLD_UI_ALLOW_REMOTE, Value: "on" }, !Ref AWS::NoValue]
@@ -446,6 +468,7 @@ Resources:
           Secrets:
             - { Name: VWORLD_ADMIN_TOKEN, ValueFrom: !Ref AdminToken }
             - !If [OnDemand, { Name: VWORLD_WAKE_KEY, ValueFrom: !Ref WakeKey }, !Ref AWS::NoValue]
+            - !If [HasDomain, { Name: VWORLD_JOIN_CODE, ValueFrom: !Ref JoinCode }, !Ref AWS::NoValue]
           MountPoints:
             - { SourceVolume: data, ContainerPath: /data }
             - { SourceVolume: run, ContainerPath: /run/vworld }
@@ -537,6 +560,14 @@ Resources:
       Description: OpenTown wake key, carried in the world's links
       GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
 
+  JoinCode:
+    Type: AWS::SecretsManager::Secret
+    Condition: HasDomain
+    Properties:
+      Description: OpenTown join code, carried in the world's short links
+      # 12 of ABCDEFGHJKLMNPQRSTUVWXYZ23456789.
+      GenerateSecretString: { PasswordLength: 12, ExcludeLowercase: true, ExcludePunctuation: true, ExcludeCharacters: IO01, RequireEachIncludedType: false }
+
   WakeLogs:
     Type: AWS::Logs::LogGroup
     Condition: OnDemand
@@ -569,6 +600,10 @@ Resources:
                 Action: "ecs:DescribeTasks"
                 Resource: !Sub "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task/${Cluster}/*"
               - { Effect: Allow, Action: "secretsmanager:GetSecretValue", Resource: !Ref WakeKey }
+              - !If
+                - HasDomain
+                - { Effect: Allow, Action: "secretsmanager:GetSecretValue", Resource: !Ref JoinCode }
+                - !Ref AWS::NoValue
               - { Effect: Allow, Action: ["logs:CreateLogStream", "logs:PutLogEvents"], Resource: !GetAtt WakeLogs.Arn }
 
   WakeFunction:
@@ -592,6 +627,9 @@ Resources:
           KEY_SECRET: !Ref WakeKey
           PLAY_PORT: "47600"
           STARTS_PER_HOUR: !Ref StartsPerHour
+          CODE_SECRET: !If [HasDomain, !Ref JoinCode, !Ref "AWS::NoValue"]
+          DOMAIN: !If [HasDomain, !Ref DomainName, !Ref "AWS::NoValue"]
+          APPLE_APP_IDS: !If [HasDomain, !Ref AppleAppIds, !Ref "AWS::NoValue"]
       # A copy of wake.py; tests/test_wake.py holds them together.
       Code:
         ZipFile: |
@@ -599,9 +637,13 @@ Resources:
           import base64
           import hashlib
           import hmac
+          import html
           import json
           import os
+          import socket
+          import ssl
           import time
+          from urllib.parse import unquote
 
           POLL = 5
           # How long a failed start is reported before another wake tries again.
@@ -610,6 +652,55 @@ Resources:
           STARTUP = 180
           STOPPED = ("DEPROVISIONING", "STOPPED", "DELETED")
           STOPPING = ("DEACTIVATING", "STOPPING")
+          # A world's join code, which short links carry: no I, O, 0 or 1.
+          ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+          PROBE_SECONDS = 2
+          # CloudFront adds this, so only then are the domain's pages served. The function URL answers as ever.
+          VIA_DOMAIN = "x-opentown-domain"
+          ASSOCIATION = "/.well-known/apple-app-site-association"
+          # Both are constants, so the policy can name them by hash. The part after # stays in the browser.
+          SCRIPT = 'document.getElementById("open").onclick = function () { location.href = this.dataset.link + location.hash; };'
+          STYLE = ("body { font: 18px/1.5 system-ui, sans-serif; max-width: 30em; margin: 3em auto; padding: 0 1em; text-align: center; } "
+                   "button { font: inherit; padding: .8em 1.6em; }")
+          PAGE = """<!doctype html>
+          <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Open in OpenTown</title><style>%s</style></head>
+          <body><h1>Open in OpenTown</h1>
+          <p><button id="open" type="button" data-link="%s">Open in OpenTown</button></p>
+          <p>Nothing happens? Install the game, or copy this page's whole address and use "Paste a link" in the game menu.</p>
+          <script>%s</script></body></html>
+          """
+
+
+          def hashed(text):
+              return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode()).digest()).decode() + "'"
+
+
+          SECURITY = {"content-security-policy": f"default-src 'none'; script-src {hashed(SCRIPT)}; style-src {hashed(STYLE)}; "
+                                                 "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+                      "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "no-store"}
+
+
+          def join_code(text):
+              """A join code as it is compared, or empty if the text isn't one."""
+              code = text.replace("-", "").replace(" ", "").upper()
+              return code if len(code) == 12 and set(code) <= set(ALPHABET) else ""
+
+
+          def fingerprint(host, port, timeout=PROBE_SECONDS):
+              """SHA-256 of the certificate at that address, as the game pins it; None if it can't be had."""
+              # The world signs its own certificate, so there is no chain to check: the address is from EC2.
+              context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+              context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+              try:
+                  with socket.create_connection((host, port), timeout) as plain, context.wrap_socket(plain) as secured:
+                      return hashlib.sha256(secured.getpeercert(binary_form=True)).hexdigest()
+              except OSError:
+                  return None
+
+
+          def page(status, kind, body):
+              return {"statusCode": status, "headers": {"content-type": kind, **SECURITY}, "body": body}
 
 
           def answer(status, state, **more):
@@ -639,12 +730,16 @@ Resources:
 
 
           class Waker:
-              def __init__(self, ecs, ec2, secrets, settings, clock=time.time):
+              def __init__(self, ecs, ec2, secrets, settings, clock=time.time, probe=fingerprint):
                   self.ecs, self.ec2, self.secrets = ecs, ec2, secrets
-                  self.settings, self.clock = settings, clock
-                  self.key = None
+                  self.settings, self.clock, self.probe = settings, clock, probe
+                  self.key, self.code = None, ""
 
               def __call__(self, event):
+                  if self.settings.get("DOMAIN") and VIA_DOMAIN in (event.get("headers") or {}):
+                      method, path = event["requestContext"]["http"]["method"], event.get("rawPath", "")
+                      if (method, path) != ("POST", "/w"):
+                          return self.web(method, path)
                   try:
                       status, body = self.respond(event)
                   except Exception as problem:  # the caller is always owed an answer in the contract's shape
@@ -653,11 +748,36 @@ Resources:
                   return {"statusCode": status, "headers": {"content-type": "application/json", "cache-control": "no-store"},
                           "body": json.dumps(body)}
 
-              def respond(self, event):
+              def web(self, method, path):
+                  """What a browser, or Apple, is given at the domain. No secret is read or checked here."""
+                  apps = [name.strip() for name in self.settings.get("APPLE_APP_IDS", "").split(",") if name.strip()]
+                  if method == "GET" and path == ASSOCIATION and apps:
+                      details = [{"appIDs": apps, "components": [{"/": "/j/*"}]}]
+                      return page(200, "application/json", json.dumps({"applinks": {"details": details}}))
+                  code = join_code(unquote(path[3:])) if method == "GET" and path.startswith("/j/") else ""
+                  if code:
+                      link = f"opentown://{self.settings['DOMAIN']}/j/{code[:4]}-{code[4:8]}-{code[8:]}"
+                      return page(200, "text/html; charset=utf-8", PAGE % (STYLE, html.escape(link), SCRIPT))
+                  return page(404, "text/plain; charset=utf-8", "Not found")
+
+              def secret(self, name):
+                  return self.secrets.get_secret_value(SecretId=self.settings[name])["SecretString"]
+
+              def authorised(self, header):
                   if self.key is None:
-                      self.key = self.secrets.get_secret_value(SecretId=self.settings["KEY_SECRET"])["SecretString"]
-                  given = (event.get("headers") or {}).get("authorization", "")
-                  if not hmac.compare_digest(given.encode(), f"Bearer {self.key}".encode()):
+                      if self.settings.get("CODE_SECRET"):
+                          self.code = join_code(self.secret("CODE_SECRET"))
+                          if not self.code:
+                              print(json.dumps({"event": "join_code_unusable"}))
+                      self.key = self.secret("KEY_SECRET")
+                  given = header[7:] if header.startswith("Bearer ") else ""
+                  # Both are always compared, so the time taken doesn't say which was close.
+                  as_key = hmac.compare_digest(given.encode(), self.key.encode())
+                  as_code = hmac.compare_digest(join_code(given).encode(), self.code.encode())
+                  return as_key or (as_code and self.code != "")
+
+              def respond(self, event):
+                  if not self.authorised((event.get("headers") or {}).get("authorization", "")):
                       return failed(401, "This link can't wake the world; ask its owner for a new one")
                   try:
                       if event["requestContext"]["http"]["method"] != "POST":
@@ -697,7 +817,9 @@ Resources:
                   address = found[0].get("Association", {}).get("PublicIp") if found else None
                   if not address:
                       return failed(500, "The world has no public address; tell its owner")
-                  return answer(200, "ready", host=address, port=int(self.settings["PLAY_PORT"]))
+                  port = int(self.settings["PLAY_PORT"])
+                  pin = self.probe(address, port)
+                  return answer(200, "ready", host=address, port=port, **({"fp": pin} if pin else {}))
 
               def tasks(self):
                   """Every task ECS still knows of: those running, and those stopped in the last hour or so."""
@@ -771,12 +893,71 @@ Resources:
     DependsOn: [Task, MountA, MountB, TaskPolicy, TaskToStorage]
     Properties: { FunctionName: !Ref WakeFunction, Action: "lambda:InvokeFunction", Principal: "*", InvokedViaFunctionUrl: true }
 
+  # ---- The domain: CloudFront in front of the wake function's URL, which stays public for long links ----
+
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Condition: HasDomain
+    Properties:
+      DomainName: !Ref DomainName
+      ValidationMethod: DNS
+      DomainValidationOptions: [{ DomainName: !Ref DomainName, HostedZoneId: !Ref HostedZoneId }]
+
+  # No origin access control: it would sign over the Authorization header, and long links call the URL itself.
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Condition: HasDomain
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub "OpenTown ${AWS::StackName}"
+        Aliases: [!Ref DomainName]
+        PriceClass: PriceClass_100
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        ViewerCertificate: { AcmCertificateArn: !Ref Certificate, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021 }
+        Origins:
+          - Id: wake
+            DomainName: !Select [2, !Split ["/", !GetAtt WakeUrl.FunctionUrl]]
+            CustomOriginConfig: { OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2] }
+            OriginCustomHeaders: [{ HeaderName: x-opentown-domain, HeaderValue: "1" }]
+        DefaultCacheBehavior:
+          TargetOriginId: wake
+          ViewerProtocolPolicy: https-only
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          # AWS's managed policies: CachingDisabled, and AllViewerExceptHostHeader (Authorization, query and body go on).
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+
+  # Z2FDTNDATAQYW2 is the zone AWS gives every CloudFront alias.
+  DomainA:
+    Type: AWS::Route53::RecordSet
+    Condition: HasDomain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: A
+      AliasTarget: { DNSName: !GetAtt Distribution.DomainName, HostedZoneId: Z2FDTNDATAQYW2 }
+
+  DomainAAAA:
+    Type: AWS::Route53::RecordSet
+    Condition: HasDomain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: AAAA
+      AliasTarget: { DNSName: !GetAtt Distribution.DomainName, HostedZoneId: Z2FDTNDATAQYW2 }
+
 Outputs:
   Address: { Condition: AlwaysOn, Value: !Sub "${Balancer.DNSName}:47600" }
   Cluster: { Value: !Ref Cluster }
   Service: { Condition: AlwaysOn, Value: !GetAtt Service.Name }
   WakeUrl: { Condition: OnDemand, Value: !GetAtt WakeUrl.FunctionUrl }
   WakeKeySecret: { Condition: OnDemand, Value: !Ref WakeKey }
+  ShortLinkBase: { Condition: HasDomain, Value: !Sub "https://${DomainName}/j/" }
+  DomainWakeUrl: { Condition: HasDomain, Value: !Sub "https://${DomainName}/w" }
+  DistributionDomain: { Condition: HasDomain, Value: !GetAtt Distribution.DomainName }
+  JoinCodeSecret: { Condition: HasDomain, Value: !Ref JoinCode }
   FirstOwner:
     Condition: OnDemand
     Value: Wake the world with curl, then run `vworld claim` in it with ecs execute-command (runbook section 4)

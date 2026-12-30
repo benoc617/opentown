@@ -308,6 +308,94 @@ To check a ready world without the game, make an invite (`vworld invite Probe`),
 python3 -m vworld.probe "opentown://HOST:47600/?fp=FINGERPRINT" --invite CODE
 ```
 
+#### Short links on a domain
+
+All **[unverified]** and **[owner]**. Without this nothing changes: links, resources and commands are as
+above. The design is `docs/vworld.md`, section 10, "Short links".
+
+You need:
+
+- on-demand mode, with the stack in **us-east-1** (CloudFront takes certificates only from there; the
+  template refuses elsewhere, so a stack in another region has to be rebuilt there, world and all);
+- a Route 53 hosted zone for the name, with the domain's registrar pointing at its name servers, and no
+  `A` or `AAAA` record already at the name;
+- rights to make ACM certificates, CloudFront distributions and records in that zone;
+- an image built from a version of the server that knows short links (sections 2 and 3). An older one
+  goes on writing long links.
+
+1. Find the zone's id (the part after `/hostedzone/`):
+
+```bash
+aws route53 list-hosted-zones-by-name --dns-name example.com --query "HostedZones[0].Id" --output text
+```
+
+2. Deploy, new or over an existing on-demand stack. `make -C Server domain-commands` prints this too. Leave
+   out `AppleAppIds` if the game has no associated-domains entitlement.
+
+```bash
+aws cloudformation deploy --region us-east-1 --stack-name opentown-world --template-file Server/deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides Mode=on-demand VpcId=VPC_ID PublicSubnetA=SUBNET_A PublicSubnetB=SUBNET_B Image=ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/opentown-vworld:VERSION DomainName=play.example.com HostedZoneId=<HOSTED_ZONE_ID> "AppleAppIds=<TEAM_ID>.com.example.opentown"
+```
+
+The stack waits while ACM validates the certificate: CloudFormation puts a `CNAME` in the zone and ACM
+looks it up in public DNS. That usually takes minutes, sometimes half an hour or more. It never finishes if
+the registrar does not point at the zone, or a `CAA` record bars Amazon. CloudFront then takes several
+minutes more.
+
+3. If a task is running, stop it (below), so the next one gets the new settings. Get the outputs:
+
+```bash
+aws cloudformation describe-stacks --region us-east-1 --stack-name opentown-world --query "Stacks[0].Outputs" --output table
+```
+
+4. Check the association file: 200, `content-type: application/json`, your app ids, no redirect. Without
+   `AppleAppIds` it is 404. Apple's devices fetch it through Apple's cache, so a change takes a while.
+
+```bash
+curl -i https://play.example.com/.well-known/apple-app-site-association
+```
+
+5. Read the join code (its secret is the `JoinCodeSecret` output):
+
+```bash
+JOIN_CODE="$(aws secretsmanager get-secret-value --region us-east-1 --secret-id JOIN_CODE_SECRET --query SecretString --output text)"
+```
+
+6. Wake by the domain, and repeat until `ready`. The answer should have `fp`; without it, check that
+   `PlayerCidr` lets the function reach the play port.
+
+```bash
+curl -sS -X POST -H "Authorization: Bearer $JOIN_CODE" -H "Content-Type: application/json" -d '{"v": 1, "wake": true}' https://play.example.com/w
+```
+
+7. Get the links from the running task, as above: `vworld claim` for the owner's (both forms), `vworld
+   world-link` for the one without an invite. Older builds of the game need `long_link`.
+
+A long link issued before still works, and the claim link keeps its code.
+
+**Rebuilding the stack** makes a new join code, so save the old one first (step 5) and put it into the new
+stack's `JoinCodeSecret` with the second command below; short links then work again, given the same domain
+and the world restored. Long links name the old function URL and are lost.
+
+**To drop the domain**, deploy with `DomainName=`. Short links stop working, and the join code is deleted.
+
+#### Replace a leaked join code
+
+Every short link changes; long links are unaffected. An unused claim link gets a new code.
+
+Put a new code in the secret:
+
+```bash
+aws secretsmanager put-secret-value --region us-east-1 --secret-id JOIN_CODE_SECRET --secret-string "$(aws secretsmanager get-random-password --region us-east-1 --password-length 12 --exclude-lowercase --exclude-punctuation --exclude-characters IO01 --no-require-each-included-type --query RandomPassword --output text)"
+```
+
+To put a saved code back instead:
+
+```bash
+aws secretsmanager put-secret-value --region us-east-1 --secret-id JOIN_CODE_SECRET --secret-string SAVED_CODE
+```
+
+Then make the function start afresh and stop any running task, as for the wake key (below).
+
 #### Pages, backups and upgrades
 
 The pages and CLI need a running task: wake the world, then forward the port as above. Reading the
@@ -327,7 +415,7 @@ aws ecs stop-task --region REGION --cluster CLUSTER --task TASK_ID
 
 #### Replace a leaked wake key
 
-Every link changes: send new ones.
+Every long link changes: send new ones. Short links are unaffected.
 
 ```bash
 aws secretsmanager put-secret-value --region REGION --secret-id WAKE_KEY_SECRET --secret-string "$(openssl rand -hex 24)"
@@ -353,7 +441,8 @@ delete the stack at once so nobody starts another. Then follow section 14.
 #### Checked so far
 
 **[verified]** on a Mac with the stand-in and fake AWS clients (`make -C Server test`): stopping when
-empty, the links, and the wake function's answers. The template passes `cfn-lint`, and with default
+empty, both forms of link, and the wake function's answers, pages and reading of a certificate over
+loopback. The template passes `cfn-lint`, and with default
 parameters resolves to the same resources as before. Nothing here has run on AWS. Only a deployment can
 show:
 
@@ -365,7 +454,10 @@ show:
 - that the task stays stopped after the server exits, and the copier gets its last run;
 - that `execute-command` and port forwarding work on a task started this way;
 - that EFS releases the world's lock soon enough after a crash;
-- that players reach the task's address, and the server sees their own addresses.
+- that players reach the task's address, and the server sees their own addresses;
+- with a domain: that the certificate validates, that CloudFront passes `Authorization` and the body to the
+  function URL, that the alias records resolve, that the function reads the fingerprint from the task, and
+  that a phone opens the link.
 
 ## 5. Deploy on EKS
 
@@ -729,6 +821,9 @@ Then, for each member:
 3. They join with the new link. Its invite makes the game take the link's fingerprint in place of
    the one it remembered; without a new link the game refuses the server. **[verified]** for the
    refusal; the new-link path is covered only by reading the code.
+
+A short link carries no fingerprint, so it may not replace a remembered one: if a device is still refused,
+forget the world in its game menu, then join with the new link. **[unverified]**
 
 ## 12. Logs
 

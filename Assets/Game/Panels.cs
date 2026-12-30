@@ -338,7 +338,7 @@ namespace OpenTown
                     {
                         Label = "World server", // Shown short: what matters is whose world it is, and whether the link came through whole.
                         Value = (game.ServerAddress.Length > 60 ? game.ServerAddress[..40] + "… " + (Worlds.Extras(game.ServerAddress).key.Length > 0 ? "(sleeps when empty)" : "") : game.ServerAddress.Length > 0 ? game.ServerAddress : "none") + (player.Typing ? "_" : ""),
-                        Hint = "For playing over the internet: a world server's address, or the invite link you were sent",
+                        Hint = "For playing over the internet: the link you were sent, or a world server's address",
                         // A link to a world that sleeps carries its wake address and key as well: some 300 characters.
                         Pick = () => player.Edit("World server", () => game.ServerAddress, typed => game.ServerAddress = typed, 600),
                     });
@@ -347,9 +347,10 @@ namespace OpenTown
                     rows.Add(new Row
                     {
                         Label = "Paste a link", Hint = "Use a world server link you have copied from a message",
-                        Pick = () => game.ServerAddress = UnityEngine.GUIUtility.systemCopyBuffer is { Length: < 600 } copied && Worlds.Parse(copied) != null ? copied.Trim() : game.ServerAddress,
+                        Pick = () => game.ServerAddress = UnityEngine.GUIUtility.systemCopyBuffer is { Length: < 600 } copied && Worlds.Parse(Worlds.Expand(copied)) != null ? copied.Trim() : game.ServerAddress,
                     });
-                    if (Worlds.Parse(game.ServerAddress) is { } door)
+                    var address = Worlds.Expand(game.ServerAddress);
+                    if (Worlds.Parse(address) is { } door)
                     {
                         if (door.invite.Length == 0)
                             rows.Add(new Row
@@ -361,7 +362,7 @@ namespace OpenTown
                         rows.Add(new Row
                         {
                             Label = $"Join {door.host}", Hint = GameCenter.Available ? "Take this character into that world, or ask its owner to let you in. Game Center says who you are" : "Take this character into that world",
-                            Pick = () => game.JoinWorld(Worlds.Link($"{door.host}:{door.port}", door.invite.Length > 0 ? door.invite : game.InviteCode, door.pin, door.tls, Worlds.Extras(game.ServerAddress).wake, Worlds.Extras(game.ServerAddress).key)),
+                            Pick = () => game.JoinWorld(Worlds.Link($"{door.host}:{door.port}", door.invite.Length > 0 ? door.invite : game.InviteCode, door.pin, door.tls, Worlds.Extras(address).wake, Worlds.Extras(address).key)),
                         });
                     }
                     rows.Add(new Row { Label = "Display", Value = $"{UnityEngine.Mathf.RoundToInt(game.HudOpacity * 100)}% solid", Hint = "How see-through the health, map, prompts and buttons are drawn", Change = by => game.HudOpacity += by * 0.1f });

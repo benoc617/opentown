@@ -125,9 +125,26 @@ namespace OpenTown
                 wake.Length > 0 ? $"wake={Uri.EscapeDataString(wake)}" : null, key.Length > 0 ? $"key={Uri.EscapeDataString(key)}" : null, at.Length > 0 ? $"at={at}" : null,
             }.Where(part => part != null));
 
+        /// A short link, `https://<domain>/j/<code>` with an invite after `#` if there is one, written out in full:
+        /// the domain names the world, `https://<domain>/w` wakes it, and the code is the key for that. The same
+        /// with `opentown://` in front is what a web page hands the game. Anything else comes back as it was.
+        public static string Expand(string text)
+        {
+            text = (text ?? "").Trim();
+            var rest = text.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? text[8..] : text.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase) ? text[Scheme.Length..] : null;
+            if (rest == null) return text;
+            var (path, invite) = rest.IndexOf('#') is var mark and >= 0 ? (rest[..mark], rest[(mark + 1)..]) : (rest, "");
+            var parts = path.Split('/');
+            bool Plain(string word, string also) => word.Length is > 0 and <= 128 && word.All(letter => letter < 128 && (char.IsLetterOrDigit(letter) || also.Contains(letter)));
+            if (parts.Length != 3 || parts[1] != "j" || !Plain(parts[0], ".-") || !Plain(parts[2], "-") || (invite.Length > 0 && !Plain(invite, "-"))) return text;
+            var domain = parts[0].ToLowerInvariant();
+            return Link($"{domain}:{Session.DefaultPort}", invite, wake: $"https://{domain}/w", key: parts[2]);
+        }
+
         /// The same link with its invite taken out: what is left still says where the world is and how to wake it.
         public static string Uninvited(string text)
         {
+            text = Expand(text);
             if (Parse(text) is not { } door) return text;
             var (wake, key, _) = Extras(text);
             return Link($"{door.host}:{door.port}", "", door.pin, door.tls, wake, key);

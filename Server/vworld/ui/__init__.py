@@ -257,7 +257,8 @@ class Pages:
             code, reply = await self.app.operations.route(method, target, body, session["who"])
             if code == 200:
                 note = reply.get("note", "")
-                session["flash"] = (True, f"{done}. {note}" if note else f"{done}.", reply.get("link", ""))
+                session["flash"] = (True, f"{done}. {note}" if note else f"{done}.", reply.get("link", ""),
+                                    reply.get("long_link", ""))
             else:
                 session["flash"] = (False, reply.get("error", "Not done."), "")
         except web.NotFound:

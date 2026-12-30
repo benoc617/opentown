@@ -14,8 +14,9 @@ DEFAULTS = {
     # minutes: stop the server when nobody has played for this long (0: never). wake_minutes: the same, when
     # nobody has played since it started.
     "idle": {"minutes": 0, "wake_minutes": 5},
-    # The HTTPS endpoint that starts this world when it is stopped, and the key it asks for. Both go in every link.
-    "wake": {"url": "", "key": ""},
+    # url and key: the HTTPS endpoint that starts this world when it is stopped, and the key it asks for.
+    # link and join_code: the start of a short link (https://play.example.com/j/) and the code that follows it.
+    "wake": {"url": "", "key": "", "link": "", "join_code": ""},
     "tls": True,
     "listen": {"host": "0.0.0.0", "port": 47600},
     "health": {"host": "0.0.0.0", "port": 8080},
@@ -45,6 +46,8 @@ ENVIRONMENT = {
     "VWORLD_IDLE_WAKE_MINUTES": ("idle", "wake_minutes"),
     "VWORLD_WAKE_URL": ("wake", "url"),
     "VWORLD_WAKE_KEY": ("wake", "key"),
+    "VWORLD_LINK_BASE": ("wake", "link"),
+    "VWORLD_JOIN_CODE": ("wake", "join_code"),
     "VWORLD_GAME_BINARY": ("game", "binary"),
     "VWORLD_UI_HOST": ("ui", "host"),
     "VWORLD_UI_ALLOW_REMOTE": ("ui", "allow_remote"),
@@ -132,6 +135,10 @@ def _check(settings):
     url = settings["wake"]["url"]
     if url and (urlsplit(url).scheme != "https" or not urlsplit(url).hostname):
         raise ConfigError("wake.url must be an https URL")
+    link = settings["wake"]["link"]
+    if link and not (urlsplit(link).scheme == "https" and urlsplit(link).hostname and link.endswith("/")
+                     and "?" not in link and "#" not in link):
+        raise ConfigError("wake.link must be an https URL ending in /")
     ui = settings["ui"]
     try:
         for network in ui["trusted_proxies"]:

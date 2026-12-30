@@ -11,7 +11,9 @@ yet, so the container has only run the stand-in. Nothing has been run on AWS. Ga
 in for Apple's; it has not been tried with a real Game Center signature. The owner's link and managing
 from the game (section 7) are tested with the tests' own device; they have not been tried with the game.
 On-demand mode (section 10) is tested against the stand-in and fake AWS clients, and its template is
-linted; **its cold-start time has not been measured**.
+linted; **its cold-start time has not been measured**. Short links on a domain (section 10) are tested
+the same way; the CloudFront, certificate and DNS resources have only been linted, and no game build has
+opened a short link.
 
 ## 1. Goals and non-goals
 
@@ -106,6 +108,10 @@ of worlds and no lookup by name. An invite also comes as a link that carries the
 ```
 opentown://play.example.com:47600/?fp=<sha-256 of certificate>&invite=ABCDE-FGHJK
 ```
+
+The **world link** is the same without the invite, for a Game Center player who will ask to join
+(`vworld world-link`, and the overview page). A world with a domain writes short links instead
+(section 10).
 
 ### TLS
 
@@ -245,10 +251,13 @@ them a minute. A privileged owner or admin whose `Decide` was not acted on is se
 
 While no member is an owner, the server keeps a **claim link**: an invite for the role `owner`, for one
 use, that never expires. It is made at start, its full `opentown://` link is in `<data_dir>/claim.txt`
-(mode 0600), the overview page shows it and `vworld claim` prints it. Opened in the game on a device
+(mode 0600), the overview page shows it and `vworld claim` prints it. With short links (section 10) the
+file holds the short form, and `claim` and the page give both. Opened in the game on a device
 signed in to Game Center, it links the owner; the file then goes. The log says only that there is no
 owner and where to look, never the code. A new one is made if the certificate or public address
-changes, or a restore brings back a world without an owner. It is not listed with the other invites.
+changes (with short links: if the join code or domain changes), if `claim.txt` is deleted, or if a restore
+brings back a world without an owner. A claim link issued before a domain was added keeps its code. It is
+not listed with the other invites.
 
 Ownership is changed **only** from the pages, the admin API or the CLI. The one way a device becomes an
 owner is by presenting a code made there (the claim link, or an invite with the role `owner`).
@@ -443,7 +452,7 @@ could change something is written to the audit log with who did it: `api <addres
 
 | Page | Shows | Does |
 |---|---|---|
-| Overview | The claim link while there is no owner; world, address, link format, whether Game Center is on, how many wait, game state and uptime, protocol version, players, certificate, last backup, disk | |
+| Overview | The claim link while there is no owner; world, address, link format, the world link, whether Game Center is on, how many wait, game state and uptime, protocol version, players, certificate, last backup, disk | |
 | Players | Waiting to join; members with role, home, last seen, online; guests; address bans; blocked Game Center ids | Approve, link, decline, block, unblock; kick, ban, unban, set role and home, new code, sign out, unlink, remove |
 | Invites | Unused invites | Create (role, home, uses, expiry), revoke; the full link is shown once |
 | Settings | Name, access, character mode, capacity, walkers, drivers, map | Saves them; says when the game needs a restart |
@@ -490,6 +499,7 @@ the API on loopback with `Authorization: Bearer <admin token>`.
 | `unblock <game center id>` | `DELETE /v1/blocks` |
 | `invite [name] --role --home --uses --hours --for` | `POST /v1/invites` |
 | `claim` | `POST /v1/claim` |
+| `world-link` | `GET /v1/world-link` |
 | `invites`, `revoke <id>` | `GET /v1/invites`, `DELETE /v1/invites/<id>` |
 | `role`, `home`, `kick`, `ban`, `unban`, `unlink`, `signout <member>` | `POST /v1/members/<member>/<action>` |
 | `remove <member> --yes` | `DELETE /v1/members/<member>` |
@@ -527,7 +537,8 @@ settings (name, access, characters, capacity, traffic) live in `world.json`.
 | `VWORLD_BACKUP_HOURS` | How old the newest backup may get |
 | `VWORLD_IDLE_MINUTES` | Stop the server this long after the last player leaves; 0 (the default) never (section 10) |
 | `VWORLD_IDLE_WAKE_MINUTES` | The same when nobody has played since it started (5) |
-| `VWORLD_WAKE_URL`, `VWORLD_WAKE_KEY`, `VWORLD_WAKE_KEY_FILE` | The https URL that starts this world, and its key; both go into every link |
+| `VWORLD_WAKE_URL`, `VWORLD_WAKE_KEY`, `VWORLD_WAKE_KEY_FILE` | The https URL that starts this world, and its key; both go into every long link |
+| `VWORLD_LINK_BASE`, `VWORLD_JOIN_CODE`, `VWORLD_JOIN_CODE_FILE` | The start of a short link (`https://play.example.com/j/`) and the join code after it; with both, links are short (section 10) |
 
 ### Managing from the game
 
@@ -713,6 +724,7 @@ Billed while asleep:
 | Container image in ECR (size unmeasured; under 1 GB assumed) | under $0.10 |
 | Logs kept; S3 copies if turned on | under $0.05 |
 | Lambda, function URL, ECS cluster, security groups, load balancer | $0 (no calls, no balancer) |
+| With a domain: a third secret (the join code); CloudFront and its certificate | $0.40; $0 within the free 1 TB and 10 million requests |
 | **Total asleep** | **about $1** |
 
 Awake time is play, plus for each session the idle minutes after it (10) and the start before it
@@ -757,7 +769,8 @@ Anyone can implement this for their own host. The game knows nothing else about 
 
 **Request:** `POST <wake URL>` over HTTPS, with `Authorization: Bearer <key>`, `Content-Type:
 application/json` and the body `{"v": 1, "wake": true}`. `"wake": false` asks for the state and starts
-nothing.
+nothing. For a short link the URL is `https://<domain>/w` and the bearer is the join code; the wake key is
+taken there too.
 
 **Response:** JSON `{"v": 1, "state": S, …}`. Unknown fields are ignored by both sides.
 
@@ -765,7 +778,7 @@ nothing.
 |---|---|---|
 | `asleep` | | Stopped. Only when `wake` was false |
 | `starting` | `retry`: 1 to 30 | Asked to start, or still starting: ask again after that many seconds |
-| `ready` | `host`, `port` | A join to that address will be accepted now |
+| `ready` | `host`, `port`; optional `fp` | A join to that address will be accepted now. `fp` is the SHA-256 of the world's certificate (DER), lower-case hex |
 | `failed` | `message`: up to 200 characters a player can read; optional `retry` | It could not be woken |
 
 | HTTP status | When |
@@ -790,6 +803,43 @@ opentown://<name>:<port>/?fp=<hex>&invite=<code>&wake=<percent-encoded https URL
 `<name>:<port>` is only the world's identity on a device: `public_address` if set, else the wake URL's
 host and the play port. The game never connects to it when `wake` is there.
 
+### Short links
+
+With a domain, the same links read:
+
+```
+https://play.example.com/j/XXXX-XXXX-XXXX#ABCDE-FGHJK
+```
+
+`XXXX-XXXX-XXXX` is the world's **join code**: 12 characters of `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`
+(60 bits), a second secret beside the wake key. Wherever it is read, hyphens and spaces are dropped and it
+is upper-cased. After `#` is an invite or claim code, or nothing (the world link). A browser never sends
+that part to a server. The device takes the host and join code from the link, asks `POST https://<host>/w`,
+and gets the address and certificate fingerprint in the answer.
+
+vworld writes this form when `wake.link` and the join code are both set. The CLI, API and pages also give
+the long form (`long_link`), which older builds of the game need. A short link assumes TLS; it has no way
+to say `tls=off`.
+
+At the domain (CloudFront in front of the same function):
+
+| Request | Answer |
+|---|---|
+| `POST /w` | The wake contract |
+| `GET /j/<code>` | A page with one button, "Open in OpenTown", which goes to `opentown://<host>/j/<code>` plus the page's `#` part. It does not check that the code is this world's |
+| `GET /.well-known/apple-app-site-association` | With `AppleAppIds`: those apps may open `/j/*` as universal links. Otherwise 404 |
+| Anything else | 404 |
+
+The pages load nothing from elsewhere, allow only their own script and style by hash, and send
+`no-referrer`, `nosniff` and `no-store`. Universal links also need the associated-domains entitlement in
+the game's build; without it the button does the handing over.
+
+**Fingerprint.** To answer `ready`, the function opens TLS to the task's address on the play port, reads
+the certificate and hashes it (2 s at most, on every `ready`, so a replaced certificate shows at once). It
+needs no store, no new permission and no help from the task, and the address is the one EC2 gave. If
+`PlayerCidr` keeps the function out, `fp` is left out, each `ready` takes 2 s longer, and the game trusts
+the first certificate it sees, as for a typed address.
+
 ### On AWS
 
 `Server/deploy/ecs/stack.yaml` with `Mode=on-demand`. There is no load balancer, target group,
@@ -797,7 +847,7 @@ listener or service. The task's security group admits 47600 from `PlayerCidr`. T
 Lambda function URL (`deploy/ecs/wake.py`, copied inline into the template). Admin access stays on
 Session Manager; the template refuses the admin load balancer in this mode.
 
-The function keeps nothing of its own. Each call asks ECS for the family's tasks:
+The function keeps nothing of its own. Each wake call asks ECS for the family's tasks:
 
 | It finds | It answers |
 |---|---|
@@ -820,7 +870,39 @@ the second exit.
 **The start cap** counts tasks ECS still lists: AWS documents that stopped tasks are returned for at
 least an hour, which is the window, so no other store is needed. Tasks started by hand count too.
 
-**Hostname.** The endpoint returns the current address, so no DNS record is needed and none is made.
+**Hostname.** The endpoint returns the current address, so no DNS record is needed to play.
+
+**A domain** (parameters `DomainName`, `HostedZoneId`, `AppleAppIds`; on-demand only, and the stack in
+us-east-1, where CloudFront takes certificates from; the template refuses otherwise). It adds an ACM
+certificate, a CloudFront distribution, A and AAAA alias records, and the join code's secret. An always-on
+world has no short links: it has no wake endpoint to put at the name.
+
+| Choice | Why |
+|---|---|
+| Managed cache policy CachingDisabled (`4135ea2d-…`), origin request policy AllViewerExceptHostHeader (`b689b0a8-…`) | Every request reaches the function, with its `Authorization` header, query and body; a function URL refuses another host name |
+| No origin access control | Long links call the function URL directly, so it must stay public; a control would also sign over the `Authorization` header and need a body hash from the caller |
+| An origin header, `x-opentown-domain` | Tells the function a request came by the domain. Faking it on the function URL only gets the public pages |
+| `VWORLD_WAKE_URL` stays the function URL | Long links stay exactly as issued, and do not depend on the certificate, DNS or CloudFront. They do not survive rebuilding the stack; short links can (runbook) |
+
+### What each secret is worth
+
+| Secret | Lets its holder | Lasts | Revoked by | Can leak from |
+|---|---|---|---|---|
+| Wake key (long links) | Start the world, and learn its address and fingerprint | Until replaced | Replacing the secret | Chat history and previews, clipboard, a device |
+| Join code (short links) | The same | Until replaced | Replacing the secret: every short link changes, long ones don't | The link's path: CloudFront access logs if turned on (the template leaves them off), browser history, chat previews |
+| Invite code | Join, with the invite's role and home | One use and a week, unless said | `vworld revoke`; after use, ban or remove the member | After `#`, so no server log: browser history, chat history |
+| Claim code | Become the owner | Until used; only while there is no owner | Using it, deleting `claim.txt` and restarting, or replacing the join code | The same, `claim.txt`, the pages |
+| Device token | Play as that member, and run the world if owner or admin | Until signed out, or four newer devices | `vworld signout`, ban | The device; it is in no link |
+
+**Claim links get a short form too.** The same one-use code rides after `#` in both forms, and the join
+code beside it can do no more than the wake key that the long form carries.
+
+**What a short link changes in the threat model.** A long link pins the certificate itself, so a hostile
+or hijacked wake endpoint can send a device elsewhere but cannot pass for the world. A short link has no
+fingerprint: the device trusts the one that came over HTTPS from the domain. Whoever controls the domain
+(registrar, DNS, the AWS account, or a certificate authority that issues for it wrongly) could then pose as
+the world, and collect the invite or Game Center proof the device sends. Keep the long form where that
+matters. Without `fp`, a first join is trust on first use.
 
 ### A standalone task, not a service
 
@@ -838,7 +920,8 @@ image shows as `failed` on the next wake; deploy the previous tag to go back.
 
 ### Who can spend your money
 
-Anyone holding a link can start the world. Treat links as secrets.
+Anyone holding a link can start the world. Treat links as secrets. A join code guards it as the wake key
+does: 60 bits, guessed only online, at the rate the function's concurrency allows.
 
 | Guard | Default | Bounds |
 |---|---|---|
@@ -855,11 +938,18 @@ continuous running: at most **24 h × $0.104 = $2.50 a day** (about $76 a month)
 2-minute start. `StartsPerHour=2` would make the latter about $0.60. Add under $1 a day of Lambda if
 the URL is flooded at its limit. Set a billing alarm.
 
+**A domain adds one cost that nothing here caps.** CloudFront caches nothing and limits no rate of its own
+(that takes AWS WAF, which the template does not use), and it charges for every request, including those
+Lambda then throttles; a flooded function URL charges nothing for those. Past the free 10 million requests
+and 1 TB a month, at about $1 a million requests and $0.085 a GB (recalled), a steady 1,000 requests a
+second would be roughly $2,600 a month. The alarm matters more; disabling the distribution stops it. A
+flood also fills the function's two places, so honest wakes fail, as on the function URL.
+
 A leaked **invite or claim link** carries more than the key: someone who joins keeps the world up as
 long as they play (revoke the invite, ban the member). Using up the hour's starts, or flooding the
 function, can also keep honest players out for a while.
 
-To cut a leaked key off, replace it (runbook section 4); every link changes. `StartsPerHour=0` turns
+To cut a leaked key or join code off, replace it (runbook section 4); every link of that form changes. `StartsPerHour=0` turns
 waking off.
 
 ## 11. Stages
@@ -881,7 +971,8 @@ waking off.
 - On demand: a world that goes to sleep in the seconds after saying `ready` refuses that join.
 - On demand: after a hard crash EFS may hold the world's lock a little while, so an immediate wake
   could fail once. Not tried.
-- A link for asking to join with Game Center alone (no code) is not offered by the pages.
+- Short links: whether the game takes a changed `fp` from a wake answer over one it remembered, after
+  `rotate-certificate`, is the game's side and has not been tried.
 - Game Center has not been tried against Apple: the tests sign with their own key.
 - A promoted player gets `Roster` only if privileged, and their `Credential` role is the old one until
   they rejoin.

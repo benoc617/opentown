@@ -61,6 +61,13 @@ def confirm_link(session, member, asked):
         tag("p", tag("a", "Cancel", href="/players"))))
 
 
+def older(link, name, label):
+    """The long form, folded away: only older builds of the game need it."""
+    return link and tag("details", tag("summary", "Long link, for older versions of the game"),
+                        tag("input", value=link, readonly=True, id=name, aria_label=label),
+                        tag("button", "Copy long link", type="button", data_copy=name))
+
+
 def table(headings, rows):
     if not rows:
         return tag("p", "Nothing yet.", class_="dim")
@@ -96,19 +103,24 @@ def overview(app, session, status, query):
     state = "ready" if status["ready"] else "not ready"
     if status["stand_in"]:
         state += " (STAND-IN: there is no town)"
-    claim = app.operations.claim()
+    claim = app.operations.claim_links()
+    world = app.operations.links()
     return [
         claim and tag("div", tag("h2", "This world has no owner"),
                       tag("p", "Open this link in the game on a device signed in to Game Center to become the owner. "
                                "Anyone who has it can do the same, so keep it private."),
-                      tag("input", value=claim, readonly=True, id="claim", aria_label="Owner link"),
-                      tag("button", "Copy link", type="button", data_copy="claim"), class_="bad box"),
+                      tag("input", value=claim["link"], readonly=True, id="claim", aria_label="Owner link"),
+                      tag("button", "Copy link", type="button", data_copy="claim"),
+                      older(claim.get("long_link"), "claim-long", "Long owner link"), class_="bad box"),
         status["restart_needed"] and tag("p", "Settings have changed: restart the game to apply them.", class_="bad"),
         facts(("World", status["world"]),
               ("Wake URL", status["wake_url"]) if status["wake_url"]
               else ("Public address", status["public_address"] or "not set"),
               *([("Stops when empty", f"after {status['idle_minutes']} minutes")] if status["idle_minutes"] else []),
-              ("Invite link", tag("code", status["link"])),
+              ("Invite link", [tag("code", status["link"]),
+                               older(status.get("long_link"), "format-long", "Long invite link format")]),
+              ("World link (no invite)", [tag("code", world["link"]),
+                                          older(world.get("long_link"), "world-long", "Long world link")]),
               ("Game Center sign-in", "on" if status["game_center"] else "off: no game_center.bundle_ids set"),
               ("Waiting to join", tag("a", status["waiting"], href="/players")),
               ("Game", state), ("Running for", span(status["uptime"])), ("Restarts", status["restarts"]),
@@ -277,11 +289,12 @@ def render(path, query, app, session):
     flash, session["flash"] = session["flash"], None
     notice = None
     if flash:
-        good, text, link = flash
+        good, text, link, *long = flash
         notice = tag("div", tag("p", text), link and [
             tag("p", "Send this privately. It is shown only once."),
             tag("input", value=link, readonly=True, id="link", aria_label="Invite link"),
-            tag("button", "Copy link", type="button", data_copy="link")], class_="good box" if good else "bad box")
+            tag("button", "Copy link", type="button", data_copy="link"),
+            older(long and long[0], "long", "Long invite link")], class_="good box" if good else "bad box")
     title = dict((f"/{key}", name) for key, name in PAGES)[path]
     nav = tag("nav", [tag("a", name, href=f"/{key}", aria_current="page" if f"/{key}" == path else None) for key, name in PAGES],
               form(session, "/signout", tag("button", "Sign out"), class_="inline"))
