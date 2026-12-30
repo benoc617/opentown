@@ -132,8 +132,7 @@ def main(argv=None):
     try:
         settings = config.load(args.config)
         if args.command == "serve":
-            asyncio.run(serve(settings))
-            return 0
+            return asyncio.run(serve(settings))
         if args.command == "health":
             url = f"http://127.0.0.1:{settings['health']['port']}/{'readyz' if args.ready else 'healthz'}"
             code, reply = call(url, "GET", None, "")

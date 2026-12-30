@@ -17,7 +17,9 @@ Parameters:
     Type: Number
     Default: 2
     MinValue: 0
-    Description: "On demand: reserved concurrency of the wake function; 0 reserves none (for accounts whose limit is too low)"
+    Description: "Wake function's reserved concurrency. 0 removes the only cap on a flood: only if the account's Lambda limit is tiny"
+  MaxAwakeHours: { Type: Number, Default: 12, MinValue: 0, Description: "On demand: stop after this long even with players, in case of a hang; 0 never. Whole hours" }
+  ExistingFileSystemId: { Type: String, Default: "", AllowedPattern: "^$|^fs-[0-9a-f]+$", Description: "Use this EFS file system (a kept world) instead of making one; runbook section 9" }
   DomainName:
     Type: String
     Default: ""
@@ -28,14 +30,14 @@ Parameters:
   VpcId: { Type: "AWS::EC2::VPC::Id" }
   PublicSubnetA: { Type: "AWS::EC2::Subnet::Id" }
   PublicSubnetB: { Type: "AWS::EC2::Subnet::Id", Description: In another availability zone }
-  Image: { Type: String, Description: "ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION" }
+  Image: { Type: String, AllowedPattern: "^[a-z0-9.-]+/[a-z0-9._/-]+(:[A-Za-z0-9._-]+|@sha256:[0-9a-f]{64})$", Description: "ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION" }
   Repository: { Type: String, Default: opentown-vworld, Description: The ECR repository the image is in }
   WorldName: { Type: String, Default: My OpenTown world }
   GameCenterBundleIds: { Type: String, Default: "", Description: "The game's bundle id (comma separated for several); empty turns Game Center sign-in off" }
-  PlayerCidr: { Type: String, Default: 0.0.0.0/0, Description: Who may reach the play port }
+  PlayerCidr: { Type: String, Default: 0.0.0.0/0, AllowedPattern: "^([0-9]{1,3}\\.){3}[0-9]{1,3}/([12]?[0-9]|3[0-2])$", Description: Who may reach the play port }
   DesiredCount: { Type: Number, Default: 1, AllowedValues: [0, 1], Description: One world is one task; 0 stops it }
-  Cpu: { Type: String, Default: "2048" }
-  Memory: { Type: String, Default: "4096" }
+  Cpu: { Type: String, Default: "2048", AllowedValues: ["512","1024","2048","4096"] }
+  Memory: { Type: String, Default: "4096", Description: "In MB, one Fargate offers with that Cpu" }
   LogDays: { Type: Number, Default: 30, AllowedValues: [7, 14, 30, 60, 90, 180, 365] }
   ReadOnlyRoot:
     Type: String
@@ -71,6 +73,24 @@ Parameters:
   AdminUsers: { Type: String, Default: "", Description: "Emails allowed in, comma separated; empty allows the whole pool" }
 
 Rules:
+  Memory512:
+    RuleCondition: !Equals [!Ref Cpu, "512"]
+    Assertions: [{ Assert: !Contains [["1024","2048","3072","4096"], !Ref Memory], AssertDescription: "512 CPU takes 1024 to 4096 MB in steps of 1024" }]
+  Memory1024:
+    RuleCondition: !Equals [!Ref Cpu, "1024"]
+    Assertions: [{ Assert: !Contains [["2048","3072","4096","5120","6144","7168","8192"], !Ref Memory], AssertDescription: "1024 CPU takes 2048 to 8192 MB in steps of 1024" }]
+  Memory2048:
+    RuleCondition: !Equals [!Ref Cpu, "2048"]
+    Assertions: [{ Assert: !Contains [["4096","5120","6144","7168","8192","9216","10240","11264","12288","13312","14336","15360","16384"], !Ref Memory], AssertDescription: "2048 CPU takes 4096 to 16384 MB in steps of 1024" }]
+  Memory4096:
+    RuleCondition: !Equals [!Ref Cpu, "4096"]
+    Assertions: [{ Assert: !Contains [["8192","9216","10240","11264","12288","13312","14336","15360","16384","17408","18432","19456","20480","21504","22528","23552","24576","25600","26624","27648","28672","29696","30720"], !Ref Memory], AssertDescription: "4096 CPU takes 8192 to 30720 MB in steps of 1024" }]
+  RestoreNeedsCopies:
+    RuleCondition: !Equals [!Ref RestoreFromS3, "true"]
+    Assertions: [{ Assert: !Equals [!Ref CopyBackupsToS3, "true"], AssertDescription: RestoreFromS3 needs CopyBackupsToS3 }]
+  AppsNeedADomain:
+    RuleCondition: !Not [!Equals [!Ref AppleAppIds, ""]]
+    Assertions: [{ Assert: !Not [!Equals [!Ref DomainName, ""]], AssertDescription: AppleAppIds needs DomainName }]
   DomainNeedsItsSettings:
     RuleCondition: !Not [!Equals [!Ref DomainName, ""]]
     Assertions:
@@ -111,6 +131,7 @@ Conditions:
   HasGameCenter: !Not [!Equals [!Ref GameCenterBundleIds, ""]]
   HasCopies: !Equals [!Ref CopyBackupsToS3, "true"]
   HasRestore: !And [!Condition HasCopies, !Equals [!Ref RestoreFromS3, "true"]]
+  NewStorage: !Equals [!Ref ExistingFileSystemId, ""]
 
 Resources:
   Logs:
@@ -270,7 +291,8 @@ Resources:
 
   Storage:
     Type: AWS::EFS::FileSystem
-    DeletionPolicy: Retain
+    Condition: NewStorage
+    DeletionPolicy: RetainExceptOnCreate
     UpdateReplacePolicy: Retain
     Properties:
       Encrypted: true
@@ -290,16 +312,16 @@ Resources:
 
   MountA:
     Type: AWS::EFS::MountTarget
-    Properties: { FileSystemId: !Ref Storage, SubnetId: !Ref PublicSubnetA, SecurityGroups: [!Ref StorageSecurity] }
+    Properties: { FileSystemId: !If [NewStorage, !Ref Storage, !Ref ExistingFileSystemId], SubnetId: !Ref PublicSubnetA, SecurityGroups: [!Ref StorageSecurity] }
 
   MountB:
     Type: AWS::EFS::MountTarget
-    Properties: { FileSystemId: !Ref Storage, SubnetId: !Ref PublicSubnetB, SecurityGroups: [!Ref StorageSecurity] }
+    Properties: { FileSystemId: !If [NewStorage, !Ref Storage, !Ref ExistingFileSystemId], SubnetId: !Ref PublicSubnetB, SecurityGroups: [!Ref StorageSecurity] }
 
   AccessPoint:
     Type: AWS::EFS::AccessPoint
     Properties:
-      FileSystemId: !Ref Storage
+      FileSystemId: !If [NewStorage, !Ref Storage, !Ref ExistingFileSystemId]
       PosixUser: { Uid: "10001", Gid: "10001" }
       RootDirectory:
         Path: /world
@@ -308,7 +330,7 @@ Resources:
   Copies:
     Type: AWS::S3::Bucket
     Condition: HasCopies
-    DeletionPolicy: Retain
+    DeletionPolicy: RetainExceptOnCreate
     UpdateReplacePolicy: Retain
     Properties:
       BucketEncryption:
@@ -392,7 +414,7 @@ Resources:
         Statement:
           - Effect: Allow
             Action: ["elasticfilesystem:ClientMount", "elasticfilesystem:ClientWrite"]
-            Resource: !GetAtt Storage.Arn
+            Resource: !If [NewStorage, !GetAtt Storage.Arn, !Sub "arn:${AWS::Partition}:elasticfilesystem:${AWS::Region}:${AWS::AccountId}:file-system/${ExistingFileSystemId}"]
           # For `ecs execute-command` and port forwarding. These actions take no resource.
           - Effect: Allow
             Action: ["ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel"]
@@ -429,7 +451,7 @@ Resources:
       Volumes:
         - Name: data
           EFSVolumeConfiguration:
-            FilesystemId: !Ref Storage
+            FilesystemId: !If [NewStorage, !Ref Storage, !Ref ExistingFileSystemId]
             TransitEncryption: ENABLED
             AuthorizationConfig: { AccessPointId: !Ref AccessPoint, IAM: ENABLED }
         # Scratch space on the task's own disk. The last two are what ECS Exec writes to.
@@ -455,6 +477,7 @@ Resources:
             - !If [AlwaysOn, { Name: VWORLD_PUBLIC_ADDRESS, Value: !Sub "${Balancer.DNSName}:47600" }, !Ref AWS::NoValue]
             - !If [OnDemand, { Name: VWORLD_IDLE_MINUTES, Value: !Ref IdleMinutes }, !Ref AWS::NoValue]
             - !If [OnDemand, { Name: VWORLD_IDLE_WAKE_MINUTES, Value: !Ref IdleWakeMinutes }, !Ref AWS::NoValue]
+            - !If [OnDemand, { Name: VWORLD_IDLE_MAX_HOURS, Value: !Ref MaxAwakeHours }, !Ref AWS::NoValue]
             - !If [OnDemand, { Name: VWORLD_WAKE_URL, Value: !GetAtt WakeUrl.FunctionUrl }, !Ref AWS::NoValue]
             - !If [HasDomain, { Name: VWORLD_LINK_BASE, Value: !Sub "https://${DomainName}/j/" }, !Ref AWS::NoValue]
             - !If [HasGameCenter, { Name: VWORLD_GAME_CENTER_BUNDLE_IDS, Value: !Ref GameCenterBundleIds }, !Ref AWS::NoValue]
@@ -650,6 +673,8 @@ Resources:
           FAILED_FOR = 30
           # A task that stops sooner than this never got going.
           STARTUP = 180
+          # The server's exit status for a world that can't work (vworld/app.py), however long it took to find out.
+          UNUSABLE = 3
           STOPPED = ("DEPROVISIONING", "STOPPED", "DELETED")
           STOPPING = ("DEACTIVATING", "STOPPING")
           # A world's join code, which short links carry: no I, O, 0 or 1.
@@ -726,7 +751,8 @@ Resources:
               if task.get("stopCode") == "TaskFailedToStart":
                   return True
               short = not started or (stopped.timestamp() if stopped else now) - started.timestamp() < STARTUP
-              return short and world(task).get("exitCode") != 0
+              code = world(task).get("exitCode")
+              return code == UNUSABLE or (short and code != 0)
 
 
           class Waker:
@@ -734,6 +760,7 @@ Resources:
                   self.ecs, self.ec2, self.secrets = ecs, ec2, secrets
                   self.settings, self.clock, self.probe = settings, clock, probe
                   self.key, self.code = None, ""
+                  self.refused = float("-inf")
 
               def __call__(self, event):
                   if self.settings.get("DOMAIN") and VIA_DOMAIN in (event.get("headers") or {}):
@@ -848,7 +875,11 @@ Resources:
                       wait = int(recent[-limit] + 3600 - now) + 1
                       return failed(429, f"The world has been started too often; try again in {(wait + 59) // 60} minutes", retry=wait)
                   # Two callers that see the same history ask with the same token, and ECS starts one task.
-                  token = hashlib.sha256(f"{newest['taskArn'] if newest else ''}|{int(now // 600)}".encode()).hexdigest()
+                  bucket = str(int(now // 600))
+                  # ECS may answer a repeated token as before, so after a refusal ask afresh each minute.
+                  if now - self.refused < 600:
+                      bucket += f"/{int(now // 60)}"
+                  token = hashlib.sha256(f"{newest['taskArn'] if newest else ''}|{bucket}".encode()).hexdigest()
                   try:
                       reply = self.ecs.run_task(
                           cluster=self.settings["CLUSTER"], taskDefinition=self.settings["FAMILY"], launchType="FARGATE",
@@ -861,6 +892,7 @@ Resources:
                           return starting()
                       raise
                   if not reply.get("tasks"):
+                      self.refused = now
                       print(json.dumps({"event": "run_task_failed", "failures": reply.get("failures")}))
                       return failed(503, "There is no room to start the world just now; try again in a few minutes", retry=60)
                   print(json.dumps({"event": "started", "task": reply["tasks"][0]["taskArn"]}))
@@ -964,6 +996,7 @@ Outputs:
     Condition: OnDemand
     Value: Wake the world with curl, then run `vworld claim` in it with ecs execute-command (runbook section 4)
   Logs: { Value: !Ref Logs }
+  FileSystemId: { Value: !If [NewStorage, !Ref Storage, !Ref ExistingFileSystemId], Description: The world's disk; kept when the stack is deleted }
   AdminTokenSecret: { Value: !Ref AdminToken }
   BackupBucket: { Condition: HasCopies, Value: !Ref Copies }
   AdminBalancerName: { Condition: HasAdmin, Value: !GetAtt AdminBalancer.DNSName, Description: Point AdminDomain at this }

@@ -23,6 +23,13 @@ BANNED = "You are banned from this world"
 DECLINED = "The owner said no"
 NOBODY = "Asked to join. Nobody who can let you in is playing right now. Try again when they are"
 STILL_WAITING = "Still waiting for the owner to say yes. Try again later"
+STARTING = "The world is starting up; try again in a minute"
+RESTARTING = "The world is restarting"
+NO_ANSWER = "The world didn't answer. Try again in a moment"
+ELSEWHERE = "You signed in to this world on another device"
+ALREADY = "You are already in this world; try again in a few seconds"
+# How long the game has to answer an Admit.
+ADMIT_SECONDS = 5
 # How often a held connection is looked at.
 LOOK_SECONDS = 0.1
 
@@ -214,9 +221,9 @@ class Gateway:
         number = self.world.find_invite(code)
         if number is None:
             self.failures.add(source(address))
-            raise Refused("That invite code is wrong, used up or out of date")
+            raise Refused(wire.INVITE_WRONG)
         if not self._free(number):
-            raise Refused("That invite is being used right now; try again")
+            raise Refused(wire.INVITE_BUSY)
         return number
 
     def _identify(self, hello, address):
@@ -230,8 +237,7 @@ class Gateway:
         self._throttle(address)
         if credential == wire.TOKEN:
             self.failures.add(source(address))
-            # The game drops its token on a refusal that begins this way.
-            raise Refused("This world doesn't know this device; ask for a new invite")
+            raise Refused(f"{wire.DEVICE_UNKNOWN}; ask for a new invite")
         if credential == wire.INVITE:
             number = self._spendable(hello["secret"], address)
             return self.world.invitee(number, hello["name"]), number
@@ -277,8 +283,11 @@ class Gateway:
         self._throttle(address)
         try:
             await self.game_center.verify(hello["player_id"], proof)
+        except Busy:
+            # Nothing is wrong with the proof, so no lesser way in is taken instead.
+            raise
         except Refused as refusal:
-            if self.game_center.bundle_ids and not isinstance(refusal, Busy):
+            if self.game_center.bundle_ids:
                 self.failures.add(source(address))
             if code:
                 return dict(hello, credential=wire.INVITE, secret=code, player_id="")
@@ -305,6 +314,7 @@ class Gateway:
         """Holds someone who has asked to join until they are a member, and returns that; None if they hang up."""
         game_center = hello["player_id"]
         asked = next(r for r in self.world.requests() if r["game_center"] == game_center)
+        game = self.supervisor.process
         if self._host() is None:
             # So the device learns which world it asked.
             writer.write(wire.wait(self.world.data["name"], "Asked to join"))
@@ -320,6 +330,8 @@ class Gateway:
             while True:
                 if held.kick.is_set():
                     raise Refused(held.reason)
+                if self.supervisor.process is not game or game.returncode is not None:
+                    raise Refused(RESTARTING)
                 if heard.done():
                     if heard.result():
                         raise wire.BadMessage("sent something while waiting")
@@ -467,14 +479,15 @@ class Gateway:
     def _role(self, visit):
         return self.world.members.get(visit.member["id"], visit.member)["role"]
 
-    def _place(self, member):
+    def _place(self, member, privileged):
         """Picks a home, and anyone who has to make way. No awaiting here, so two can't take one place."""
         # Newest first. Someone leaving holds their home until they are gone, so it is picked last and waited for.
         playing = sorted((v for v in self.visits.values() if not v.leaving), key=lambda v: -v.since)
         held = {v.home: v for v in playing}
         leaving = {v.home for v in self.visits.values() if v.leaving}
         reserved = self.world.reserved_homes()
-        owner, assigned = member["role"] == "owner", member["home"]
+        # A proof alone could be replayed by another server, so it puts nobody else out.
+        owner, assigned = member["role"] == "owner" and privileged, member["home"]
         home = displaced = None
         if assigned is not None:
             holder = held.get(assigned)
@@ -505,7 +518,7 @@ class Gateway:
         """The game's status, if this device can be let into it now."""
         status = self.supervisor.status()
         if status is None or self.closing:
-            raise Refused("The world is starting up; try again in a minute")
+            raise Refused(STARTING)
         self._check_version(hello["version"], status)
         if status.get("mapHash") and hello["map_hash"] != status["mapHash"]:
             raise Refused("Your copy of the game has a different map from this world")
@@ -517,7 +530,7 @@ class Gateway:
             hello = await self._verify(hello, address)
             # A restore may have shut the doors while Apple was being asked.
             if self.closing:
-                raise Refused("The world is starting up; try again in a minute")
+                raise Refused(STARTING)
         member, invite = self._identify(hello, address)
         if member is None:
             member = await self._wait(hello, reader, writer, address)
@@ -525,16 +538,29 @@ class Gateway:
                 return
             # The game may have restarted meanwhile.
             status = self._open_to(hello)
-        if member["banned"]:
+        # Banned since the connection was accepted, perhaps.
+        if member["banned"] or self.world.address_banned(address):
             raise Refused(BANNED)
-        if member["id"] in self.visits:
-            raise Refused("You are already in this world; try again in a few seconds")
+        privileged = hello["credential"] == wire.TOKEN or invite is not None
+        there = self.visits.get(member["id"])
+        replacing = there is not None and privileged and not there.privileged
+        if there is not None and not replacing:
+            raise Refused(ALREADY)
         if not self.joins.take(member["id"]):
             raise Refused("Joining too often; wait a minute")
-        home, displaced = self._place(member)
+        if replacing:
+            there.end(ELSEWHERE)
+            await there.done.wait()
+            # All of it may have changed meanwhile.
+            status = self._open_to(hello)
+            member, invite = self._identify(hello, address)
+            if member is None or member["id"] in self.visits:
+                raise Refused(ALREADY)
+            if member["banned"] or self.world.address_banned(address):
+                raise Refused(BANNED)
+        home, displaced = self._place(member, privileged)
         in_the_way = [v for v in self.visits.values() if v.home == home or v is displaced]
-        visit = Visit(member, home, address, hello["credential"] == wire.TOKEN or invite is not None,
-                      self.world.settings["characters"])
+        visit = Visit(member, home, address, privileged, self.world.settings["characters"])
         self.visits[member["id"]] = visit
         if invite:
             visit.invite = invite
@@ -580,12 +606,15 @@ class Gateway:
         try:
             game_reader, game_writer = await asyncio.open_connection("127.0.0.1", self.game_port)
         except OSError:
-            raise Refused("The world is restarting; try again in a minute") from None
+            raise Refused(f"{RESTARTING}; try again in a minute") from None
         try:
             game_writer.write(wire.admit(version, visit.home, self._save_for(visit, hello)))
-            answer = await asyncio.wait_for(wire.read_frame(game_reader), 5)
+            try:
+                answer = await asyncio.wait_for(wire.read_frame(game_reader), ADMIT_SECONDS)
+            except (asyncio.TimeoutError, OSError):
+                raise Refused(NO_ANSWER) from None
             if answer is None or answer[0] not in (wire.WELCOME, wire.REFUSE):
-                raise Refused("The world didn't answer")
+                raise Refused(NO_ANSWER)
             if answer[0] == wire.REFUSE:
                 raise Refused(wire.Reader(answer[1]).text())
             # Removed, banned or displaced while the game was answering: nothing is spent.
@@ -623,7 +652,7 @@ class Gateway:
                 if down in finished:
                     if not visit.refused:
                         restarting = await self.supervisor.going_down()
-                        await self._dismiss(reader, writer, "The world is restarting" if restarting else "Lost touch with the town")
+                        await self._dismiss(reader, writer, RESTARTING if restarting else "Lost touch with the town")
                     return
                 if kicked in finished:
                     await self._dismiss(reader, writer, visit.reason)

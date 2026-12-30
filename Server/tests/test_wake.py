@@ -11,6 +11,8 @@ import re
 import socket
 import unittest
 
+from vworld import app
+
 ECS_FILES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "deploy", "ecs")
 spec = importlib.util.spec_from_file_location("wake", os.path.join(ECS_FILES, "wake.py"))
 wake = importlib.util.module_from_spec(spec)
@@ -64,9 +66,10 @@ class Ecs:
     def run_task(self, **asked):
         if self.refuse:
             raise self.refuse
-        if self.fail:
-            return {"tasks": [], "failures": self.fail}
         token = asked["clientToken"]
+        # A refusal is remembered under its token like anything else.
+        if self.fail or "failures" in self.tokens.get(token, {}):
+            return self.tokens.setdefault(token, {"tasks": [], "failures": self.fail})
         if token not in self.tokens:
             self.runs.append(asked)
             self.tokens[token] = task(f"new{len(self.runs)}", "PROVISIONING", age=0)
@@ -149,6 +152,30 @@ class Wake(unittest.TestCase):
         ecs.refuse = Conflict()
         self.assertEqual(self.ask(second), (200, {"state": "starting", "retry": 5}))
 
+    def test_the_token_changes_with_the_history_the_time_and_after_a_refusal(self):
+        now = [NOW]
+
+        def token(newest="old", refusals=()):
+            ecs = Ecs(gone(newest))
+            waker = self.waker(ecs)
+            waker.clock = lambda: now[0]
+            self.ask(waker)
+            return ecs.runs[0]["clientToken"]
+
+        first = token()
+        self.assertEqual(token(), first)
+        self.assertNotEqual(token("other"), first)
+        now[0] += 600
+        self.assertNotEqual(token(), first)
+
+        ecs = Ecs(gone("old"))
+        waker = self.waker(ecs)
+        ecs.fail = [{"reason": "Capacity is unavailable"}]
+        self.assertEqual(self.ask(waker)[0], 503)
+        ecs.fail = []
+        # There is room again, and the next wake is not told otherwise for ten minutes.
+        self.assertEqual((self.ask(waker)[0], len(ecs.runs)), (200, 1))
+
     def test_a_world_that_is_stopping_is_waited_for_before_another_starts(self):
         for last in ("RUNNING", "DEACTIVATING", "STOPPING"):
             ecs = Ecs(task("old", last, "STOPPED", health="HEALTHY"))
@@ -162,7 +189,8 @@ class Wake(unittest.TestCase):
     def test_a_task_that_stopped_while_starting_is_reported_then_tried_again(self):
         failures = {"never pulled": gone("t", stopped=5, ran=None, code=None, stopCode="TaskFailedToStart"),
                     "exited at once": gone("t", stopped=5, ran=20, code=1),
-                    "still being cleared up": task("t", "DEPROVISIONING", "STOPPED", code=1)}
+                    "still being cleared up": task("t", "DEPROVISIONING", "STOPPED", code=1),
+                    "gave up after a long start": gone("t", stopped=5, ran=400, code=app.UNUSABLE)}
         for why, record in failures.items():
             ecs = Ecs(record)
             status, body = self.ask(self.waker(ecs))
@@ -323,6 +351,61 @@ class Template(unittest.TestCase):
         # CloudFormation's limit for a template sent without a bucket.
         self.assertLessEqual(len(template.encode()), 51200)
         self.assertIn("Command: [CMD, vworld, health, --ready]", template)
+
+    def part(self, start, end):
+        with open(os.path.join(ECS_FILES, "stack.yaml"), encoding="utf-8") as file:
+            return file.read().split(start)[1].split(end)[0]
+
+    def test_the_function_is_given_every_setting_it_reads_and_allowed_every_call_it_makes(self):
+        with open(os.path.join(ECS_FILES, "wake.py"), encoding="utf-8") as file:
+            source = file.read()
+        read = set(re.findall(r'(?:settings\[|settings\.get\(|self\.secret\()"([A-Z_]+)"', source))
+        given = set(re.findall(r"^          ([A-Z_]+):", self.part("\n      Environment:\n        Variables:\n", "\n      # A copy"), re.M))
+        self.assertEqual(sorted(given), sorted(read))
+
+        services = {"ecs": "ecs", "ec2": "ec2", "secrets": "secretsmanager"}
+        calls = {f"{services[client]}:{''.join(w.title() for w in call.split('_'))}"
+                 for client, call in re.findall(r"self\.(ecs|ec2|secrets)\.(\w+)\(", source)}
+        role = self.part("\n  WakeRole:\n", "\n  WakeFunction:\n").split("      Policies:\n")[1]
+        allowed = {action for found in re.findall(r'Action: (\[[^\]]*\]|"[^"]+")', role) for action in re.findall(r'"([^"]+)"', found)}
+        # Passing the task's roles goes with running it; the function's own log is Lambda's.
+        self.assertEqual(sorted(allowed), sorted(calls | {"iam:PassRole", "logs:CreateLogStream", "logs:PutLogEvents"}))
+
+    def test_parameters_that_could_not_work_are_refused_before_anything_is_made(self):
+        def pattern(name):
+            line = self.part(f"\n  {name}: {{", "\n")
+            return re.compile(re.search(r'AllowedPattern: "((?:[^"\\]|\\.)*)"', line)[1].replace("\\\\", "\\"))
+
+        cases = {
+            "Image": (["123456789012.dkr.ecr.us-east-1.amazonaws.com/opentown-vworld:1", "ghcr.io/a/b@sha256:" + "0" * 64],
+                      ["opentown-vworld:1", "123456789012.dkr.ecr.us-east-1.amazonaws.com/opentown-vworld", "a.io/b:1 x"]),
+            "PlayerCidr": (["0.0.0.0/0", "203.0.113.7/32"], ["203.0.113.7", "203.0.113.0/33", "my address"]),
+            "ExistingFileSystemId": (["", "fs-0123abcd"], ["fsap-0123", "0123abcd"]),
+        }
+        for name, (good, bad) in cases.items():
+            matches = pattern(name)
+            self.assertEqual([v for v in good if not matches.search(v)] + [v for v in bad if matches.search(v)], [], name)
+
+        # What Fargate offers: https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-tasks-services.html
+        offered = {"512": range(1024, 4097, 1024), "1024": range(2048, 8193, 1024), "2048": range(4096, 16385, 1024),
+                   "4096": range(8192, 30721, 1024)}
+        rules = self.part("\nRules:\n", "\nConditions:\n")
+        found = {cpu: re.findall(r'"(\d+)"', values) for cpu, values in
+                 re.findall(r'!Ref Cpu, "(\d+)"\]\n    Assertions: \[\{ Assert: !Contains \[\[([^\]]*)\]', rules)}
+        self.assertEqual(found, {cpu: [str(v) for v in values] for cpu, values in offered.items()})
+        self.assertIn(f"AllowedValues: [{', '.join(chr(34) + c + chr(34) for c in offered)}]".replace(", ", ","),
+                      self.part("\n  Cpu: {", "\n"))
+        for needs in ('!Ref CopyBackupsToS3, "true"], AssertDescription: RestoreFromS3', "AssertDescription: AppleAppIds needs"):
+            self.assertIn(needs, rules)
+
+    def test_a_kept_disk_can_be_used_and_a_failed_first_deploy_leaves_none(self):
+        resources = self.part("\nResources:\n", "\nOutputs:\n")
+        # Everything that names the disk goes through the choice between a new one and the one given.
+        self.assertEqual(len(re.findall(r"!Ref Storage\b", resources)), resources.count("!If [NewStorage, !Ref Storage, !Ref ExistingFileSystemId]"))
+        self.assertEqual((resources.count("!Ref ExistingFileSystemId]"), resources.count("!GetAtt Storage.Arn"),
+                          resources.count("DeletionPolicy: RetainExceptOnCreate")), (4, 1, 2))
+        self.assertIn("Storage:\n    Type: AWS::EFS::FileSystem\n    Condition: NewStorage", resources)
+        self.assertIn("{ Name: VWORLD_IDLE_MAX_HOURS, Value: !Ref MaxAwakeHours }", resources)
 
 
 if __name__ == "__main__":

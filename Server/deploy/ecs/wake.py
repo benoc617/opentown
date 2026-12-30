@@ -15,6 +15,8 @@ POLL = 5
 FAILED_FOR = 30
 # A task that stops sooner than this never got going.
 STARTUP = 180
+# The server's exit status for a world that can't work (vworld/app.py), however long it took to find out.
+UNUSABLE = 3
 STOPPED = ("DEPROVISIONING", "STOPPED", "DELETED")
 STOPPING = ("DEACTIVATING", "STOPPING")
 # A world's join code, which short links carry: no I, O, 0 or 1.
@@ -91,7 +93,8 @@ def failed_to_start(task, now):
     if task.get("stopCode") == "TaskFailedToStart":
         return True
     short = not started or (stopped.timestamp() if stopped else now) - started.timestamp() < STARTUP
-    return short and world(task).get("exitCode") != 0
+    code = world(task).get("exitCode")
+    return code == UNUSABLE or (short and code != 0)
 
 
 class Waker:
@@ -99,6 +102,7 @@ class Waker:
         self.ecs, self.ec2, self.secrets = ecs, ec2, secrets
         self.settings, self.clock, self.probe = settings, clock, probe
         self.key, self.code = None, ""
+        self.refused = float("-inf")
 
     def __call__(self, event):
         if self.settings.get("DOMAIN") and VIA_DOMAIN in (event.get("headers") or {}):
@@ -213,7 +217,11 @@ class Waker:
             wait = int(recent[-limit] + 3600 - now) + 1
             return failed(429, f"The world has been started too often; try again in {(wait + 59) // 60} minutes", retry=wait)
         # Two callers that see the same history ask with the same token, and ECS starts one task.
-        token = hashlib.sha256(f"{newest['taskArn'] if newest else ''}|{int(now // 600)}".encode()).hexdigest()
+        bucket = str(int(now // 600))
+        # ECS may answer a repeated token as before, so after a refusal ask afresh each minute.
+        if now - self.refused < 600:
+            bucket += f"/{int(now // 60)}"
+        token = hashlib.sha256(f"{newest['taskArn'] if newest else ''}|{bucket}".encode()).hexdigest()
         try:
             reply = self.ecs.run_task(
                 cluster=self.settings["CLUSTER"], taskDefinition=self.settings["FAMILY"], launchType="FARGATE",
@@ -226,6 +234,7 @@ class Waker:
                 return starting()
             raise
         if not reply.get("tasks"):
+            self.refused = now
             print(json.dumps({"event": "run_task_failed", "failures": reply.get("failures")}))
             return failed(503, "There is no room to start the world just now; try again in a few minutes", retry=60)
         print(json.dumps({"event": "started", "task": reply["tasks"][0]["taskArn"]}))

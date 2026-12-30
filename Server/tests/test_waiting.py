@@ -1,11 +1,15 @@
 """The waiting room: someone who asks to join is held until an owner or admin answers."""
 import asyncio
 import json
+import os
+import signal
 import time
 import unittest
+from unittest import mock
 
+from vworld import app as server
 from vworld import config, wire
-from vworld.gateway import BANNED, DECLINED, NOBODY, STILL_WAITING
+from vworld.gateway import BANNED, DECLINED, NOBODY, STARTING, STILL_WAITING
 
 from .harness import until, within
 from .test_manage import Playing
@@ -103,6 +107,64 @@ class Answered(Room):
         await self.playing(second)
 
 
+class Guards(Room):
+    async def test_a_yes_that_can_not_be_honoured_says_why_and_the_member_is_kept(self):
+        owner = await self.owner()
+        home = self.app.gateway.visits[owner.player].home
+        cases = {"full": ({"home": None}, 1, "That world is full"),
+                 "home": ({"home": home + 1}, 4, "Your home is in use by Olu")}
+        said = {}
+        for why, (approval, most, _) in cases.items():
+            self.app.world.set("max_players", most)
+            device = await self.ask(f"T:{why}", why)
+            await self.admin(f"/v1/requests/{self.number()}/approve", approval)
+            said[why] = await self.refusal(device)
+        self.assertEqual(said, {why: expected for why, (_, _, expected) in cases.items()})
+        self.assertEqual([bool(self.app.world.game_center_member(f"T:{why}")) for why in cases], [True, True])
+
+    async def test_a_yes_to_a_world_that_has_gone_quiet_is_not_acted_on(self):
+        await self.owner()
+        device = await self.ask()
+        with mock.patch.object(self.app.supervisor, "status", return_value=None):
+            await self.admin(f"/v1/requests/{self.number()}/approve")
+            self.assertEqual(await self.refusal(device), STARTING)
+        self.assertEqual(len(self.app.gateway.visits), 1)
+
+    async def test_a_game_that_dies_tells_the_one_waiting_that_it_is_restarting(self):
+        await self.owner()
+        device = await self.ask()
+        os.killpg(self.app.supervisor.process.pid, signal.SIGKILL)
+        self.assertEqual(await self.refusal(device), "The world is restarting")
+
+    async def test_a_demoted_approver_leaves_nobody_to_wait_for(self):
+        self.member("T:amy", "Amy", "admin")
+        await self.admitted("T:amy")
+        device = await self.sign_in("T:bea", "Bea")
+        await device.wait()
+        await self.admin(f"/v1/members/{self.app.world.member('Amy')['id']}/role", {"role": "member"})
+        self.assertEqual(await self.refusal(device), STILL_WAITING)
+
+    async def test_shutting_down_tells_the_one_waiting(self):
+        await self.owner()
+        device = await self.ask()
+        stopping = asyncio.ensure_future(self.app.shutdown())
+        self.assertEqual(await self.refusal(device), "The world is shutting down")
+        await stopping
+
+    async def test_an_instruction_still_queued_when_its_sender_is_demoted_is_not_carried_out(self):
+        self.member("T:amy", "Amy", "admin")
+        self.member("T:pat", "Pat")
+        amy = await self.admitted("T:amy")
+        pat = self.app.world.member("Pat")
+        async with self.app.gateway.orders:
+            amy.writer.write(wire.manage("ban", pat["id"]))
+            await until(lambda: self.app.gateway.managing)
+            self.app.world.set_role("Amy", "member")
+        reader = await amy.read(wire.TOLD)
+        self.assertEqual((bool(reader.byte()), reader.text(), pat["banned"]),
+                         (False, "Only an owner or admin can do that", False))
+
+
 class Unanswered(Room):
     async def test_with_nobody_to_let_them_in_they_learn_the_world_and_are_refused(self):
         self.member("T:olu", "Olu", "owner")
@@ -174,19 +236,25 @@ class Unanswered(Room):
 class Awake(Room):
     def adjust(self, settings):
         super().adjust(settings)
-        settings["idle"] = {"minutes": 1 / 60, "wake_minutes": 1 / 60}
+        settings["idle"].update(minutes=60, wake_minutes=60)
 
     async def test_the_world_does_not_go_to_sleep_under_a_waiting_player(self):
+        # A held connection also counts as a join on its way in, which would hide whether waiting counts.
+        patch = mock.patch.object(server, "JOIN_GRACE", 0)
+        patch.start()
+        self.addCleanup(patch.stop)
+        # Counted from here, with room for a slow machine to sign two devices in.
+        self.settings["idle"].update(minutes=3 / 60, wake_minutes=3 / 60)
+        self.app.idle_from = time.monotonic()
         owner = await self.owner()
         device = await self.ask()
         # An owner is there whenever someone waits, so hide the players to see the waiting count by itself.
         self.app.gateway.online = lambda: []
-        await asyncio.sleep(1.5)
+        await asyncio.sleep(4)
         self.assertFalse(self.app.stop.is_set())
         device.close()
-        # Or the owner's own connection would put it off, as a join on its way in does.
         owner.close()
-        await within(5, "idle shutdown", self.app.stop.wait())
+        await within(8, "idle shutdown", self.app.stop.wait())
 
 
 class Invitation(Room):

@@ -9,9 +9,11 @@ import re
 import secrets
 import tarfile
 import time
+import unicodedata
 
-from . import tls
+from . import tls, wire
 from .limits import source
+from .log import log
 
 SCHEMA = 1
 HOMES = 4
@@ -54,9 +56,29 @@ def tidy_code(code):
     return "".join(letter for letter in code.upper() if letter.isalnum())
 
 
+# Cyrillic and Greek letters that pass for those of "local world".
+CONFUSABLES = str.maketrans("\u0430\u0441\u0435\u043e\u0433\u0501\u051d\u04cf\u03b1\u03bf\u03f2", "aceordwlaoc")
+# Letters and symbols that draw nothing.
+FILLERS = "\u115f\u1160\u2800"
+
+
 def reserved(name):
     """True for the name the game shows for a player's own town, which no world may take."""
-    return " ".join(str(name).lower().split()) == "local world"
+    plain = unicodedata.normalize("NFKC", str(name).casefold().translate(CONFUSABLES))
+    # Decomposed, so that accents are marks and can be dropped with the rest of the unseen.
+    plain = unicodedata.normalize("NFKD", plain.casefold()).translate(CONFUSABLES)
+    seen = (c for c in plain if c.isspace() or (unicodedata.category(c)[0] != "M" and c not in FILLERS
+                                                and unicodedata.category(c) not in ("Cc", "Cf", "Cn")))
+    return " ".join("".join(seen).split()) == "local world"
+
+
+def free_name(data):
+    """An older file or a backup may hold the reserved name, under which no settings could be saved."""
+    if not reserved(data["name"]):
+        return False
+    log("world_renamed", "warning", was=data["name"], note="The game uses that name for a player's own town")
+    data["name"] = "OpenTown world"
+    return True
 
 
 def clean_name(name, longest=24):
@@ -99,7 +121,10 @@ class World:
         with open(path, encoding="utf-8") as file:
             data = json.load(file)
         validate(data)
-        return cls(folder, data)
+        world = cls(folder, data)
+        if free_name(data):
+            world.save()
+        return world
 
     def save(self):
         write_atomically(os.path.join(self.folder, "world.json"), json.dumps(self.data, indent=1))
@@ -123,7 +148,8 @@ class World:
                 name = clean_name(value, MAX_NAME)
                 if not name:
                     raise Refused("The world needs a name")
-                if reserved(name):
+                # Both, as cleaning removes the odd spaces that would have shown it.
+                if reserved(name) or reserved(value):
                     raise Refused("That is what the game calls a player's own town; choose another name")
             else:
                 settings[key] = setting(key, value)
@@ -233,7 +259,7 @@ class World:
         """Spends one use of an invite, stores the member and returns a token for the device that spent it."""
         invite = self._invite(number)
         if invite is None:
-            raise Refused("That invite was withdrawn")
+            raise Refused(wire.INVITE_WITHDRAWN)
         holder = self.game_center_member(game_center) if game_center else None
         if holder and holder["id"] != member["id"]:
             raise Refused("You are already a member; join again")
@@ -481,6 +507,30 @@ class World:
             raise Refused(f"No backup called {name}")
         return os.path.join(self.folder, "backups", name)
 
+    def changed_since_backup(self):
+        """Whether anything a backup holds differs from the newest one."""
+        names = self.backups()
+        if not names:
+            return True
+        now, kept = {}, {}
+        for part in ("world.json", "characters", "tls"):
+            top = os.path.join(self.folder, part)
+            found = [top] if os.path.isfile(top) else [os.path.join(top, n) for n in os.listdir(top)] if os.path.isdir(top) else []
+            for path in found:
+                name = os.path.relpath(path, self.folder).replace(os.sep, "/")
+                if BACKUP.match(name):
+                    with open(path, "rb") as file:
+                        now[name] = file.read()
+        try:
+            newest = max((self.backup_path(n) for n in names), key=os.path.getmtime)
+            with tarfile.open(newest, "r:gz") as archive:
+                for info in archive:
+                    if info.isfile() and info.size <= MAX_WORLD:
+                        kept[info.name] = archive.extractfile(info).read()
+        except (tarfile.TarError, EOFError):
+            return True
+        return now != kept
+
     def prune_backups(self, keep):
         """Drops the oldest automatic backups. Ones made by hand are never touched."""
         for name in [n for n in self.backups() if n.endswith("-auto.tar.gz")][:-keep]:
@@ -522,6 +572,8 @@ class World:
             if f"characters/{old}" not in files:
                 os.remove(os.path.join(characters, old))
         self.data = data
+        if free_name(data):
+            self.save()
         return safety
 
 

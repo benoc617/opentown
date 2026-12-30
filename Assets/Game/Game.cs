@@ -338,8 +338,9 @@ namespace OpenTown
             var link = knocking;
             (knocking, Signed) = (null, who);
             if (who == null) Debug.Log($"Game Center: {problem}");
-            // Without Game Center's word only an invite can speak for this device; with neither, the player is told why.
-            if (who != null || Worlds.Parse(link) is { invite: { Length: > 0 } }) Join(link);
+            // Without Game Center's word an invite can speak for this device, and so can a token from a world it
+            // knows under another name, which only shows once connected; with neither, the player is told why.
+            if (who != null || Worlds.Parse(link) is { invite: { Length: > 0 } } || Worlds.All.Exists(world => world.token is { Length: > 0 })) Join(link);
             else
             {
                 Mine?.Open(null);

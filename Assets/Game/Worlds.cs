@@ -98,6 +98,15 @@ namespace OpenTown
             catch (Exception problem) when (problem is IOException or ArgumentException or UnauthorizedAccessException)
             {
                 Debug.LogWarning($"Couldn't read the list of world servers: {problem.Message}");
+                // A list that can't be read is set aside, not written over: it holds the tokens for every world.
+                try
+                {
+                    System.IO.File.Copy(File, File + ".unread", true);
+                }
+                catch (Exception second) when (second is IOException or UnauthorizedAccessException)
+                {
+                    // Nothing more to be done: the warning above has said so.
+                }
             }
             return new Book();
         }

@@ -3,18 +3,21 @@
 A server anyone can run that keeps a world going for players on the internet. This is the design;
 `docs/vworld-runbook.md` is how to operate it.
 
-**State of play.** The server side (`Server/`) is built and tested against a **stand-in** game, which
-has no town. The game's side (section 8) is written, and a macOS build of the game has been run behind
-this server on one machine: a second copy joined over TLS with an invite, came back with its token,
-and refused the server after its certificate was replaced. There is no Linux server build of the game
-yet, so the container has only run the stand-in. Nothing has been run on AWS. Game Center sign-in (section 3) is tested with a key of our own standing
-in for Apple's; it has not been tried with a real Game Center signature. The owner's link and managing
-from the game (section 7) are tested with the tests' own device; they have not been tried with the game.
-The waiting room (section 2) is tested the same way.
-On-demand mode (section 10) is tested against the stand-in and fake AWS clients, and its template is
-linted; **its cold-start time has not been measured**. Short links on a domain (section 10) are tested
-the same way; the CloudFront, certificate and DNS resources have only been linted, and no game build has
-opened a short link.
+**State of play.** The server (`Server/`) and the game's side of it (section 8) are built. On 2026-12-29
+and 30 the AWS template was deployed for real in us-east-1: on-demand mode, ARM64 Fargate, a domain
+behind CloudFront. Seen there:
+
+- a cold start of 48 to 53 seconds, and an idle stop after which the task stayed stopped;
+- the certificate, distribution and records made in under 8 minutes;
+- ECS Exec working with the read-only root filesystem;
+- two iPads claiming a world, asking to join and being approved, with real Game Center sign-ins checked by
+  the server;
+- a full tear-down and rebuild.
+
+**Not yet tried on devices:** the waiting room, "Invite a friend", a tapped short link opening the game,
+join-code rotation, restore. **Not yet run at all:** always-on mode, EKS, the copies to S3. Changes made to
+the server and template since that deployment are tested only as the tests can: against a **stand-in**
+game and fake AWS clients, with the template linted.
 
 ## 1. Goals and non-goals
 
@@ -57,7 +60,7 @@ that is not simulation.
 | Port | Listens on | Carries | Expose |
 |---|---|---|---|
 | 47600 | all | The game protocol, inside TLS | To players |
-| 8080 | all | `/healthz` (server alive and its long-running tasks too), `/readyz` (game ready). No data | To the load balancer only |
+| 8080 | all | `/healthz` (server alive and its long-running tasks too), `/readyz` (the game is ready, nobody is being turned away, and no task has died). No data | To the load balancer only |
 | 47800 | loopback | Admin API | Never |
 | 47802 | loopback | Management pages | By port forwarding, or a load balancer with its own sign-in (section 7) |
 | 47610 | loopback | Gateway to game, unencrypted | Never |
@@ -105,6 +108,28 @@ pod's credentials).
 7. On leaving, the gateway sends the game one "nothing pressed" input and waits 2.5 seconds, so the
    last change to the character is kept.
 
+An address ban is looked at again at step 4, so one made while a join is on its way still stops it. A game
+that doesn't answer `Admit` within 5 seconds gets the device "The world didn't answer. Try again in a
+moment", and nothing is spent.
+
+A member plays from one device at a time: a second is refused "You are already in this world". The one
+exception: a connection that came with a token or code (**privileged**, section 3) replaces the same
+member's visit that came on a Game Center proof alone, which is told "You signed in to this world on
+another device".
+
+### A world that can't work
+
+It says so and stops, with exit status 3, rather than run on:
+
+- the game doesn't become ready within `game.startup_timeout` (120 s);
+- the game fails 3 times in a row without staying up 60 seconds (restarts an admin asks for don't count);
+- a task the server can't do without dies: accepting connections, watching for an empty world, running
+  or watching the game.
+
+`/readyz` also fails when any long-lived task has died. What runs the server decides what follows: an ECS
+service or Docker's `restart: unless-stopped` starts it again; on demand the task stays stopped, and the
+wake endpoint answers `failed`.
+
 ### The waiting room
 
 For a good Game Center proof from someone who is not a member, on an `access: invite` world. The join
@@ -127,6 +152,7 @@ A held connection ends one of these ways:
 | The last privileged owner or admin leaves, or `wait_minutes` (5) pass | `Refuse` "Still waiting for the owner to say yes. Try again later" |
 | The same Game Center id knocks again | The older connection gets that same "Still waiting…" |
 | The world restarts, restores or shuts down | `Refuse` with that reason |
+| The game crashes or hangs and is restarted | `Refuse` "The world is restarting" |
 | It hangs up, or sends anything | Closed |
 
 However it ends without a yes, other than a decline or block, the request stays. Approved later, the
@@ -164,7 +190,7 @@ On by default. Without it anyone on the path could read a player's token and bec
 it runs, so it is never configured by hand. A mismatch is refused with both numbers in the message.
 
 The map is built into the game, so today the same version means the same map. The game should also
-report a **map hash**, and the gateway refuses a device whose hash differs (change 14). Without it a
+report a **map hash** (not done), and the gateway refuses a device whose hash differs. Without it a
 different map would show as garbled play, because the two ends refer to homes, lifts and coins by
 their place in a list.
 
@@ -188,7 +214,28 @@ Framing is unchanged: `int32` length, one byte of kind, then .NET `BinaryWriter`
 | 15 | Told | gateway → device | `bool` ok; `string` message a player can read. One for every `Manage` from an owner or admin, or from a member who came in on a Game Center proof alone |
 | 16 | Wait | gateway → device | `string` worldName; `string` message a player can read. To someone in the waiting room, again every few seconds. The device keeps the connection open |
 
-The device drops a connection that has been silent for 6 seconds. When the game lets a player go
+`Credential` is also sent again, with an empty token, to everyone in a world when it is renamed, so
+their screens say where they are.
+
+**Refusals the game acts on.** These texts are part of the protocol: the game matches them, so they must
+not change without a version bump. They are constants in `vworld/wire.py`, and a test holds them to
+`Net.cs`.
+
+| `Refuse` | The game then |
+|---|---|
+| "That invite code is wrong, used up or out of date" | Takes the invite out of its link |
+| "That invite was withdrawn" | The same |
+| Anything beginning "This world doesn't know this device" | Forgets the token it holds for the world |
+
+A code that someone else is spending is refused "Someone is using that code right now; try again", which is
+none of these: the code is still good.
+
+**The device's clocks.** It gives a waking world 300 seconds (then "It didn't wake in time") and Game Center
+120 seconds to answer. Joining, it waits through 25 seconds of silence for the first sight of the town
+(each `Wait` starts that again, so this holds in the waiting room too); once it has seen the town, 6
+seconds of silence ends the connection.
+
+When the game lets a player go
 without a `Refuse`, the gateway says "Lost touch with the town"; it says "The world is restarting" only
 when the game process is going down. A `Save` is passed to the device only when the visit's character
 mode is `bring`; the mode is read once, on admission, and a change to the setting applies to later
@@ -210,7 +257,8 @@ proof is not bound to any one server.
 - A connection is **privileged** if it came in with a token, or redeemed an invite or the claim link in
   that same `Enter`. Only a privileged owner or admin is sent `Pending` and `Roster`, or has `Decide`
   and `Manage` acted on.
-- A connection that got in on a Game Center proof alone plays as that member, with an empty token in
+- A connection that got in on a Game Center proof alone displaces nobody as an owner, and gives way to
+  the same member's privileged one. It plays as that member, with an empty token in
   `Credential`. Its `Manage` is answered "To run this world from this device, join once with a code
   for it from the server's own pages", and its `Decide` is ignored.
 - A **device code** adds a device: `invite --for` from the pages or CLI. The game has no way to ask
@@ -234,9 +282,11 @@ It is on when the server setting `game_center.bundle_ids` names the game's bundl
 3. A timestamp older than `game_center.max_age_minutes` (15) or more than 5 minutes ahead is refused.
 4. A proof is taken once: its signature is remembered until it would be too old anyway.
 
-A whole check has 8 seconds, and 8 may run at once.
+A whole check has 8 seconds, and 8 may run at once. A ninth is told "Too many Game Center sign-ins at
+once; try again": nothing is wrong with it, so it is not counted against the address and no lesser way in
+(below) is taken instead.
 
-**When a proof can't be checked**, for any reason (no bundle ids, a bad or used or stale signature,
+**When a proof can't be checked**, for any other reason (no bundle ids, a bad or used or stale signature,
 Apple unreachable), an invite code sent with it is redeemed as a plain invite: a token, and no Game
 Center link. With no code, an `access: open` world takes the player as a guest; otherwise they are
 refused.
@@ -364,11 +414,12 @@ SHA-256 hashes are stored, and they are compared in constant time.
 | Hostile member, `characters: bring` or `import` | Arrive with any cash and goods up to the game's limits | Choose the file name it is stored under on the server |
 | Hostile network, TLS on, fingerprint known | Delay or drop traffic | Read or change it, or pose as the server |
 | Hostile network on a first join by address only | Pose as the server (trust on first use), and so collect a Game Center proof | The same after the first join, or with an invite link |
+| Whoever can alter a link, or the wake endpoint | Send a device to another host; decide which certificate a device that has never met the world pins | Replace a certificate a device already remembers for the world: the device refuses the server |
 | Hostile network, TLS off | Everything: read tokens and proofs, play as anyone | |
 | Hostile web page in an admin's browser | Send requests to the pages' port | Read a page or change anything: no session cookie goes with them, forms need the session's token and origin, and unknown host names are refused |
 | Someone who can reach the pages but has no token | Try five tokens, then wait 15 minutes | Guess a 256-bit token |
-| Hostile world admin | See members' addresses, names and Game Center ids; edit their characters; give themselves any member's token; see the character a device sends on joining; download backups, with the private key | Reach the device's files or other worlds' tokens (change 11) |
-| Compromised game process | Anything the control plane can: it runs as the same user and can read the data and the admin token. It is not given the `AWS_` variables, but can read the control plane's (`/proc`) and so use the task's or pod's cloud role | Do more in the cloud than that role allows |
+| Hostile world admin | See members' addresses, names and Game Center ids; edit their characters; give themselves any member's token; see the character a device sends on joining; download backups, with the private key | Reach the device's files or other worlds' tokens |
+| Compromised game process | Anything the control plane can: it runs as the same user and can read the data and the admin token. It is not given the admin token, wake key, join code or `AWS_` variables, but can read the control plane's (`/proc`) and so use the task's or pod's cloud role | Do more in the cloud than that role allows |
 
 **A held connection is a resource.** Only a fresh Game Center proof with a recorded request gets one,
 only while an owner or admin is playing, one a Game Center id. So there are at most as many as there are
@@ -377,8 +428,8 @@ in the open connections (64 in all, 8 per address), and dropped at the first byt
 count among the 32 waiting to send `Enter`. It takes no home and never reaches the game. It does keep an
 on-demand world awake, but no longer than the owner who must be there.
 
-Change 11, which stops a hostile host writing files on a joined device, is in the game as of this
-writing.
+A hostile host can't choose which file a joined device writes: the game keeps a character only under the
+id the device brought.
 
 Not defended: network floods (use the cloud's protection), and anyone with access to the server's
 disk or cloud account.
@@ -427,8 +478,10 @@ Game Center its empty requests and block list. Characters carry the game's own
 `CharacterSave.Version`.
 
 **Backup.** A backup is `world.json`, characters and certificate in one archive in `backups/`. The
-server makes one when the newest is over a day old (`backup.every_hours`, 0 for never) and keeps the
-last 14 it made itself (`backup.keep`); ones made by hand are never pruned. A restore runs with the
+server makes one when the newest is over a day old, and another whenever it shuts down cleanly (idle
+sleep, the ceiling, or an orderly stop) if any of those differ from the newest backup.
+`backup.every_hours` 0 turns both off. It keeps the last 14 it made itself (`backup.keep`): on demand that
+is the last 14 sessions that changed something, not 14 days. Ones made by hand are never pruned. A restore runs with the
 server up: everyone is disconnected, the world as it was is backed up first, then the archive is put
 back. Backups on the same disk do not survive losing the disk: the AWS templates have the volume's
 own backups and an optional copy to S3 (runbook). A backup contains the certificate's private key;
@@ -442,7 +495,8 @@ members a world has.
 - A member **assigned** a home always gets it. Unassigned players are never put in an assigned home.
 - Several members may be assigned the same home; only one can be on at a time.
 - A guest in the way of a member is disconnected.
-- **An owner always gets in**: reservations and `max_players` never exclude one. A guest makes way
+- **An owner always gets in** with a token or code (on a Game Center proof alone, they are placed as any
+  member is): reservations and `max_players` never exclude one. A guest makes way
   first, else the most recently arrived non-owner, who is told why. Only four owners in the four homes
   can fill a world against a fifth.
 - A player who is leaving holds their home until the game has let them go (a few seconds); whoever needs
@@ -451,7 +505,7 @@ members a world has.
 
 Admins number homes 1 to 4; the protocol numbers them 0 to 3.
 
-To have more players than homes (change 16), the game must stop treating the two as one:
+To have more players than homes, the game must stop treating the two as one:
 
 | Today | Needed |
 |---|---|
@@ -560,6 +614,18 @@ container, as full control.
 are read at start from `VWORLD_CONFIG` and the environment; `vworld/config.py` lists them all. World
 settings (name, access, characters, capacity, traffic) live in `world.json`.
 
+**A world may not be named "Local world"**: the game shows that at the foot of the map for a player's own
+town, and a world by that name would pass for one. Accents, odd or invisible characters, extra or unusual
+spacing, capitals and common Cyrillic or Greek look-alikes don't get round it. The setting is refused at
+start, and so is a rename. A world already so called (an old file, or a restored backup) is renamed
+"OpenTown world" when loaded, with a `world_renamed` log line.
+
+**The game's output** is forwarded to the log (`game_output`), which on AWS is paid for by the byte. A
+repeated line, with the stack trace that comes round with it, is written once and then counted
+(`game_output_repeated`). Each start of the game may write `game.output_lines` lines (2,000); after that
+only lines that look like errors pass, at most a quarter as many again, and the rest are counted
+(`game_output_dropped`, when the game exits).
+
 | Environment | Meaning |
 |---|---|
 | `VWORLD_CONFIG` | Server settings file |
@@ -574,6 +640,7 @@ settings (name, access, characters, capacity, traffic) live in `world.json`.
 | `VWORLD_BACKUP_HOURS` | How old the newest backup may get |
 | `VWORLD_IDLE_MINUTES` | Stop the server this long after the last player leaves; 0 (the default) never (section 10) |
 | `VWORLD_IDLE_WAKE_MINUTES` | The same when nobody has played since it started (5) |
+| `VWORLD_IDLE_MAX_HOURS` | The ceiling: stop after this many hours whoever seems to be playing; 0 (the default) never (section 10) |
 | `VWORLD_WAKE_URL`, `VWORLD_WAKE_KEY`, `VWORLD_WAKE_KEY_FILE` | The https URL that starts this world, and its key; both go into every long link |
 | `VWORLD_LINK_BASE`, `VWORLD_JOIN_CODE`, `VWORLD_JOIN_CODE_FILE` | The start of a short link (`https://play.example.com/j/`) and the join code after it; with both, links are short (section 10) |
 
@@ -618,111 +685,32 @@ section 3 for a Game Center proof alone). What an owner or admin does, or is ref
 log as `game <name>`, refusals kept apart; instructions over the rate limit are answered but not
 recorded.
 
-## 8. Game-side changes
+## 8. How the game side is built
 
-Written when `Session.Version` was 6; it was 13 when this work began was 16 with device tokens
-and is 17 with the waiting room (messages in section 2, behaviour in sections 2 and 3). The server takes the number from the game's heartbeat. **A** is needed for a real town to run under the
-server, **B** for a player to join it.
+`Session.Version` is **17**; the server takes it from the game's heartbeat, and `Server/standin/game.py`
+keeps the same contract as the game.
 
-The contract the game must keep is what `Server/standin/game.py` does.
+- **As the server's town.** `Builder.LinuxServer` (x86-64) and `Builder.LinuxServerArm` (ARM64) make the two
+  Linux builds. The server starts one with `-batchmode -nographics -vworld -config <file>`; the file is
+  `ServerConfig` (`Assets/Game/Worlds.cs`): port, bind address, heartbeat file, frame rate, map, walkers and
+  drivers. Such a town has no local player and no saves, listens on loopback only, takes `Admit` and never
+  `Hello`, and writes its heartbeat once a second.
+- **As a player's device.** `Worlds` (`Worlds.cs`) reads links and keeps `Worlds.json`: for each world its
+  address, name, token, certificate fingerprint and, for one that sleeps, wake address and key. `Waker`
+  asks a sleeping world to wake. `Net.cs` speaks the messages of section 2 over TLS.
+- **The game menu** has "World server", "Paste a link", "Invite code" (for a link without one),
+  "Join <host>", and "Play in <name>" with a Forget button for each world remembered. Inside a world, an
+  owner or admin has "Run <world>", which holds "Invite a friend".
 
-### A: run headless
-
-**1. A server build.** (Required.) In `Assets/Editor/Builder.cs` add `LinuxServer()`:
-`BuildPipeline.BuildPlayer` with `target = BuildTarget.StandaloneLinux64`,
-`subtarget = (int)StandaloneBuildSubtarget.Server`, the enabled scenes, and
-`locationPathName = "Server/gameserver/OpenTownServer.x86_64"`; exit 0 or 1 as `Ios` does. Use the
-Mono scripting backend, which cross-builds from a Mac.
-
-**2. Flags and config.** (Required.) New `Assets/Game/VWorld.cs`, a serialisable class read with
-`JsonUtility`: `int port; string bind; string status; int frameRate; string map; int walkers; int
-drivers`. The server is started as
-`OpenTownServer.x86_64 -batchmode -nographics -logFile - -vworld -config <path>`. In `Game.Launch`,
-when `-vworld` is present: load the file into a static `Game.Server`; set `Saves.Folder = null`
-(the server never reads or writes local characters), `Joining = null`, `Session.Port = port`,
-`Application.targetFrameRate = frameRate` (in place of the fixed 60), and ignore `-host` and `-join`.
-
-**3. No local player.** (Required.) When `Game.Server` is set:
-- `Awake`: skip `SyncPlayers()` and the `Notice` line (`Mine` is null); call
-  `Populate(walkers, drivers)`; spawn the moorings as now; call `Net.Host(true)`.
-- `Update`: skip `SyncPlayers()`, `CaptureMouse()` and the autosave.
-- `AddPlayer(Peer remote, int? home = null)`: with a home given, use `Layout.Homes[home]` only if it
-  is free, else return null.
-- Search for other uses of `Mine` and `Players[0]` that assume somebody is local.
-
-**4. Hosting.** (Required.) In `Session.Host`: listen on `Game.Server.bind` (not `IPAddress.Any`) and
-make no beacon. In `Serve`: skip the announcement block when `beacon` is null (it reads
-`game.Mine.Look.Name`, which would throw). If the port cannot be opened, log and
-`Application.Quit(1)` so the control plane sees it.
-
-**5. Admit.** (Required.) Add `Enter = 8, Admit = 9, Credential = 10` and raise `Session.Version` to
-14. In `Serve`, when `Game.Server` is set, accept **only** `Admit` from
-a new peer: read `int32 version`, `sbyte home`, `string save`. As `Admit()` does now, but call
-`game.AddPlayer(peer, home < 0 ? null : home)`, refuse with "That game is full" or the version
-message, and load the save only if not empty. A player host must ignore `Admit`, or a device on the
-local network could choose its home.
-
-**6. Heartbeat.** (Required.) Once a second (`Time.unscaledTime`), write to `status`:
-`{"version": Session.Version, "map": "default", "mapHash": "", "players": <count>}`. Write
-`status + ".new"` then move it into place. The control plane treats the game as ready while this file
-is fresh, and kills a game that stops writing it for 15 seconds or has not written it within 120.
-
-**7. No sound or screen.** (Required: verify.) Skip local playback in `Sound.Play`, `Sound.Loop` when
-`Game.Server` is set, but still raise `Sound.Shared`, which is how devices hear. Check in the first
-server build that cameras, `MapView`, static batching, `Resources` materials and the Input System
-behave with `-nographics`; this has not been tried.
-
-### B: let a player join
-
-**8. Speak vworld.** (Required.) In `Session`, a second way of joining, alongside `Hello`:
-- After connecting (TLS, change 10), send `Enter` with the fields in section 2: version, map hash or
-  empty, then either `1, playerId, token` or `2, "", inviteCode`, or `0, "", ""`; the character's
-  name; `game.Record(Mine)` as built in `Game.Join`.
-- In `Follow`, handle `Credential`: if the token is not empty, **save it at once** (change 9). The
-  invite is spent by then.
-- `Refuse`, `Welcome`, `State`, `Sound` and `Save` work as now.
-
-**9. Remember worlds, and a way in.** (Required.)
-- `persistentDataPath/Worlds.json`: a list of `{address, worldId, playerId, token, fingerprint,
-  name}`.
-- In `Panels.Network`, in place of the relay's rows: "World server" (address, `host` or `host:port`,
-  default port 47600, **limit 128** — load balancer names are long), "Invite code", "Join world", and
-  a row per remembered world.
-- Accept an `opentown://` link in the address row and in `-join`, taking host, port, `fp` and
-  `invite` from it.
-
-**10. TLS in `Link`.** (Required for the internet; test with `VWORLD_TLS=off` first.) Wrap the socket
-in `SslStream`, with a validation callback that compares the SHA-256 of the certificate's raw bytes
-with the remembered or invited fingerprint, and remembers it the first time. `Link.Receive` uses
-`socket.Available` and `DataAvailable`, which mean nothing under TLS: keep one `ReadAsync` pending,
-collect it each frame when complete, and treat a zero-length read as closed. Check `SslStream` on
-iOS early.
-
-**11. Never trust a file name from the network.** (Required, and worth doing now regardless of
-vworld.) In `Session.Keep` and `Saves`, accept a save `Id` only if it is 32 hex digits, and in `Keep`
-only if it is the `Id` this device brought or one it made.
-
-**12. No saves mid-shift.** (Required.) In `Session.Late`, do not send `Save` while
-`peer.Player.Job != null`: borrowed goods would be stored in the world. `Game.Save` already does this
-for local players.
-
-### Later
-
-| # | Change |
-|---|---|
-| 13 | `ReadInput`: reject NaN and infinity. The gateway already does; player hosts would benefit |
-| 14 | Map hash: SHA-256 of `central.json` (line endings normalised), in the status file and `Enter` |
-| 15 | Pause traffic and townspeople while nobody is connected, to save CPU |
-| 16 | More players than homes (section 5) |
-| 17 | Load a map from a file and send it to joining devices (section 6) |
-| 18 | In-game admin for owners and admins: `Manage`, `Roster`, `Told` (section 7) |
-| 19 | PlayMode tests: admit into a chosen home, refuse a taken one, join by `Enter` against the stand-in |
+Not done: a map hash in the heartbeat and `Enter`; pausing the town while nobody is connected; more players
+than homes (section 5); maps loaded from a file (section 6).
 
 ## 9. Sizing and cost on AWS
 
-**Unmeasured.** Nobody has run the game headless. A first guess for one world with four players:
-**2 vCPU, 4 GB**. A Unity simulation leans on one core, so clock speed matters more than core count;
-avoid burstable (`t3`) instances for long sessions. Measure after stage 1 and adjust.
+**Not measured under load.** In a container on a Mac the ARM64 game used about 300 MB and a fifth of one
+core with one player. One world with four players is given **2 vCPU, 4 GB**, which the AWS deployment
+ran with two. A Unity simulation leans on one core, so clock speed matters more than core count; avoid
+burstable (`t3`) instances for long sessions.
 
 Traffic is TCP, long-lived and both ways, so it goes through a **Network Load Balancer**: it passes
 TCP through untouched, keeps the player's address, and gives a stable name while the task moves. An
@@ -733,13 +721,13 @@ up. Check them before committing.
 
 | Item | ECS Fargate | EKS |
 |---|---|---|
-| Compute | 2 vCPU, 4 GB task: about $72 | One `c6i.large` node: about $62 |
+| Compute | 2 vCPU, 4 GB task: about $72 on x86-64, $58 on ARM64 | One `c6i.large` node: about $62 |
 | Cluster | $0 | Control plane: about $73 (nothing extra on a cluster you already pay for) |
 | Load balancer and public addresses | about $30 | about $25 |
 | Storage and backups | EFS, under $2 | EBS 5 GB, under $1 |
 | Logs, image store, secret | under $3 | under $3 |
 | Data out | about $0.09/GB after the free allowance | the same |
-| **Total before data** | **about $105** | **about $165 dedicated, $90 shared** |
+| **Total before data** | **about $105 x86-64, $91 ARM64** | **about $165 dedicated, $90 shared** |
 
 Data out is perhaps 100 KB/s per player (also unmeasured): four players for four hours a day is
 about 170 GB a month, roughly $10. Scaling the service to zero between sessions stops the compute
@@ -747,11 +735,12 @@ charge but not the load balancer's. On-demand mode (section 10) has no load bala
 
 ### On demand
 
-Same region and task size. **Every price here is recalled, not looked up**: Fargate $0.04048 a vCPU-hour
-and $0.004445 a GB-hour (so $0.0987 an hour for the task), a public IPv4 address $0.005 an hour, so
-**$0.104 an hour awake**; a secret $0.40 a month; EFS $0.30 a GB-month and its backups $0.05; ECR
-$0.10 a GB-month; CloudWatch Logs $0.50 a GB taken in and $0.03 a GB-month kept; Lambda $0.20 a
-million calls and $0.0000167 a GB-second; data out $0.09 a GB after 100 GB free.
+Same region and task size. **Every price here is recalled, not looked up.** Fargate on x86-64 is $0.04048 a
+vCPU-hour and $0.004445 a GB-hour ($0.0987 an hour for the task), on ARM64 about $0.03238 and $0.00356
+($0.0790). A public IPv4 address is $0.005 an hour, so an hour awake is **$0.104 (x86-64) or $0.084
+(ARM64)**. A secret is $0.40 a month; EFS $0.30 a GB-month and its backups $0.05; ECR $0.10 a GB-month;
+CloudWatch Logs $0.50 a GB taken in and $0.03 a GB-month kept; Lambda $0.20 a million calls and $0.0000167
+a GB-second; data out $0.09 a GB after 100 GB free; a Route 53 hosted zone $0.50 a month.
 
 Billed while asleep:
 
@@ -762,22 +751,25 @@ Billed while asleep:
 | Container image in ECR (size unmeasured; under 1 GB assumed) | under $0.10 |
 | Logs kept; S3 copies if turned on | under $0.05 |
 | Lambda, function URL, ECS cluster, security groups, load balancer | $0 (no calls, no balancer) |
-| With a domain: a third secret (the join code); CloudFront and its certificate | $0.40; $0 within the free 1 TB and 10 million requests |
-| **Total asleep** | **about $1** |
+| With a domain: the join code's secret; the hosted zone | $0.40; $0.50 |
+| With a domain: CloudFront and its certificate | $0 within the free 1 TB and 10 million requests |
+| **Total asleep** | **about $1, or $2 with a domain** |
 
-Awake time is play, plus for each session the idle minutes after it (10) and the start before it
-(assumed 2, **unmeasured**). For `N` hours of play a week in `S` sessions, hours billed a month are
-`4.35 × (N + S × 12 / 60)`, each at $0.104.
+A domain's registration is billed apart, by the year, at whatever its ending costs.
 
-| Play a week | Billed hours a month | Compute and address | **Total a month** |
+Awake time is play, plus for each session the idle minutes after it (10) and the start before it (about 1:
+measured at 48 to 53 seconds). For `N` hours of play a week in `S` sessions, hours billed a month are
+`4.35 × (N + S × 11 / 60)`.
+
+| Play a week | Billed hours a month | Compute and address, x86-64 / ARM64 | **Total a month, without a domain** |
 |---|---|---|---|
-| 4 h in 2 sessions | 4.35 × 4.4 = 19 | $2.00 | **about $3** |
-| 8 h in 3 sessions | 4.35 × 8.6 = 37 | $3.90 | **about $5** |
-| 20 h in 7 sessions | 4.35 × 21.4 = 93 | $9.70 | **about $11**, plus data |
-| Never asleep | 730 | $76 | about $77 |
+| 4 h in 2 sessions | 19 | $2.00 / $1.60 | **about $3 / $2.60** |
+| 8 h in 3 sessions | 37 | $3.90 / $3.10 | **about $5 / $4** |
+| 20 h in 7 sessions | 93 | $9.70 / $7.80 | **about $11 / $9**, plus data |
+| Never asleep | 730 | $76 / $61 | about $77 / $62 |
 
-Data out, at the unmeasured 100 KB/s a player, is 1.44 GB an hour for four: within the free 100 GB up
-to about 15 hours of four-player play a week, and roughly $3 more at 20.
+Data out, at the unmeasured 100 KB/s a player, is 1.44 GB an hour for four: within the free 100 GB up to
+about 15 hours of four-player play a week, and roughly $3 more at 20.
 
 **Limits:** four players a world; one world per server process; one server per world.
 
@@ -794,8 +786,12 @@ when somebody wants to join. There is no load balancer, so while asleep it costs
 
 - **The server stops itself.** With `idle.minutes` above 0 it shuts down that long after the last
   player leaves, or `idle.wake_minutes` after it started if nobody ever got in: the ordinary clean
-  stop, then a backup if one is due, and exit status 0. A join on its way in holds it off for at most
+  stop, then a backup if anything changed, and exit status 0. A join on its way in holds it off for at most
   30 seconds more; refused knocks put nothing off. Using the pages or CLI is not playing.
+- **A ceiling for a world that hangs or miscounts.** With `idle.max_hours` above 0 (the template sets 12,
+  `MaxAwakeHours`) it shuts down that long after it started even if it believes players are there, logs
+  `max_awake_shutdown`, and tells them "This world has been up too long and is restarting". It is the
+  backstop for what the empty check can't see; a player who is really there wakes it again by joining.
 - **The host must leave it stopped.** An orchestrator that restarts whatever exits (a service,
   `restart: unless-stopped`) defeats this.
 - **Readiness** is what `/readyz` says: the game is up and nobody is being turned away. It turns false
@@ -827,10 +823,13 @@ taken there too.
 | 5xx | `failed`: anything else |
 
 The game polls with `wake: true` at the `retry` interval for up to 5 minutes, then connects to
-`host:port` and checks the certificate's fingerprint as always. That pin is what makes an address
-handed back by this endpoint safe to trust: the endpoint can send a device elsewhere, but not to a
-server that passes for the world. A host in front of the endpoint may answer in its own shape when
-overloaded (Lambda's throttle does); treat that as a failure to ask again.
+`host:port` and checks the certificate's fingerprint as always. `host` must be a plain host name or
+address; the answer is the only place the game takes a woken world's address from (a link's `at=` is not
+read). The certificate a device **remembers** for a world is the only one it will accept, whatever a link
+or a wake answer says, so the endpoint can send such a device elsewhere but not to a server that passes
+for the world. A device that has never met the world pins the link's `fp`, failing that the answer's. A host in
+front of the endpoint may answer in its own shape when overloaded (Lambda's throttle does); treat that as a
+failure to ask again.
 
 **Links.** A world with a wake URL writes its invite and claim links as
 
@@ -892,7 +891,7 @@ The function keeps nothing of its own. Each wake call asks ECS for the family's 
 | A task running, its container health check passing | `ready`, with the task's public address |
 | A task not there yet | `starting` |
 | A task still stopping | `starting`; a new one waits, since two cannot share the world |
-| None, the last having failed in its first 3 minutes, under 30 s ago | `failed` |
+| None, the last having failed in its first 3 minutes, or exited as unable to work (status 3), under 30 s ago | `failed` |
 | None, and fewer than `StartsPerHour` tasks begun in the last hour | Runs one, `starting` |
 | None, and the cap reached | `failed`, 429 |
 
@@ -902,8 +901,9 @@ with a narrow `PlayerCidr`; a TCP probe from Lambda would not. It lags by up to 
 way, so a device can rarely be told `ready` just as the world goes to sleep; asking again wakes it.
 
 **One task.** Two callers who see the same history send `RunTask` the same `clientToken`, and ECS
-starts one. Should two ever start (the token changes every 10 minutes), the world's lock file makes
-the second exit.
+starts one. Should two ever start (the token changes every 10 minutes, and every minute for 10 minutes
+after ECS has had no room, so that the refusal is not answered again from the token), the world's lock file
+makes the second exit.
 
 **The start cap** counts tasks ECS still lists: AWS documents that stopped tasks are returned for at
 least an hour, which is the window, so no other store is needed. Tasks started by hand count too.
@@ -937,7 +937,7 @@ code beside it can do no more than the wake key that the long form carries.
 
 **What a short link changes in the threat model.** A long link pins the certificate itself, so a hostile
 or hijacked wake endpoint can send a device elsewhere but cannot pass for the world. A short link has no
-fingerprint: the device trusts the one that came over HTTPS from the domain. Whoever controls the domain
+fingerprint: a device that has never met the world trusts the one that came over HTTPS from the domain. Whoever controls the domain
 (registrar, DNS, the AWS account, or a certificate authority that issues for it wrongly) could then pose as
 the world, and collect the invite or Game Center proof the device sends. Keep the long form where that
 matters. Without `fp`, a first join is trust on first use.
@@ -969,58 +969,53 @@ does: 60 bits, guessed only online, at the rate the function's concurrency allow
 | `IdleWakeMinutes` | 5 | How long a wake nobody joins lasts |
 | `WakeConcurrency` | 2 | The function runs at most twice at once: a function URL then takes about 20 requests a second |
 
-**Worst case for a leaked key**, waking the world whenever it sleeps and never joining: each start
-lasts the cold start plus 5 minutes, so 6 an hour is `6 × (start + 5) / 60` of the time. At a 2-minute
-start that is 70%; at 5 minutes or more it is all of it. So the defaults do not promise much less than
-continuous running: at most **24 h × $0.104 = $2.50 a day** (about $76 a month), and about $1.75 with a
-2-minute start. `StartsPerHour=2` would make the latter about $0.60. Add under $1 a day of Lambda if
-the URL is flooded at its limit. Set a billing alarm.
+### The worst a day can cost
 
-**A domain adds one cost that nothing here caps.** CloudFront caches nothing and limits no rate of its own
-(that takes AWS WAF, which the template does not use), and it charges for every request, including those
-Lambda then throttles; a flooded function URL charges nothing for those. Past the free 10 million requests
-and 1 TB a month, at about $1 a million requests and $0.085 a GB (recalled), a steady 1,000 requests a
-second would be roughly $2,600 a month. The alarm matters more; disabling the distribution stops it. A
-flood also fills the function's two places, so honest wakes fail, as on the function URL.
+x86-64 / ARM64, at the defaults, prices as recalled. None of this counts the sleeping charges of section 9.
 
-A leaked **invite or claim link** carries more than the key: someone who joins keeps the world up as
-long as they play (revoke the invite, ban the member). Using up the hour's starts, or flooding the
-function, can also keep honest players out for a while.
+| What happens | Worst per day | What bounds it |
+|---|---|---|
+| A leaked short (or long) link, woken whenever the world sleeps and never joined | $1.50 / $1.20: awake 60% of the time | `StartsPerHour` 6 × (1 minute starting + 5 idle); one task. `StartsPerHour=2` makes it about $0.50 |
+| A leaked invite, and someone stays connected | $2.50 / $2.00, plus about $0.80 of data for each connected player beyond the free 100 GB a month | One task, 4 players. `MaxAwakeHours` only forces a restart: revoke the invite, ban the member |
+| A flood at the function URL, `WakeConcurrency` 2 | About $1.35 of Lambda and its logs | The reserved concurrency (a function URL takes 10 requests a second for each) |
+| The same with `WakeConcurrency` 0 | About $0.70 for each unit of the account's Lambda limit: $7 at a limit of 10, **$700 at 1,000** | Only the account's limit |
+| A flood through CloudFront, at 1,000 requests a second | About $95 ($1 a million requests, $0.085 a GB), and more in proportion | **Nothing here.** CloudFront charges for every request, throttled ones too; disabling the distribution stops it |
+| Log growth from the game | Under $0.05 usually, about $0.70 if every line were the longest allowed | 2,500 lines a start, 6 starts an hour |
+| Log growth from refused connections | About 17 MB ($0.01) for each attacking address | 60 connections a minute an address; nothing across many addresses |
+
+If starts took 5 minutes or more, 6 an hour would keep the world up all the time. A link is what a stranger
+needs for the first two rows; a flood needs only the URL. A flood also fills the function's places, so
+honest wakes fail, and using up the hour's starts keeps honest players out for a while. Set a billing alarm
+(runbook section 4).
 
 To cut a leaked key or join code off, replace it (runbook section 4); every link of that form changes. `StartsPerHour=0` turns
 waking off.
 
 ## 11. Stages
 
-| Stage | Work | Usable afterwards |
+| Stage | Work | State |
 |---|---|---|
-| 0. Done | Control plane, management pages, image, AWS templates, stand-in | Deploy it, make invites, check it end to end with the probe. No play |
-| 1 | Changes 1 to 7; build the image with `--target unity` | A real town runs unattended in the cloud. Measure CPU, memory, traffic |
-| 2 | Changes 8, 9, 11, 12, with TLS off | Friends on a VPN play in a persistent world |
-| 3 | Change 10 | Play over the public internet |
-| 4 | Changes 13 to 15, 19 | Sturdier and cheaper |
-| 5 | Changes 16 and 17 | Bigger groups, other towns |
-
-A world may be named anything but "Local world", in any spacing or case: the game shows that at the
-foot of the map for a player's own town, and a world by that name would pass for one. The setting is
-refused at start, and so is a rename.
+| Control plane, management pages, image, AWS templates, stand-in | | Done |
+| The game as the server's town (`-vworld`) | Both Linux builds | Done; run on AWS (ARM64) |
+| Joining from a device, remembered worlds, TLS | | Done; tried with two iPads on AWS |
+| Running the world from the game; the waiting room | | Done; the waiting room not tried on devices |
+| Sturdier and cheaper | Map hash, pausing an empty town, rejecting NaN input on player hosts | Not done |
+| Bigger groups, other towns | Sections 5 and 6 | Not done |
 
 ## Known gaps in the server
 
-- Never run on AWS; see the runbook for what that leaves unverified.
+- On AWS, only on-demand mode with a domain has been run; see the runbook for what is unverified.
 - The waiting room has been tried only with the tests' own device, and only for Game Center: a device
   without it needs an invite code.
 - Someone waiting is not let in as a guest if the world is opened meanwhile; they get in on their next try.
 - A player approved when the world is full, or their home in use, is refused on the held connection with
   that reason, and gets in later as a member.
-- On demand: cold-start time is unmeasured. The game has 5 minutes; if starts come near that, raise
-  `IdleWakeMinutes` or make the image smaller.
+- On demand: cold starts were 48 to 53 seconds with a small world. The game waits 5 minutes.
+- A game that fails to start is reported `failed` only for 30 seconds after the task stops, to whoever
+  is asking then.
 - On demand: a world that goes to sleep in the seconds after saying `ready` refuses that join.
 - On demand: after a hard crash EFS may hold the world's lock a little while, so an immediate wake
   could fail once. Not tried.
-- Short links: whether the game takes a changed `fp` from a wake answer over one it remembered, after
-  `rotate-certificate`, is the game's side and has not been tried.
-- Game Center has not been tried against Apple: the tests sign with their own key.
 - A promoted player gets `Roster` only if privileged, and their `Credential` role is the old one until
   they rejoin.
 - An existing member who opens the claim link on their Game Center device stays as they were; make them
@@ -1036,9 +1031,9 @@ refused at start, and so is a rename.
 - The certificate fetched from Apple is trusted for coming over HTTPS from `apple.com`; neither its
   chain nor its dates are checked, though Apple's documentation asks for the chain to be.
 - An open world takes unknown Game Center players as guests, so they never appear as requests.
-- A player's link pins a certificate, and the game keeps the fingerprint it first saw for an address.
-  After `rotate-certificate` (or losing `/data/tls`) each member needs a new invite link: a link with
-  an invite replaces the remembered fingerprint and token; one without is refused.
+- A device never replaces a certificate it remembers for a world because of a link or a wake answer.
+  After `rotate-certificate`, or a rebuilt world without its old `/data/tls`, each device must press
+  **Forget** on the world's row in the game menu and join again with a link.
 - Changing the admin token needs a restart. There is one token, so the audit log tells admins apart
   only by address, or by identity behind a load balancer.
 - A stolen `world.json` allows offline guessing of the 50-bit codes of unexpired invites.

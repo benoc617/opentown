@@ -15,6 +15,9 @@ failed=0
 [ -e "$worlds" ] && cp "$worlds" "$work/Worlds.json.kept"
 rm -f "$worlds"
 
+# Interrupted or not, this device's own list of worlds goes back.
+trap 'rm -f "$worlds"; [ -e "$work/Worlds.json.kept" ] && cp "$work/Worlds.json.kept" "$worlds"; kill "${server:-}" "${waker:-}" 2>/dev/null' INT TERM
+
 vworld() { (cd "$root/Server" && python3 -m vworld --config "$work/server.json" "$@"); }
 check() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; failed=1; fi; }
 play() { # play <log> <link> <seconds>

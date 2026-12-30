@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import stat
+import subprocess
 import tarfile
 import tempfile
 import threading
@@ -245,6 +246,23 @@ class Versions(unittest.TestCase):
         with open(source, encoding="utf-8") as file:
             version = int(re.search(r"public const int Version = (\d+);", file.read())[1])
         self.assertEqual((standin.VERSION, probe.VERSION, harness.VERSION), (version,) * 3)
+
+
+class Images(unittest.TestCase):
+    def test_the_stand_in_is_never_built_over_the_real_games_image(self):
+        if not os.path.exists(os.path.join(SERVER, "Makefile")):
+            self.skipTest("the Makefile is not here")
+
+        def said(target):
+            return subprocess.run(["make", "-n", target], cwd=SERVER, check=True, capture_output=True, text=True).stdout
+
+        with open(os.path.join(SERVER, "compose.yaml"), encoding="utf-8") as file:
+            compose = file.read()
+        self.assertIn('image: "opentown-vworld:${VWORLD_TAG:-local}"', compose)
+        self.assertIn('target: "${VWORLD_TARGET:-standin}"', compose)
+        self.assertIn("-t opentown-vworld:unity", said("build-real"))
+        self.assertNotIn("VWORLD_", said("run"))
+        self.assertIn("VWORLD_TARGET=unity VWORLD_TAG=unity", said("run-real"))
 
 
 class Template(unittest.TestCase):

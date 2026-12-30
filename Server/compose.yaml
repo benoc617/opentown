@@ -1,8 +1,11 @@
 # One world on one machine: `docker compose -f Server/compose.yaml up -d`
 services:
   world:
-    build: .
-    image: opentown-vworld:local
+    # The stand-in, unless `make run-real` asks for the game; each has its own tag, so neither replaces the other.
+    build:
+      context: .
+      target: "${VWORLD_TARGET:-standin}"
+    image: "opentown-vworld:${VWORLD_TAG:-local}"
     ports:
       - "47600:47600"
       # Health and the management pages, only from this machine.

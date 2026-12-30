@@ -5,24 +5,30 @@ How to run a world server, from nothing to a running world. For what it is and w
 
 Run commands from the repository's root unless a step says otherwise. Replace the words in capitals.
 
-**Read this first.** There is no Linux server build of the game yet. Until there is, a deployment runs
-the **stand-in** game: invites, the management pages, backups and the whole infrastructure work, but
-there is no town to play in.
+**Read this first.** The real game needs Unity's Linux Dedicated Server build (section 2). Without it a
+deployment runs the **stand-in** game: invites, the management pages, backups and the infrastructure work,
+but there is no town to play in.
 
 | Mark | Meaning |
 |---|---|
-| **[verified]** | Run and seen to work on a Mac with Docker |
-| **[unverified]** | Written and checked by linting at most. Expect to fix something |
+| **[verified]** | Run and seen to work: on a Mac with Docker, or where it says so on AWS |
+| **[unverified]** | Written and checked by the tests or linting at most. Expect to fix something |
 | **[owner]** | Needs your licence, sign-in, approval or money |
 
-**Nothing that touches AWS or a Kubernetes cluster has been run.** The CloudFormation template passes
-`cfn-lint`. The Kubernetes backup sidecar has not had its schema check since it was last changed.
+**What has run on AWS** (2026-12-29 and 30, us-east-1): the on-demand stack with a domain, on ARM64
+Fargate, with the real game. It was created, torn down and created again; the certificate, distribution and
+records took under 8 minutes; a cold start took 48 to 53 seconds; the world stopped when empty and stayed
+stopped; `ecs execute-command` worked with the read-only root; two iPads claimed the world, asked to join
+and were approved with real Game Center sign-ins. **Never run there:** always-on mode, restore, the S3
+copies, join-code rotation, the alarms of section 4, and everything on EKS. The server and template have
+changed since (backups on sleep, the awake ceiling, `ExistingFileSystemId`, parameter rules, the wake
+function's failure reports): those are tested with the tests' stand-ins and `cfn-lint` only.
 
 | Placeholder | Example |
 |---|---|
 | `ACCOUNT_ID` | Your 12-digit AWS account number |
 | `REGION` | `us-east-1` |
-| `VERSION` | Your own label for an image, such as `v14-1`. Never reuse one |
+| `VERSION` | Your own label for an image, such as `2027-01-15-1` (a date and a count). Never reuse one |
 
 ## What only you can do
 
@@ -68,11 +74,11 @@ Stop it (the world stays in its volume):
 docker compose -f Server/compose.yaml down
 ```
 
-Without Docker, and with a build of the game for this machine (**[verified]** on a Mac with
-`GAME=Builds/Mac/OpenTown.app/Contents/MacOS/OpenTown`):
+Without Docker, and with a build of the game for this machine (**[verified]** on a Mac). `GAME` must be an
+absolute path, since `make -C Server` works from `Server/`:
 
 ```bash
-make -C Server run-local GAME=/PATH/TO/OpenTown.app/Contents/MacOS/OpenTown
+make -C Server run-local GAME="$PWD/Builds/Mac/OpenTown.app/Contents/MacOS/OpenTown"
 ```
 
 To run the server's tests: `make -C Server test` runs each test in a process of its own, as many at once
@@ -114,6 +120,13 @@ folder before building for the other kind of machine.
 make -C Server build-real PLATFORM=linux/arm64
 ```
 
+It is tagged `opentown-vworld:unity` (or your `VERSION`), apart from the stand-in's `local`. Run it with
+`run-real`; `make -C Server run` builds and runs the stand-in **[unverified]**:
+
+```bash
+make -C Server run-real PLATFORM=linux/arm64
+```
+
 Measured on the Mac: the container was ready 7 seconds after starting, and used about 300 MB of memory
 and a fifth of one core with one player.
 
@@ -121,7 +134,7 @@ The server and the players' apps must be built from the same commit.
 
 ## 3. Push the image to ECR
 
-**[unverified]** **[owner]** `make -C Server ecr-commands ACCOUNT=ACCOUNT_ID REGION=REGION VERSION=VERSION`
+**[owner]**; the ARM64 image has been pushed this way. `make -C Server ecr-commands ACCOUNT=ACCOUNT_ID REGION=REGION VERSION=VERSION`
 prints these filled in; it runs nothing.
 
 Create the repository (once):
@@ -145,8 +158,10 @@ docker build --platform linux/arm64 --target unity -t ACCOUNT_ID.dkr.ecr.REGION.
 Or with the stand-in, to try the infrastructure:
 
 ```bash
-docker build --platform linux/amd64 -t ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION Server
+docker build --platform linux/arm64 -t ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION Server
 ```
+
+For an x86-64 image use `linux/amd64` in either command, and `Architecture=X86_64` in section 4.
 
 Push:
 
@@ -158,7 +173,10 @@ Then deploy with section 4 (ECS, recommended) or section 5 (EKS, if you already 
 
 ## 4. Deploy on ECS (Fargate)
 
-All **[unverified]** and **[owner]**.
+Always-on mode: all **[unverified]** and **[owner]**.
+
+`Architecture` in every command must match the image (`ARM64` or `X86_64`). `GameCenterBundleIds` is your
+game's bundle id (section 6); leave it out for a world without Game Center.
 
 The stack makes the cluster, task, service, network load balancer, security groups, encrypted file
 system, roles, log group and admin token. You supply a VPC and two **public** subnets in different
@@ -166,7 +184,7 @@ availability zones, and install the
 [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html).
 
 ```bash
-aws cloudformation deploy --region REGION --stack-name opentown-world --template-file Server/deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides VpcId=VPC_ID PublicSubnetA=SUBNET_A PublicSubnetB=SUBNET_B Image=ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION
+aws cloudformation deploy --region REGION --stack-name opentown-world --template-file Server/deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides VpcId=VPC_ID PublicSubnetA=SUBNET_A PublicSubnetB=SUBNET_B Architecture=ARM64 GameCenterBundleIds=com.example.opentown Image=ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION
 ```
 
 Get the address players use, and the cluster's name:
@@ -182,7 +200,8 @@ aws cloudformation describe-stacks --region REGION --stack-name opentown-world -
 | `PlayerCidr=YOUR.IP/32` | Only let that range reach the game port |
 | `CopyBackupsToS3=true` | A second container copies backups to an encrypted bucket; `S3BackupDays` keeps them (section 9) |
 | `ReadOnlyRoot=false` | If `execute-command` will not start a session |
-| `Cpu`, `Memory`, `LogDays`, `DesiredCount` | Size, log retention, 0 to pause |
+| `Cpu`, `Memory`, `LogDays`, `DesiredCount` | Size (only pairs Fargate offers, from 512 CPU units), log retention, 0 to pause |
+| `ExistingFileSystemId=fs-...` | Use a world's disk kept from an earlier stack (section 9) |
 
 A DNS name of your own (a CNAME to the load balancer's) is kinder to type, and it survives a rebuild
 of the stack. To put it in invite links, change `VWORLD_PUBLIC_ADDRESS` in the template.
@@ -236,7 +255,7 @@ Always-on mode only. Use this only if admins cannot have AWS access. You need, f
 Then update the stack from above with these parameters:
 
 ```bash
-aws cloudformation deploy --region REGION --stack-name opentown-world --template-file Server/deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides AdminCertificateArn=CERT_ARN AdminDomain=admin.play.example.com "AdminSubnets=SUBNET_C,SUBNET_D" AdminCidr=YOUR_RANGE/24 VpcCidr=VPC_RANGE/16 CognitoUserPoolArn=POOL_ARN CognitoClientId=CLIENT_ID CognitoDomain=COGNITO_DOMAIN_PREFIX AdminUsers=you@example.com
+aws cloudformation deploy --region REGION --stack-name opentown-world --template-file Server/deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides Architecture=ARM64 GameCenterBundleIds=com.example.opentown AdminCertificateArn=CERT_ARN AdminDomain=admin.play.example.com "AdminSubnets=SUBNET_C,SUBNET_D" AdminCidr=YOUR_RANGE/24 VpcCidr=VPC_RANGE/16 CognitoUserPoolArn=POOL_ARN CognitoClientId=CLIENT_ID CognitoDomain=COGNITO_DOMAIN_PREFIX AdminUsers=you@example.com
 ```
 
 Point the name at the `AdminBalancerName` output. You sign in to Cognito, then give the admin token.
@@ -244,22 +263,24 @@ Point the name at the `AdminBalancerName` output. You sign in to Cognito, then g
 
 ### On demand: stopped when empty, woken by the game
 
-All **[unverified]** and **[owner]**, except as marked. The design is `docs/vworld.md`, section 10.
+**[owner]**. Run on AWS as said at the top; a step marked **[unverified]** has not been. The design is
+`docs/vworld.md`, section 10.
 
-> **The cold-start time has not been measured.** It is the time from a wake to `ready`: Fargate finding
-> room, pulling the image (mostly its size), mounting EFS, and the game building its town until it
-> writes its first heartbeat, then up to 5 seconds for the health check. The game gives up after 5
-> minutes. Time it on the first deployment.
+A cold start, from a wake to `ready`, took 48 to 53 seconds: Fargate finding room, pulling the image,
+mounting EFS, and the game building its town until its first heartbeat. The game gives up after 5 minutes.
 
 Use a new stack. (Changing `Mode` on a running one removes its load balancer and service, and every old
 link stops working.)
 
 ```bash
-aws cloudformation deploy --region REGION --stack-name opentown-world --template-file Server/deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides Mode=on-demand VpcId=VPC_ID PublicSubnetA=SUBNET_A PublicSubnetB=SUBNET_B Image=ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION
+aws cloudformation deploy --region REGION --stack-name opentown-world --template-file Server/deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides Mode=on-demand VpcId=VPC_ID PublicSubnetA=SUBNET_A PublicSubnetB=SUBNET_B Architecture=ARM64 GameCenterBundleIds=com.example.opentown Image=ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION
 ```
 
 If it fails on `ReservedConcurrentExecutions`, the account's Lambda concurrency limit is too low to
-reserve any: add `WakeConcurrency=0`, or ask AWS to raise the limit.
+reserve any: ask AWS to raise the limit, or add `WakeConcurrency=0`. **0 removes the only cap on a flood
+at the wake URL**, which needs no key to send, so use it only where the account's whole Lambda limit is
+already tiny. Worst cost of a flood, per day (prices as recalled): about $1.35 with `WakeConcurrency=2`;
+with 0, about $0.70 for each unit of the account's limit, so $7 at a limit of 10 and $700 at 1,000.
 
 ```bash
 aws cloudformation describe-stacks --region REGION --stack-name opentown-world --query "Stacks[0].Outputs" --output table
@@ -269,8 +290,9 @@ aws cloudformation describe-stacks --region REGION --stack-name opentown-world -
 |---|---|
 | `IdleMinutes` (10) | Stop this long after the last player leaves |
 | `IdleWakeMinutes` (5) | Stop this long after a wake nobody joins |
+| `MaxAwakeHours` (12) | Stop this long after starting even with players, in case of a hang or miscount; 0 never |
 | `StartsPerHour` (6) | Wakes refused past this; 0 turns waking off |
-| `WakeConcurrency` (2) | Reserved concurrency of the wake function; 0 reserves none |
+| `WakeConcurrency` (2) | Reserved concurrency of the wake function; 0 reserves none (see above) |
 | `PlayerCidr` | Who may reach the play port. It does not limit the wake URL |
 
 #### Wake it, and claim it
@@ -310,8 +332,8 @@ python3 -m vworld.probe "opentown://HOST:47600/?fp=FINGERPRINT" --invite CODE
 
 #### Short links on a domain
 
-All **[unverified]** and **[owner]**. Without this nothing changes: links, resources and commands are as
-above. The design is `docs/vworld.md`, section 10, "Short links".
+**[owner]**. The stack with a domain has run on AWS; a tapped link opening the game has not been tried. Without
+this nothing changes: links, resources and commands are as above. The design is `docs/vworld.md`, section 10, "Short links".
 
 You need:
 
@@ -333,7 +355,7 @@ aws route53 list-hosted-zones-by-name --dns-name example.com --query "HostedZone
    out `AppleAppIds` if the game has no associated-domains entitlement.
 
 ```bash
-aws cloudformation deploy --region us-east-1 --stack-name opentown-world --template-file Server/deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides Mode=on-demand VpcId=VPC_ID PublicSubnetA=SUBNET_A PublicSubnetB=SUBNET_B Image=ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/opentown-vworld:VERSION DomainName=play.example.com HostedZoneId=<HOSTED_ZONE_ID> "AppleAppIds=<TEAM_ID>.com.example.opentown"
+aws cloudformation deploy --region us-east-1 --stack-name opentown-world --template-file Server/deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides Mode=on-demand VpcId=VPC_ID PublicSubnetA=SUBNET_A PublicSubnetB=SUBNET_B Architecture=ARM64 GameCenterBundleIds=com.example.opentown Image=ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/opentown-vworld:VERSION DomainName=play.example.com HostedZoneId=<HOSTED_ZONE_ID> "AppleAppIds=<TEAM_ID>.com.example.opentown"
 ```
 
 The stack waits while ACM validates the certificate: CloudFormation puts a `CNAME` in the zone and ACM
@@ -374,11 +396,14 @@ A long link issued before still works, and the claim link keeps its code.
 
 **Rebuilding the stack** makes a new join code, so save the old one first (step 5) and put it into the new
 stack's `JoinCodeSecret` with the second command below; short links then work again, given the same domain
-and the world restored. Long links name the old function URL and are lost.
+and the same world (section 9, keeping the disk). Long links name the old function URL and are lost.
 
-**To drop the domain**, deploy with `DomainName=`. Short links stop working, and the join code is deleted.
+**To drop the domain**, deploy with `DomainName= AppleAppIds=`. Short links stop working, and the join code
+is deleted.
 
 #### Replace a leaked join code
+
+**[unverified]**
 
 Every short link changes; long links are unaffected. An unused claim link gets a new code.
 
@@ -401,16 +426,82 @@ Then make the function start afresh and stop any running task, as for the wake k
 The pages and CLI need a running task: wake the world, then forward the port as above. Reading the
 pages is not playing, so for longer work raise `IdleWakeMinutes` or join with the game.
 
-Backups work as in section 8, and a due one is also made as the world goes to sleep. A restore is the
-same `vworld restore FILE.tar.gz --yes`, run through `execute-command` while the world is awake. AWS
-Backup and the S3 copies (section 9) are as in always-on mode; the copier runs only while the world
-does, and copies once more as it stops.
+A backup is made as the world goes to sleep if anything changed, as well as the daily one (section 8).
+Restoring is in section 9. AWS Backup and the S3 copies are as in always-on mode; the copier runs only while
+the world does, and copies once more as it stops.
 
 To upgrade, deploy with the new `Image` (section 7's command). The next wake runs it. To apply it to a
 world that is awake, stop its task; players are dropped and their next join wakes the new one:
 
 ```bash
 aws ecs stop-task --region REGION --cluster CLUSTER --task TASK_ID
+```
+
+#### A budget and alarms
+
+**[unverified]** **[owner]**. Made by hand: the template is too close to its size limit to hold them.
+Replace `AMOUNT` (dollars a month), `YOU@EXAMPLE.COM`, and the names from the stack's outputs. All in the
+stack's region.
+
+A monthly budget that emails at 80% of the amount:
+
+```bash
+aws budgets create-budget --account-id ACCOUNT_ID --budget '{"BudgetName":"opentown","BudgetLimit":{"Amount":"AMOUNT","Unit":"USD"},"TimeUnit":"MONTHLY","BudgetType":"COST"}' --notifications-with-subscribers '[{"Notification":{"NotificationType":"ACTUAL","ComparisonOperator":"GREATER_THAN","Threshold":80},"Subscribers":[{"SubscriptionType":"EMAIL","Address":"YOU@EXAMPLE.COM"}]}]'
+```
+
+A topic for the alarms (it prints the `TOPIC_ARN`):
+
+```bash
+aws sns create-topic --region REGION --name opentown-alarms --query TopicArn --output text
+```
+
+Subscribe to it, then confirm from the email:
+
+```bash
+aws sns subscribe --region REGION --topic-arn TOPIC_ARN --protocol email --notification-endpoint YOU@EXAMPLE.COM
+```
+
+The wake function's name (`FUNCTION_NAME`; its log group is `/opentown/opentown-world-wake`, the stack's
+name followed by `-wake`):
+
+```bash
+aws cloudformation describe-stack-resource --region REGION --stack-name opentown-world --logical-resource-id WakeFunction --query StackResourceDetail.PhysicalResourceId --output text
+```
+
+The wake function failing:
+
+```bash
+aws cloudwatch put-metric-alarm --region REGION --alarm-name opentown-wake-errors --namespace AWS/Lambda --metric-name Errors --dimensions Name=FunctionName,Value=FUNCTION_NAME --statistic Sum --period 300 --evaluation-periods 1 --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions TOPIC_ARN
+```
+
+The wake function being throttled, which a flood does:
+
+```bash
+aws cloudwatch put-metric-alarm --region REGION --alarm-name opentown-wake-throttles --namespace AWS/Lambda --metric-name Throttles --dimensions Name=FunctionName,Value=FUNCTION_NAME --statistic Sum --period 300 --evaluation-periods 1 --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions TOPIC_ARN
+```
+
+Counting running tasks needs Container Insights, which is billed as custom metrics:
+
+```bash
+aws ecs update-cluster-settings --region REGION --cluster CLUSTER --settings name=containerInsights,value=enabled
+```
+
+More than one task running, which should never happen:
+
+```bash
+aws cloudwatch put-metric-alarm --region REGION --alarm-name opentown-two-tasks --namespace ECS/ContainerInsights --metric-name TaskCount --dimensions Name=ClusterName,Value=CLUSTER --statistic Maximum --period 300 --evaluation-periods 1 --threshold 1 --comparison-operator GreaterThanThreshold --treat-missing-data notBreaching --alarm-actions TOPIC_ARN
+```
+
+Count the wake function's failures to start the world:
+
+```bash
+aws logs put-metric-filter --region REGION --log-group-name /opentown/opentown-world-wake --filter-name wake-failures --filter-pattern '{ ($.event = "start_failed") || ($.event = "run_task_failed") || ($.event = "wake_error") }' --metric-transformations metricName=WakeFailures,metricNamespace=OpenTown,metricValue=1,defaultValue=0
+```
+
+And alarm on them:
+
+```bash
+aws cloudwatch put-metric-alarm --region REGION --alarm-name opentown-wake-failures --namespace OpenTown --metric-name WakeFailures --statistic Sum --period 300 --evaluation-periods 1 --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions TOPIC_ARN
 ```
 
 #### Replace a leaked wake key
@@ -440,24 +531,17 @@ delete the stack at once so nobody starts another. Then follow section 14.
 
 #### Checked so far
 
-**[verified]** on a Mac with the stand-in and fake AWS clients (`make -C Server test`): stopping when
-empty, both forms of link, and the wake function's answers, pages and reading of a certificate over
-loopback. The template passes `cfn-lint`, and with default
-parameters resolves to the same resources as before. Nothing here has run on AWS. Only a deployment can
-show:
+On AWS: as at the top of this file. **[verified]** on a Mac with the stand-in and fake AWS clients (`make -C
+Server test`): stopping when empty and at the ceiling, the backup then, both forms of link, a game that
+never gets going, and the wake function's answers, pages and reading of a certificate over loopback. The
+template passes `cfn-lint`. Still only a deployment can show:
 
-- that the stack creates, including the function URL's two public permissions and reserved concurrency;
-- the cold-start time;
-- that the function's IAM rules are enough for `RunTask`, `ListTasks`, `DescribeTasks` and the address;
-- that ECS reports the health check of a task with no service, and lists stopped tasks for an hour;
+- that CloudFormation accepts the parameter rules, and `ExistingFileSystemId` mounts a kept disk;
+- that a world that can't start is reported `failed` (the task's exit status reaching the function);
 - that two wakes at once start one task;
-- that the task stays stopped after the server exits, and the copier gets its last run;
-- that `execute-command` and port forwarding work on a task started this way;
 - that EFS releases the world's lock soon enough after a crash;
-- that players reach the task's address, and the server sees their own addresses;
-- with a domain: that the certificate validates, that CloudFront passes `Authorization` and the body to the
-  function URL, that the alias records resolve, that the function reads the fingerprint from the task, and
-  that a phone opens the link.
+- that the copier gets its last run;
+- that a phone opens a tapped link.
 
 ## 5. Deploy on EKS
 
@@ -548,7 +632,7 @@ Others get in by **asking to join** (players with Game Center), which you approv
 
 ### Apple's side
 
-All **[owner]** and **[unverified]**.
+**[owner]**.
 
 1. An app record in App Store Connect for the game's bundle id.
 2. Game Center turned on for that app (and the capability in the build).
@@ -562,14 +646,14 @@ refused. Several are separated by commas. The **Overview** page says whether it 
 | Where | Set |
 |---|---|
 | Docker | `VWORLD_GAME_CENTER_BUNDLE_IDS=com.example.opentown` before `docker compose ... up -d` |
-| ECS **[unverified]** | The stack parameter `GameCenterBundleIds=com.example.opentown` |
+| ECS **[verified]** | The stack parameter `GameCenterBundleIds=com.example.opentown` |
 | EKS **[unverified]** | `"game_center": { "bundle_ids": ["com.example.opentown"] }` in `configmap.yaml`, then apply and restart |
 
 The server must be able to reach `apple.com` hosts on TCP 443.
 
 ### The first owner
 
-**[unverified]** with the game and with Game Center; the server's side is tested with a stand-in device.
+**[verified]** on AWS with an iPad and real Game Center.
 
 1. Set the bundle id first (above): without it a device signed in to Game Center is refused, link or
    no link. Set `public_address` too (sections 4 and 5; `VWORLD_PUBLIC_ADDRESS`), or the link says
@@ -580,8 +664,8 @@ The server must be able to reach `apple.com` hosts on TCP 443.
    - `vworld claim`;
    - the file `claim.txt` in the data folder, for example
      `docker compose -f Server/compose.yaml exec world cat /data/claim.txt`.
-4. On a device signed in to Game Center, open the game menu, paste the link under **World server** and
-   choose **Join**. You are now the owner, the link is gone, and this device holds a token.
+4. On a device signed in to Game Center, open the game menu, choose **Paste a link** (with the link
+   copied), then **Join**. You are now the owner, the link is gone, and this device holds a token.
 
 Treat the link as a password: whoever uses it first owns the world.
 
@@ -617,7 +701,7 @@ can't be checked (Apple unreachable, wrong clock), a code sent with it still get
 
 ### Everyone else
 
-**[unverified]** from the game. With Game Center, and while you are playing:
+Asking to join and being approved is **[verified]** with two iPads. **Invite a friend** and the waiting room are **[unverified]** on devices. With Game Center, and while you are playing:
 
 1. Open the game menu, choose **Invite a friend**, and send them the link.
 2. They tap it. Their game says it is waiting for you to let them in.
@@ -677,7 +761,8 @@ Assigned homes are kept for their members. If all four are assigned, nobody else
 
 **In the game** (**[verified]** from the command line with `-join LINK`; the menu rows are not yet
 tried against a real server): open the game menu, paste the link under **World server**, or enter the
-address there and the code under **Invite code**, and choose **Join**.
+address there and the code under **Invite code**, and choose **Join**. A world already joined is listed as
+**Play in <name>**, with a **Forget** button beside it.
 
 ## 7. Upgrade
 
@@ -705,7 +790,8 @@ old one refuses it, restore the backup from step 1.
 
 ## 8. Back up and restore
 
-The server makes a backup daily on the world's own disk and keeps 14. You can also make, download and
+The server makes a backup daily on the world's own disk, and one as it shuts down cleanly if anything
+changed since the newest; it keeps the last 14 it made itself (on demand, 14 sessions rather than 14 days). You can also make, download and
 restore them on the **Operations** page, or: **[verified]** in Docker
 
 ```bash
@@ -717,27 +803,105 @@ everyone and first backs up the world as it was.)
 
 A backup holds the server's private key. Keep it as you would a password.
 
-## 9. Copies away from the disk
+## 9. Restoring, and copies away from the disk
 
 All **[unverified]** and **[owner]**.
 
-**ECS, the whole file system:** the stack turns on EFS automatic backups (AWS Backup, daily, 35 days).
-Restore them from the AWS Backup console. A restore makes a new directory or file system; copy the
-files back, or point the stack at it.
+**What restoring undoes.** A restore puts the world back exactly as the archive has it. Tokens revoked
+since (signed-out devices) work again, lifted bans and blocks return the way they were, **removed members
+come back**, unspent and revoked invites are live again, characters revert, and an older certificate
+replaces a rotated one. Look through **Players** and **Invites** afterwards. Everyone is disconnected, and
+the world as it was is backed up first.
 
-**ECS, archives in S3:** deploy with `CopyBackupsToS3=true`. A second container syncs `backups/` to
-the `BackupBucket` output every 15 minutes, encrypted, expiring after `S3BackupDays`. To restore one,
-the copier can't normally read the bucket
-or write the disk, so first deploy with `RestoreFromS3=true`. Then fetch the archive back onto the disk,
-keeping its name:
+**The ECS file system** keeps the world and `backups/`, and the stack turns on EFS automatic backups (AWS
+Backup, daily, 35 days).
+
+### Restore an archive on ECS, on demand
+
+A world that sleeps has to be awake, and stay awake, while you work. The commands below also use the S3
+copies, which is how an archive gets in or out.
+
+1. Deploy with the copies on, the copier allowed to read, and long idle times. `RestoreFromS3` lets the
+   copier write the world's disk, so step 7 takes it back.
+
+```bash
+aws cloudformation deploy --region REGION --stack-name opentown-world --template-file Server/deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides CopyBackupsToS3=true RestoreFromS3=true IdleMinutes=120 IdleWakeMinutes=120
+```
+
+2. A running task keeps the old settings: find it, and stop it if there is one.
+
+```bash
+aws ecs list-tasks --region REGION --cluster CLUSTER
+```
+
+```bash
+aws ecs stop-task --region REGION --cluster CLUSTER --task TASK_ID
+```
+
+3. Wake the world (section 4, "Wake it, and claim it") until it says `ready`, and get the new `TASK_ID` with
+   `list-tasks`. See which archives are on the disk:
+
+```bash
+aws ecs execute-command --region REGION --cluster CLUSTER --task TASK_ID --container world --interactive --command "vworld backups"
+```
+
+4. To get an archive **out** (`BUCKET` is the `BackupBucket` output; the copier sends new ones every 15
+   minutes):
+
+```bash
+aws s3 ls s3://BUCKET/backups/
+```
+
+```bash
+aws s3 cp s3://BUCKET/backups/FILE.tar.gz ./FILE.tar.gz
+```
+
+   Without the copies, download it from the **Operations** page over a forwarded port (section 4).
+
+5. To get an archive **in**, if it isn't listed in step 3, upload it, keeping its name (only
+   `YYYYMMDD-HHMMSS-xxxx.tar.gz`, with or without `-auto`, is listed):
+
+```bash
+aws s3 cp ./FILE.tar.gz s3://BUCKET/backups/FILE.tar.gz
+```
 
 ```bash
 aws ecs execute-command --region REGION --cluster CLUSTER --task TASK_ID --container backup-copy --interactive --command "aws s3 cp s3://BUCKET/backups/FILE.tar.gz /data/backups/FILE.tar.gz"
 ```
 
-Then restore it on the **Operations** page and deploy again with `RestoreFromS3=false`. If the whole
-stack is gone, deploy a new one and do the same, naming the old bucket (the new task role needs
-`s3:GetObject` and `s3:ListBucket` there, which the template does not give for another bucket).
+6. Restore it:
+
+```bash
+aws ecs execute-command --region REGION --cluster CLUSTER --task TASK_ID --container world --interactive --command "vworld restore FILE.tar.gz --yes"
+```
+
+7. Put the settings back (add `CopyBackupsToS3=false` to stop the copies), then stop the task as in step 2:
+
+```bash
+aws cloudformation deploy --region REGION --stack-name opentown-world --template-file Server/deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides RestoreFromS3=false IdleMinutes=10 IdleWakeMinutes=5
+```
+
+**Always on**, the same without the idle limits, the wake or the stopping of tasks.
+
+**From another stack's bucket:** the new task role needs `s3:GetObject` and `s3:ListBucket` there, which the
+template does not give. Copy the archive to your machine and do steps 5 and 6 instead.
+
+### A rebuilt stack on the kept disk
+
+Deleting the stack keeps the file system. A new stack can use it, certificate, members and all:
+
+1. Delete the old stack first (section 14), so that the file system has **no mount targets left**: EFS
+   allows one in each availability zone, all in one VPC.
+2. Deploy with section 4's command plus `ExistingFileSystemId=fs-...`, in the same VPC, with two subnets in
+   different availability zones.
+
+The stack then makes **no file system**. It still makes its own access point (on the same `/world` folder,
+for the same user), its two mount targets, the storage security group and the roles. It does not touch the
+file system's own policy or backup setting. The old policy names the old task role; the new role's own
+policy should be enough within one account, but if the task fails to mount with "access denied", replace
+the file system's policy in the EFS console. If instead you restore an AWS Backup recovery point, restore
+it to a new file system, move the folder it makes (`aws-backup-restore_...`) back to `/world`, and pass that
+file system's id.
 
 **EKS, archives by hand:**
 
@@ -793,10 +957,16 @@ Everyone signed in to the pages is signed out. **[unverified]** **[owner]**
 aws secretsmanager put-secret-value --region REGION --secret-id SECRET_ARN --secret-string "$(openssl rand -hex 32)"
 ```
 
-Then restart the task, which reads it:
+Then restart the task, which reads it. Always on:
 
 ```bash
 aws ecs update-service --region REGION --cluster CLUSTER --service SERVICE --force-new-deployment
+```
+
+On demand there is no service: stop the running task, if there is one, and the next wake reads it.
+
+```bash
+aws ecs stop-task --region REGION --cluster CLUSTER --task TASK_ID
 ```
 
 **EKS.** Replace the secret:
@@ -823,20 +993,18 @@ docker compose -f Server/compose.yaml restart world
 
 Do this if the key may have leaked (for example a backup did). It lasts ten years otherwise.
 
-Every player is locked out until their device trusts the new certificate. Replace it on the
-**Operations** page, or with `vworld rotate-certificate --yes` (**[verified]** in Docker).
+A device that has met the world **never** replaces the certificate it remembers because of a link or a wake
+answer, so every player is locked out until they forget the world by hand. The same after a stack is rebuilt
+without the old disk or a backup. Replace it on the **Operations** page, or with `vworld rotate-certificate
+--yes` (**[verified]** in Docker).
 
-Then, for each member:
+Then:
 
-1. Make a new code for them (**Players** page, "New code for another device", or `vworld invite --for
-   NAME`).
-2. Send them the new link.
-3. They join with the new link. Its invite makes the game take the link's fingerprint in place of
-   the one it remembered; without a new link the game refuses the server. **[verified]** for the
-   refusal; the new-link path is covered only by reading the code.
-
-A short link carries no fingerprint, so it may not replace a remembered one: if a device is still refused,
-forget the world in its game menu, then join with the new link. **[unverified]**
+1. Send each member a link made after the change. With a code for them (**Players**, "New code for another
+   device", or `vworld invite --for NAME`) if they need a token to run the world.
+2. On **each device**, open the game menu and press **Forget** (then **Sure?**) on the world's row, "Play in
+   <name>".
+3. Then join with the new link. **[unverified]**
 
 ## 12. Logs
 
@@ -873,6 +1041,11 @@ kubectl -n opentown logs -f vworld-0
 | `ui_locked` | Five wrong admin tokens from one address |
 | `game_exited`, `game_hung`, `game_restart_wait` | The game crashed or froze; it is restarted with a growing pause, up to a minute |
 | `standin_game` | **You are running the stand-in, not the game** |
+| `world_unusable` | The game never became ready, or failed 3 times running; the server exits with status 3 |
+| `max_awake_shutdown` | The awake ceiling was reached |
+| `shutdown_backup` | A backup made on the way down |
+| `game_output_repeated`, `game_output_capped`, `game_output_dropped` | The game repeated a line; reached its limit for this start |
+| `world_renamed` | The world was called "Local world", which is the game's own |
 
 ## 13. Common failures
 
@@ -894,9 +1067,14 @@ kubectl -n opentown logs -f vworld-0
 | "That world is full" | Four on, or the free homes are assigned to others | `vworld status`; `vworld home NAME none` |
 | "Your home is in use by ..." | Two members share a home | Wait, or move one |
 | "The world is starting up" | Game not ready | Read the logs for `game_exited` or `game_hung` |
+| "The world failed to start" (on demand) | The task stopped while starting, or gave up | The logs: `world_unusable`, `game_exited`; the wake function's `start_failed` |
+| "The world didn't answer. Try again in a moment" | The game is hung | It is restarted within 15 seconds; read the logs for `game_hung` |
+| "This world has been up too long and is restarting" | `MaxAwakeHours` | Join again; if it recurs with nobody playing, find out why it stays awake |
+| "You signed in to this world on another device" | A device with a token or code joined as the same member | As it says |
 | "Too many failed attempts", "Joining too often" | Rate limit | Wait a minute |
-| Device reports a different certificate | The certificate was replaced, or `/data/tls` lost | Restore a backup, or section 11 |
-| Cannot connect at all | Security group, or no healthy target | Check `/readyz` and the target group's health |
+| "That server is not the one this device met before..." | The certificate was replaced, or `/data/tls` lost | Restore a backup; else **Forget** the world on that device and join with a link (section 11) |
+| Cannot connect at all, always on | Security group, or no healthy target | Check `/readyz` and the target group's health |
+| Cannot connect at all, on demand | No task, one not ready, or `PlayerCidr` | Wake it with `curl` (section 4), then look at its health (below); check `PlayerCidr` |
 | Pages say "Unknown host name" | The name is not in `ui.hosts` | Add it, or use `localhost` |
 | Pages say "Not allowed" | Load balancer identity refused | Check `AdminUsers`, and the `ui_identity_refused` log line |
 | `Another server is already using /data` | Two tasks or pods on one world | Keep one; let the old one stop |
@@ -906,20 +1084,40 @@ kubectl -n opentown logs -f vworld-0
 | Pod `Pending` | No node with room, or no EBS CSI driver | `kubectl -n opentown describe pod vworld-0` |
 | Service stuck with no `EXTERNAL-IP` | Load Balancer Controller missing or lacks permission | `kubectl -n opentown describe service vworld` |
 
+On demand there is no service and no target group; the task's own health check says whether it is ready
+(`HEALTHY`):
+
+```bash
+aws ecs describe-tasks --region REGION --cluster CLUSTER --tasks TASK_ID --query "tasks[0].[lastStatus,containers[?name=='world'].healthStatus|[0],stoppedReason]" --output text
+```
+
 ## 14. Tear it down
 
-All **[unverified]** and **[owner]**. These delete things for good; download any backup you want first.
+**[owner]**. An ECS stack has been torn down and rebuilt; the rest is **[unverified]**. These delete things for good; download any backup you want first.
 
 **To pause on ECS**, deploy with `DesiredCount=0`. The load balancer is still billed. On demand,
 deploy with `StartsPerHour=0` and stop any running task.
 
-**ECS.** Delete the stack. The file system and backup bucket are kept:
+**ECS.** Before deleting the stack, note the file system's id and the backup bucket: its outputs are gone
+afterwards.
+
+```bash
+aws cloudformation describe-stacks --region REGION --stack-name opentown-world --query "Stacks[0].Outputs[?OutputKey=='FileSystemId' || OutputKey=='BackupBucket']" --output table
+```
+
+A stack made before the `FileSystemId` output existed:
+
+```bash
+aws cloudformation describe-stack-resource --region REGION --stack-name opentown-world --logical-resource-id Storage --query StackResourceDetail.PhysicalResourceId --output text
+```
+
+Delete the stack. The file system and backup bucket are kept:
 
 ```bash
 aws cloudformation delete-stack --region REGION --stack-name opentown-world
 ```
 
-Delete the world's file system:
+To remove the world for good, delete its file system (not if a new stack is to use it):
 
 ```bash
 aws efs delete-file-system --region REGION --file-system-id FILE_SYSTEM_ID
@@ -927,6 +1125,10 @@ aws efs delete-file-system --region REGION --file-system-id FILE_SYSTEM_ID
 
 Empty and delete the bucket in the S3 console (it is versioned). AWS Backup's recovery points expire
 on their own schedule, or delete them in its console.
+
+With a domain, the stack's alias records go with it, but the **hosted zone** and the domain's registration
+outlive it and are still billed, as do records in the zone the stack did not make, including the
+certificate's validation `CNAME`. The budget, alarms, topic and metric filter made by hand stay too.
 
 **EKS.** Delete the server and load balancer (this deletes the namespace and the claim too):
 

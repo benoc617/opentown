@@ -15,6 +15,14 @@ WAIT = 16
 # The largest Manage; the other messages a device sends once in are far smaller.
 MANAGE_BYTES = 512
 
+# The game matches these Refuse texts (Net.cs): changing one needs a protocol version bump.
+INVITE_WRONG = "That invite code is wrong, used up or out of date"
+INVITE_WITHDRAWN = "That invite was withdrawn"
+# The game drops its token on a refusal that begins this way.
+DEVICE_UNKNOWN = "This world doesn't know this device"
+# Not matched, and must not be mistaken for one that is: the invite is still good.
+INVITE_BUSY = "Someone is using that code right now; try again"
+
 NO_CREDENTIAL, TOKEN, INVITE, GAME_CENTER = 0, 1, 2, 3
 LARGEST = 4 << 20
 # Nine floats, two bytes of buttons and the device: an Input with nothing held.

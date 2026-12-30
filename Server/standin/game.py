@@ -16,6 +16,10 @@ VERSION = int(os.environ.get("STANDIN_VERSION", "17"))
 SAVE_EVERY = float(os.environ.get("STANDIN_SAVE_EVERY", "2"))
 # Tests of a slow device want more than a real stand-in sends.
 STATE_BYTES = int(os.environ.get("STANDIN_STATE_BYTES", "8"))
+# Tests of the log's limits: this many of one warning with its trace, then as many different lines.
+FLOOD = int(os.environ.get("STANDIN_FLOOD", "0"))
+# Tests of a slow start.
+START_DELAY = float(os.environ.get("STANDIN_START_DELAY", "0"))
 homes = {}
 
 
@@ -80,6 +84,13 @@ async def main():
         config = json.load(file)
     stop = asyncio.Event()
     asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, stop.set)
+    await asyncio.sleep(START_DELAY)
+    if FLOOD:
+        for _ in range(FLOOD):
+            print("WARNING: Shader Unsupported\nUnityEngine.Debug:LogWarning (object)\n  at Town.Build ()\n(Filename: a.cs Line: 1)\n")
+        for number in range(FLOOD):
+            print(f"loading {number}")
+        print("NullReferenceException: at the end", flush=True)
     server = await asyncio.start_server(play, config["bind"], config["port"])
     print("STAND-IN game listening: there is no town here", flush=True)
     beat = asyncio.ensure_future(heartbeat(config["status"], stop))

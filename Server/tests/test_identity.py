@@ -31,6 +31,29 @@ class Identity(Playing):
         device.close()
         await self.gone(device)
 
+    async def test_a_proof_alone_displaces_nobody_as_an_owner(self):
+        self.member("T:olu", "Olu", "owner")
+        self.member("T:pat", "Pat")
+        self.app.world.set("max_players", 1)
+        pat = await self.admitted("T:pat")
+        self.assertEqual(await self.refusal(await self.sign_in("T:olu")), "That world is full")
+        await self.token_device("Olu")
+        self.assertEqual(await self.refusal(pat), "The owner needed your place")
+
+    async def test_a_token_replaces_an_unproven_visit_by_the_same_member(self):
+        self.member("T:olu", "Olu", "owner")
+        first = await (await self.sign_in("T:olu")).credential()
+        await first.read(wire.WELCOME)
+        already = "You are already in this world; try again in a few seconds"
+        self.assertEqual(await self.refusal(await self.sign_in("T:olu")), already)
+        second = await self.token_device("Olu")
+        self.assertEqual(await self.refusal(first), "You signed in to this world on another device")
+        await second.read(wire.WELCOME)
+        self.assertEqual((list(self.app.gateway.visits), self.app.gateway.visits[second.player].privileged),
+                         ([second.player], True))
+        again = await self.knock(wire.TOKEN, second.player, second.token)
+        self.assertEqual(await self.refusal(again), already)
+
     async def pending(self, device):
         reader = await device.read(wire.PENDING)
         return [(reader.text(), reader.text()) for _ in range(reader.int32())]

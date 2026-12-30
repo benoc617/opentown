@@ -9,6 +9,7 @@ import shutil
 import ssl
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import unittest
@@ -34,7 +35,13 @@ class Sleeping(Running):
     idle, wake = 2, 4
 
     def adjust(self, settings):
-        settings["idle"] = {"minutes": self.idle / 60, "wake_minutes": self.wake / 60}
+        settings["idle"].update(minutes=60, wake_minutes=60)
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        # Counted from here, so that a slow start doesn't eat into the times the tests rely on.
+        self.settings["idle"].update(minutes=self.idle / 60, wake_minutes=self.wake / 60)
+        self.app.idle_from = time.monotonic()
 
     def stopped(self):
         return self.app.stop.is_set()
@@ -45,20 +52,18 @@ class Sleeping(Running):
 
 
 class NeverJoined(Sleeping):
-    async def test_a_wake_nobody_answers_stops_the_world_with_a_backup(self):
+    async def test_a_wake_nobody_answers_stops_the_world(self):
         began = time.monotonic()
-        self.app.settings["backup"]["every_hours"] = 24
         # A refused knock puts nothing off.
         await self.refusal(await self.knock(wire.INVITE, secret="NOPE"))
         await asyncio.sleep(2)
         self.assertEqual((self.stopped(), await self.ready_code()), (False, 200))
         await asyncio.wait_for(self.app.stop.wait(), 5)
         self.assertGreater(time.monotonic() - began, 2.5)
-        self.assertEqual((await self.ready_code(), self.app.dead), (503, []))
-        self.assertEqual(self.app.world.backups(), [])
+        self.assertEqual((await self.ready_code(), self.app.dead, self.app.status), (503, [], 0))
         process = self.app.supervisor.process
         await self.app.shutdown()
-        self.assertEqual((process.returncode, len(self.app.world.backups())), (0, 1))
+        self.assertEqual(process.returncode, 0)
         self.assertIn(("idle_shutdown", "nobody joined"), [(r["event"], r.get("reason")) for r in log.recent])
 
 
@@ -118,14 +123,74 @@ class JoinOnTheWay(Sleeping):
             await asyncio.wait_for(self.app.stop.wait(), 7)
 
 
-class OffByDefault(Sleeping):
+class OffByDefault(Running):
     def adjust(self, settings):
-        self.assertEqual(settings["idle"], {"minutes": 0, "wake_minutes": 5})
+        self.assertEqual(settings["idle"], {"minutes": 0, "wake_minutes": 5, "max_hours": 0})
         settings["idle"]["wake_minutes"] = 0.001
+
+    stopped, ready_code = Sleeping.stopped, Sleeping.ready_code
 
     async def test_an_always_on_world_never_stops_itself(self):
         await asyncio.sleep(1)
         self.assertEqual((self.stopped(), self.app.dead, await self.ready_code()), (False, [], 200))
+
+
+class BackedUp(Sleeping):
+    """Backups are on from the start, so one is made before anything happens."""
+
+    idle, wake = 1, 30
+
+    def adjust(self, settings):
+        super().adjust(settings)
+        settings["backup"]["every_hours"] = 24
+
+    def kept(self, name, part):
+        with tarfile.open(self.app.world.backup_path(name)) as archive:
+            return json.load(archive.extractfile(part))
+
+    async def test_a_session_is_backed_up_when_the_world_sleeps_and_an_unchanged_world_is_not_again(self):
+        await until(lambda: self.app.world.backups())
+        first = self.app.world.backups()
+        ada = await self.join("Ada")
+        ada.press_interact()
+        await until(lambda: json.loads(self.app.world.character(ada.player) or "{}").get("Cash") == 1)
+        ada.close()
+        await asyncio.wait_for(self.app.stop.wait(), 8)
+        await self.app.shutdown()
+        made, = set(self.app.world.backups()) - set(first)
+        self.assertEqual(self.kept(made, f"characters/{ada.player}.json")["Cash"], 1)
+        self.assertEqual((self.app.world.changed_since_backup(), made.endswith("-auto.tar.gz")), (False, True))
+        # Nothing has changed, so an orderly stop adds none; a change of settings does.
+        count = len(self.app.world.backups())
+        self.app._back_up_if_changed()
+        self.assertEqual(len(self.app.world.backups()), count)
+        self.app.world.set("walkers", 3)
+        self.app._back_up_if_changed()
+        self.assertEqual(len(self.app.world.backups()), count + 1)
+
+
+class Ceiling(Sleeping):
+    idle, wake = 60, 60
+
+    async def test_the_ceiling_stops_a_world_that_still_has_players_and_says_why(self):
+        ada = await self.join("Ada")
+        self.settings["idle"]["max_hours"] = 0.5 / 3600
+        self.app.began = time.monotonic()
+
+        async def playing():
+            while True:
+                ada.press_interact()
+                await asyncio.sleep(0.2)
+
+        busy = asyncio.ensure_future(playing())
+        await asyncio.wait_for(self.app.stop.wait(), 5)
+        self.assertEqual(await self.ready_code(), 503)
+        stopping = asyncio.ensure_future(self.app.shutdown())
+        self.assertEqual(await self.refusal(ada), "This world has been up too long and is restarting")
+        busy.cancel()
+        await stopping
+        self.assertEqual((self.app.status, log.tail("warning")[0]["event"] == "max_awake_shutdown"
+                          or "max_awake_shutdown" in [r["event"] for r in log.recent]), (0, True))
 
 
 class Program(unittest.TestCase):
@@ -214,9 +279,12 @@ class WakeLinks(test_ui.Pages):
             started.append(options["env"])
             return await real(*command, **options)
 
-        with mock.patch.dict(os.environ, {"VWORLD_WAKE_KEY": KEY}), mock.patch("asyncio.create_subprocess_exec", spy):
+        secrets = {name: f"{name}-{KEY}" for name in (
+            "VWORLD_WAKE_KEY", "VWORLD_WAKE_KEY_FILE", "VWORLD_JOIN_CODE", "VWORLD_JOIN_CODE_FILE", "VWORLD_LINK_BASE")}
+        with mock.patch.dict(os.environ, secrets), mock.patch("asyncio.create_subprocess_exec", spy):
             await self.api("POST", "/v1/restart-game", {})
             await until(lambda: started)
+        self.assertEqual(sorted(set(secrets) & set(started[0])), [])
         self.assertNotIn(KEY, started[0].values())
 
 
@@ -308,10 +376,11 @@ class Settings(unittest.TestCase):
         loaded = config.load(environment={"VWORLD_IDLE_MINUTES": "10", "VWORLD_IDLE_WAKE_MINUTES": "7",
                                           "VWORLD_WAKE_URL": "https://wake.example.com/", "VWORLD_WAKE_KEY": KEY})
         self.assertEqual((loaded["idle"], loaded["wake"]),
-                         ({"minutes": 10, "wake_minutes": 7},
+                         ({"minutes": 10, "wake_minutes": 7, "max_hours": 0},
                           {"url": "https://wake.example.com/", "key": KEY, "link": "", "join_code": ""}))
         self.assertEqual(server.wake_key(loaded, {}), KEY)
-        for bad in ({"VWORLD_IDLE_WAKE_MINUTES": "0"}, {"VWORLD_IDLE_MINUTES": "-1"},
+        self.assertEqual(config.load(environment={"VWORLD_IDLE_MAX_HOURS": "12"})["idle"]["max_hours"], 12)
+        for bad in ({"VWORLD_IDLE_WAKE_MINUTES": "0"}, {"VWORLD_IDLE_MINUTES": "-1"}, {"VWORLD_IDLE_MAX_HOURS": "-1"},
                     {"VWORLD_WAKE_URL": "http://wake.example.com/"}, {"VWORLD_WAKE_URL": "wake.example.com"}):
             with self.assertRaises(config.ConfigError, msg=bad):
                 config.load(environment=bad)

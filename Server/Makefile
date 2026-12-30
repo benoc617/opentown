@@ -8,6 +8,10 @@ STACK ?= opentown-world
 DOMAIN ?= play.example.com
 ZONE ?= <HOSTED_ZONE_ID>
 APP_IDS ?= <TEAM_ID>.com.example.opentown
+# The game's bundle id, for Game Center sign-in.
+BUNDLE_ID ?= com.example.opentown
+# What build-real makes: not the stand-in's tag, or `make run` would build the stand-in over it.
+REAL_TAG = $(if $(filter local,$(VERSION)),unity,$(VERSION))
 REGISTRY = $(ACCOUNT).dkr.ecr.$(REGION).amazonaws.com
 PYTHON ?= python3
 # linux/arm64 (Graviton, Apple Silicon; the game from Builder.LinuxServerArm) or linux/amd64 (Builder.LinuxServer).
@@ -15,7 +19,7 @@ PLATFORM ?= linux/arm64
 # What the stack must be told, so the task runs on the kind of machine the image was built for.
 ARCHITECTURE = $(if $(findstring arm64,$(PLATFORM)),ARM64,X86_64)
 
-.PHONY: test test-serial lint build build-real run stop run-local ecr-commands deploy-commands on-demand-commands wake-commands domain-commands domain-wake-commands
+.PHONY: test test-serial lint build build-real run run-real stop run-local ecr-commands deploy-commands on-demand-commands wake-commands domain-commands domain-wake-commands
 
 # TEST_JOBS=N sets how many tests run at once.
 test:
@@ -34,11 +38,15 @@ build:
 
 # Needs the Linux server build in gameserver/.
 build-real:
-	docker build --platform $(PLATFORM) --target unity -t $(IMAGE):$(VERSION) .
+	docker build --platform $(PLATFORM) --target unity -t $(IMAGE):$(REAL_TAG) .
 
 run:
 	docker compose up -d --build
 	@echo "Pages: http://localhost:47802  Token: docker compose exec world cat /data/admin.token"
+
+# The same with the real game; needs the Linux server build in gameserver/.
+run-real:
+	VWORLD_TARGET=unity VWORLD_TAG=unity DOCKER_DEFAULT_PLATFORM=$(PLATFORM) docker compose up -d --build
 
 stop:
 	docker compose down
@@ -55,15 +63,15 @@ ecr-commands:
 	@echo 'docker push $(REGISTRY)/$(IMAGE):$(VERSION)'
 
 deploy-commands:
-	@echo 'aws cloudformation deploy --region $(REGION) --stack-name $(STACK) --template-file deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides VpcId=<VPC_ID> PublicSubnetA=<SUBNET_A> PublicSubnetB=<SUBNET_B> Architecture=$(ARCHITECTURE) Repository=$(IMAGE) Image=$(REGISTRY)/$(IMAGE):$(VERSION)'
+	@echo 'aws cloudformation deploy --region $(REGION) --stack-name $(STACK) --template-file deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides VpcId=<VPC_ID> PublicSubnetA=<SUBNET_A> PublicSubnetB=<SUBNET_B> Architecture=$(ARCHITECTURE) Repository=$(IMAGE) Image=$(REGISTRY)/$(IMAGE):$(VERSION) GameCenterBundleIds=$(BUNDLE_ID)'
 	@echo 'aws cloudformation describe-stacks --region $(REGION) --stack-name $(STACK) --query "Stacks[0].Outputs" --output table'
 
 on-demand-commands:
-	@echo 'aws cloudformation deploy --region $(REGION) --stack-name $(STACK) --template-file deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides Mode=on-demand VpcId=<VPC_ID> PublicSubnetA=<SUBNET_A> PublicSubnetB=<SUBNET_B> Architecture=$(ARCHITECTURE) Repository=$(IMAGE) Image=$(REGISTRY)/$(IMAGE):$(VERSION)'
+	@echo 'aws cloudformation deploy --region $(REGION) --stack-name $(STACK) --template-file deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides Mode=on-demand VpcId=<VPC_ID> PublicSubnetA=<SUBNET_A> PublicSubnetB=<SUBNET_B> Architecture=$(ARCHITECTURE) Repository=$(IMAGE) Image=$(REGISTRY)/$(IMAGE):$(VERSION) GameCenterBundleIds=$(BUNDLE_ID)'
 	@echo 'aws cloudformation describe-stacks --region $(REGION) --stack-name $(STACK) --query "Stacks[0].Outputs" --output table'
 
 domain-commands:
-	@echo 'aws cloudformation deploy --region us-east-1 --stack-name $(STACK) --template-file deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides Mode=on-demand VpcId=<VPC_ID> PublicSubnetA=<SUBNET_A> PublicSubnetB=<SUBNET_B> Architecture=$(ARCHITECTURE) Repository=$(IMAGE) Image=$(ACCOUNT).dkr.ecr.us-east-1.amazonaws.com/$(IMAGE):$(VERSION) DomainName=$(DOMAIN) HostedZoneId=$(ZONE) "AppleAppIds=$(APP_IDS)"'
+	@echo 'aws cloudformation deploy --region us-east-1 --stack-name $(STACK) --template-file deploy/ecs/stack.yaml --capabilities CAPABILITY_IAM --parameter-overrides Mode=on-demand VpcId=<VPC_ID> PublicSubnetA=<SUBNET_A> PublicSubnetB=<SUBNET_B> Architecture=$(ARCHITECTURE) Repository=$(IMAGE) Image=$(ACCOUNT).dkr.ecr.us-east-1.amazonaws.com/$(IMAGE):$(VERSION) DomainName=$(DOMAIN) HostedZoneId=$(ZONE) GameCenterBundleIds=$(BUNDLE_ID) "AppleAppIds=$(APP_IDS)"'
 	@echo 'aws cloudformation describe-stacks --region us-east-1 --stack-name $(STACK) --query "Stacks[0].Outputs" --output table'
 
 domain-wake-commands:

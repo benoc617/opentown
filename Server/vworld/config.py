@@ -5,6 +5,8 @@ import json
 import os
 from urllib.parse import urlsplit
 
+from .store import reserved
+
 DEFAULTS = {
     "schema": 1,
     "data_dir": "/data",
@@ -13,7 +15,8 @@ DEFAULTS = {
     "public_address": "",
     # minutes: stop the server when nobody has played for this long (0: never). wake_minutes: the same, when
     # nobody has played since it started.
-    "idle": {"minutes": 0, "wake_minutes": 5},
+    # max_hours: stop after this long whoever seems to be playing (0: never), in case the world hangs or miscounts.
+    "idle": {"minutes": 0, "wake_minutes": 5, "max_hours": 0},
     # url and key: the HTTPS endpoint that starts this world when it is stopped, and the key it asks for.
     # link and join_code: the start of a short link (https://play.example.com/j/) and the code that follows it.
     "wake": {"url": "", "key": "", "link": "", "join_code": ""},
@@ -28,8 +31,10 @@ DEFAULTS = {
     "backup": {"every_hours": 24, "keep": 14},
     # The app ids whose Game Center sign-ins are taken; none turns it off.
     "game_center": {"bundle_ids": [], "max_age_minutes": 15},
-    # An empty binary runs the stand-in, which no real client can play against.
-    "game": {"binary": "", "port": 47610, "frame_rate": 60, "startup_timeout": 120, "heartbeat_timeout": 15, "stop_timeout": 20},
+    # An empty binary runs the stand-in, which no real client can play against. output_lines: how much of the
+    # game's output each start may write to the log.
+    "game": {"binary": "", "port": 47610, "frame_rate": 60, "startup_timeout": 120, "heartbeat_timeout": 15, "stop_timeout": 20,
+             "output_lines": 2000},
     "limits": {"pending": 32, "pending_per_address": 4, "connections": 64, "per_address": 8, "connects_per_minute": 60,
                "joins_per_minute": 20, "handshake_seconds": 10, "idle_seconds": 10, "drain_seconds": 2.5,
                "failures_per_minute": 10, "max_handshake_bytes": 65536,
@@ -46,6 +51,7 @@ ENVIRONMENT = {
     "VWORLD_TLS": ("tls",),
     "VWORLD_IDLE_MINUTES": ("idle", "minutes"),
     "VWORLD_IDLE_WAKE_MINUTES": ("idle", "wake_minutes"),
+    "VWORLD_IDLE_MAX_HOURS": ("idle", "max_hours"),
     "VWORLD_WAKE_URL": ("wake", "url"),
     "VWORLD_WAKE_KEY": ("wake", "key"),
     "VWORLD_LINK_BASE": ("wake", "link"),
@@ -127,7 +133,7 @@ def _check(settings):
     if settings["schema"] != DEFAULTS["schema"]:
         raise ConfigError(f"config schema {settings['schema']} is not supported")
     # What the game calls a player's own town: a world by that name would pass for one.
-    if " ".join(settings["world_name"].lower().split()) == "local world":
+    if reserved(settings["world_name"]):
         raise ConfigError("world_name can't be 'Local world': the game uses that for a player's own town")
     for section in ("listen", "health", "admin", "ui", "game"):
         if not 0 <= settings[section]["port"] <= 65535:
@@ -137,6 +143,8 @@ def _check(settings):
             raise ConfigError(f"{section}.host is not loopback; set {section}.allow_remote only behind a private network")
     if settings["idle"]["minutes"] < 0 or not settings["idle"]["wake_minutes"] > 0:
         raise ConfigError("idle.minutes must be 0 or more, and idle.wake_minutes more than 0")
+    if settings["idle"]["max_hours"] < 0 or settings["game"]["output_lines"] < 0:
+        raise ConfigError("idle.max_hours and game.output_lines must be 0 or more")
     url = settings["wake"]["url"]
     if url and (urlsplit(url).scheme != "https" or not urlsplit(url).hostname):
         raise ConfigError("wake.url must be an https URL")
