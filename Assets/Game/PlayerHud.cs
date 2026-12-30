@@ -197,7 +197,12 @@ namespace OpenTown
                 var row = rows[i];
                 GUI.color = Faded(i == Panel.Choice ? Color.yellow : Color.white);
                 var text = row.Change != null ? $"  {row.Label}    <  {row.Value}  >" : row.Value != null ? $"  {row.Label}    {row.Value}" : "  " + row.Label;
-                GUI.Box(PanelRow(i, area.width), text, line);
+                var place = PanelRow(i, area.width);
+                GUI.Box(place, text, line);
+                if (row.Button == null) continue;
+                // The row's own button, set apart in a warmer colour at its right-hand end.
+                GUI.color = Faded(i == Panel.Choice ? new Color(1, 0.6f, 0.4f) : new Color(0.95f, 0.75f, 0.65f));
+                GUI.Box(new Rect(place.xMax - unit * 5.4f, place.y + unit * 0.15f, unit * 5.2f, place.height - unit * 0.3f), row.Button, new GUIStyle(line) { alignment = TextAnchor.MiddleCenter });
             }
             GUI.color = Faded(Color.white);
             // Changing is only mentioned where some row can be changed.
@@ -205,7 +210,9 @@ namespace OpenTown
             var keys = Typing ? Says("Type a name.   Enter: done", "Type a name.   Enter: done", "Type on the keyboard, then tap Done")
                 : Says($"W / S: choose{(dials ? "   A / D: change" : "")}   Enter: select", $"Stick: choose{(dials ? " and change" : "")}   Y: select",
                     dials ? "Tap the middle of a row to choose it, or either end to change it" : "Tap a row to choose it");
-            var words = rows[Mathf.Min(Panel.Choice, rows.Count - 1)].Hint ?? Panel.Note;
+            var chosen = rows[Mathf.Min(Panel.Choice, rows.Count - 1)];
+            if (chosen.Button != null && !Typing) keys += Says($"   D: {chosen.Button}", $"   Stick right: {chosen.Button}", $". Tap {chosen.Button} at the right of the row");
+            var words = chosen.Hint ?? Panel.Note;
             GUI.Box(new Rect(left, unit * (5.3f + rows.Count * 1.7f), width, unit * (words == null ? 1.4f : words.Length > 90 ? 5 : 3.4f)), words != null ? $"{words}\n{keys}" : keys, note);
         }
 

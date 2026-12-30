@@ -12,6 +12,10 @@ namespace OpenTown
         public string Hint;
         public Action<int> Change;
         public Action Pick;
+        /// A button drawn at the row's right-hand end, for something the row can do besides being selected
+        /// (forget it, clear it), and what pressing it does.
+        public string Button;
+        public Action Press;
     }
 
     /// A full-attention screen. While one is open the player stands still, facing the camera.
@@ -299,6 +303,8 @@ namespace OpenTown
                     },
                 };
             game.Net.Listen();
+            // Forgetting a world takes two presses of its button, so a slip doesn't throw away the way in.
+            string forgetting = null;
             return new Panel
             {
                 Title = "Play together",
@@ -325,14 +331,22 @@ namespace OpenTown
                     {
                         Label = "Address", Value = (game.JoinAddress.Length > 0 ? game.JoinAddress : "none") + (player.Typing ? "_" : ""),
                         Hint = "Select to write the address of a town on this network", Pick = () => player.Edit("Address", () => game.JoinAddress, typed => game.JoinAddress = typed, 40),
+                        Button = game.JoinAddress.Length > 0 ? "Clear" : null, Press = () => game.JoinAddress = "",
                     });
                     if (game.JoinAddress.Length > 0) rows.Add(new Row { Label = $"Join {game.JoinAddress}", Pick = () => game.Join(game.JoinAddress) });
                     // Over the internet a town is a world server's: reached by its address, and the first time by an invite.
                     foreach (var world in Worlds.All.ToArray())
                         rows.Add(new Row
                         {
-                            Label = $"Play in {world.name}", Value = world.address, Hint = "A world server this device knows. Change this row to forget it, as when its owner sends a new link",
-                            Pick = () => game.JoinWorld(Worlds.Link(world.address, tls: !world.plain, wake: world.wake ?? "", key: world.key ?? "")), Change = _ => Worlds.Forget(world.address),
+                            Label = $"Play in {world.name}", Value = world.address.Length > 30 ? world.address[..28] + "…" : world.address,
+                            Hint = forgetting == world.address ? "Press Sure? to remove this world from this device. You would need its link again to go back" : "A world this device knows. Forget removes it from this device, as when its owner sends a new link",
+                            Pick = () => game.JoinWorld(Worlds.Link(world.address, tls: !world.plain, wake: world.wake ?? "", key: world.key ?? "")),
+                            Button = forgetting == world.address ? "Sure?" : "Forget",
+                            Press = () =>
+                            {
+                                if (forgetting == world.address) Worlds.Forget(world.address);
+                                forgetting = forgetting == world.address ? null : world.address;
+                            },
                         });
                     rows.Add(new Row
                     {
@@ -341,6 +355,7 @@ namespace OpenTown
                         Hint = "For playing over the internet: the link you were sent, or a world server's address",
                         // A link to a world that sleeps carries its wake address and key as well: some 300 characters.
                         Pick = () => player.Edit("World server", () => game.ServerAddress, typed => game.ServerAddress = typed, 600),
+                        Button = game.ServerAddress.Length > 0 ? "Clear" : null, Press = () => (game.ServerAddress, game.InviteCode) = ("", ""),
                     });
                     // A link is long: one copied from a message can be put in whole.
                     // The clipboard is read only when asked: a phone tells its owner each time an app looks.
@@ -358,6 +373,7 @@ namespace OpenTown
                                 Label = "Invite code", Value = game.InviteCode.Length > 0 ? game.InviteCode : "none",
                                 Hint = GameCenter.Available ? "Only if the world's owner gave you a code. Without one, joining asks them to let you in" : "The code the world's owner gave you. It is only needed the first time, or if they send a new one",
                                 Pick = () => player.Edit("Invite code", () => game.InviteCode, typed => game.InviteCode = typed.Trim().ToUpperInvariant(), 40),
+                                Button = game.InviteCode.Length > 0 ? "Clear" : null, Press = () => game.InviteCode = "",
                             });
                         rows.Add(new Row
                         {

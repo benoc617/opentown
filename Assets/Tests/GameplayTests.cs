@@ -1793,6 +1793,29 @@ namespace OpenTown.Tests
             Assert.That((game.Players.Count, rider.Riding, rider.GetComponent<CharacterController>().enabled), Is.EqualTo((1, false, true)));
         }
 
+        [UnityTest]
+        public IEnumerator AWorldIsForgottenByItsRowsOwnButtonPressedTwice()
+        {
+            var player = game.Players[0];
+            Worlds.Remember(new World { address = "play.example.com:47600", name = "Sleepy", token = "t", fingerprint = "aa" });
+            (game.ServerAddress, game.InviteCode) = ("play.example.com", "ABCDE-FGHJK");
+            player.Open(Panels.Network(game, player));
+            Row Row(string label) => player.Panel.Rows().Single(row => row.Label == label);
+            (string, string, string) Buttons() => (Row("Play in Sleepy").Button, Row("World server").Button, Row("Invite code").Button);
+            Assert.That(Buttons(), Is.EqualTo(("Forget", "Clear", "Clear")));
+
+            // Selecting the row would join; its button, to the right, is what forgets, and only when pressed again.
+            player.Panel.Choice = player.Panel.Rows().FindIndex(row => row.Label == "Play in Sleepy");
+            yield return Tap(keys.dKey);
+            Assert.That((Row("Play in Sleepy").Button, Worlds.All.Count, game.IsClient), Is.EqualTo(("Sure?", 1, false)));
+            yield return Tap(keys.dKey);
+            Assert.That((Worlds.All.Count, player.Panel.Rows().Any(row => row.Label == "Play in Sleepy")), Is.EqualTo((0, false)));
+
+            Row("World server").Press();
+            Assert.That((game.ServerAddress, game.InviteCode, Row("World server").Button), Is.EqualTo(("", "", (string)null)));
+            game.ServerAddress = "";
+        }
+
         [Test]
         public void AWorldServersCertificateIsOnlyReplacedByAnInviteLinkThatNamesIt()
         {

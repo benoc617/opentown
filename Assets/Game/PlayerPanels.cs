@@ -134,7 +134,9 @@ namespace OpenTown
                 var touched = Panel.Rows()[tapped.row];
                 Panel.Choice = tapped.row;
                 Hear(Sfx.Click);
-                if (touched.Change != null && (tapped.side != 0 || touched.Pick == null)) touched.Change(tapped.side == 0 ? 1 : tapped.side);
+                // A row's own button sits at its right-hand end.
+                if (touched.Button != null && tapped.side > 0) touched.Press?.Invoke();
+                else if (touched.Change != null && (tapped.side != 0 || touched.Pick == null)) touched.Change(tapped.side == 0 ? 1 : tapped.side);
                 else touched.Pick?.Invoke();
                 return;
             }
@@ -147,8 +149,9 @@ namespace OpenTown
             var chosen = Panel.Choice;
             Panel.Choice = Mathf.Clamp(Panel.Choice + (controls.Next ? 1 : 0) - (controls.Previous ? 1 : 0) - up, 0, rows.Count - 1);
             var row = rows[Panel.Choice];
-            if (Panel.Choice != chosen || (across != 0 && row.Change != null) || (controls.Interact && row.Pick != null)) Hear(Sfx.Click);
+            if (Panel.Choice != chosen || (across != 0 && row.Change != null) || (across > 0 && row.Button != null) || (controls.Interact && row.Pick != null)) Hear(Sfx.Click);
             if (across != 0) row.Change?.Invoke(across);
+            if (across > 0 && row.Button != null) row.Press?.Invoke();
             if (controls.Interact) row.Pick?.Invoke();
         }
 
