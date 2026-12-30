@@ -600,10 +600,9 @@ that signs in with Game Center alone plays as you and is told to join with a dev
 
 To add a device:
 
-- **From the game**, on a device that already runs the world: ask for a device code from the world's
-  menu. It works once, for 15 minutes.
 - **From the pages** (**Players**, "New code for another device") or `vworld invite --for NAME`, for
-  anyone, including an owner approved from the pages who has no token yet.
+  anyone, including an owner approved from the pages who has no token yet. The game itself has no way
+  to ask for one.
 
 On the new device, paste the link or enter the code as for any invite. Leave the world on the first
 device before joining on the second. A member keeps up to 4 devices; a fifth drops the oldest.
@@ -871,7 +870,7 @@ kubectl -n opentown logs -f vworld-0
 | "That Game Center sign-in is out of date" | The device's or server's clock is wrong | Set the clock |
 | "Too many people are waiting to join" | 20 waiting, or 2 from that address | Approve or decline some |
 | "This world doesn't know this device" | Token lost or signed out, the member was removed, or 4 newer devices | `vworld invite --for NAME` |
-| "To run this world from this device, join with a device code first" | The device came in on Game Center alone | "Another device", section 6 |
+| "To run this world from this device, join once with a code for it from the server's own pages" | The device came in on Game Center alone | "Another device", section 6 |
 | "That Game Center sign-in has been used" | The same proof was sent twice | Try again |
 | "That invite code is wrong, used up or out of date" | As it says | Make a new one; for the owner's, `vworld claim` |
 | "That world is full" | Four on, or the free homes are assigned to others | `vworld status`; `vworld home NAME none` |

@@ -11,7 +11,7 @@ from vworld.gamecenter import GameCenter
 from .harness import until, within
 from .test_manage import Playing
 
-DEVICE_FIRST = "To run this world from this device, join with a device code first"
+DEVICE_FIRST = "To run this world from this device, join once with a code for it from the server's own pages"
 UNKNOWN = "This world doesn't know this device"
 
 
@@ -41,27 +41,19 @@ class Identity(Playing):
         olu = await (await self.sign_in("T:olu")).credential()
         self.assertEqual((olu.role, olu.token), ("owner", ""))
         olu.writer.write(wire.decide(bea, True))
-        self.assertEqual([await self.told(olu, "set", "name", "x"), await self.told(olu, "device")], [(False, DEVICE_FIRST)] * 2)
+        self.assertEqual(await self.told(olu, "set", "name", "x"), (False, DEVICE_FIRST))
         self.assertFalse({wire.PENDING, wire.ROSTER} & (set(olu.seen) | await self.kinds(olu)))
         self.assertEqual(([r["name"] for r in self.app.world.requests()], self.app.world.data["name"]), (["Bea"], "OpenTown world"))
 
-    async def test_a_device_code_from_the_game_makes_a_second_device_that_runs_the_world(self):
+    async def test_a_code_for_a_member_makes_a_second_device_that_runs_the_world(self):
         self.member("T:olu", "Olu", "owner")
         olu = await self.token_device("Olu")
-        self.assertEqual(await self.told(olu, "device", "someone"), (False, "This world can't do that"))
-        codes = [await self.told(olu, "device") for _ in range(2)]
-        for ok, code in codes:
-            self.assertTrue(ok)
-            self.assertRegex(code, r"^[A-Z2-9]{5}-[A-Z2-9]{5}$")
-        invite, = self.app.world.data["invites"].values()
-        self.assertEqual(invite["uses"], 1)
-        self.assertAlmostEqual(invite["expires"] - time.time(), 900, delta=5)
-        said = json.dumps(self.app.audit.tail())
-        self.assertIn("POST /v1/invites", said)
-        self.assertNotIn(codes[1][1], said)
+        # Such a code comes from the server's own side; the game has no way to ask for one.
+        self.assertEqual(await self.told(olu, "device"), (False, "This world can't do that"))
+        code, _ = self.app.world.invite(member=olu.player)
 
         await self.leave(olu)
-        second = await (await self.with_code("T:olu", codes[1][1])).credential()
+        second = await (await self.with_code("T:olu", code)).credential()
         self.assertEqual((second.player, bool(second.token)), (olu.player, True))
         await second.read(wire.ROSTER)
         await self.leave(second)

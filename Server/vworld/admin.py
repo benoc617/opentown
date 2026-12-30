@@ -205,8 +205,7 @@ class Admin:
             return 200, self.links()
         if match == ("POST", "invites", 1):
             code, number = world.invite(body.get("name", ""), body.get("role", "member"), home,
-                                        body.get("uses", 1), body.get("hours", 168), body.get("member"),
-                                        body.get("device") is True)
+                                        body.get("uses", 1), body.get("hours", 168), body.get("member"))
             return 200, {"code": code, "id": number, **self.links(code)}
         if match == ("DELETE", "invites", 2):
             world.revoke(parts[1])

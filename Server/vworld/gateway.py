@@ -17,7 +17,7 @@ from .store import HOMES, ID, Refused, clean_name, parse_save
 BEHIND, HOPELESS = 512 * 1024, 4 << 20
 # A generous ceiling for one device's Input messages, a few hundred a second.
 INPUT_BYTES_PER_SECOND = 100_000
-DEVICE_FIRST = "To run this world from this device, join with a device code first"
+DEVICE_FIRST = "To run this world from this device, join once with a code for it from the server's own pages"
 
 
 class Visit:
@@ -346,8 +346,6 @@ class Gateway:
                 ok = code == 200
                 if not ok:
                     said = reply.get("error", "That didn't work")
-                elif action == "device":
-                    said = reply["code"]
                 elif action == "set" and target in ("walkers", "drivers") and reply.get("note"):
                     said = "Saved. It takes effect when the town restarts"
             except Refused as refusal:

@@ -155,7 +155,7 @@ Framing is unchanged: `int32` length, one byte of kind, then .NET `BinaryWriter`
 | 12 | Decide | device → gateway | `string` id; `bool` approve. Handled by the gateway |
 | 13 | Manage | device → gateway | `string` action; `string` target; `string` value. Up to 512 bytes. Handled by the gateway |
 | 14 | Roster | gateway → device | `string`, the world as JSON (section 7). To privileged owners and admins. Empty once, when the connection stops being entitled to it |
-| 15 | Told | gateway → device | `bool` ok; `string` message a player can read (for `device`, the bare code). One for every `Manage` from an owner or admin, or from a member who came in on a Game Center proof alone |
+| 15 | Told | gateway → device | `bool` ok; `string` message a player can read . One for every `Manage` from an owner or admin, or from a member who came in on a Game Center proof alone |
 
 The device drops a connection that has been silent for 6 seconds. When the game lets a player go
 without a `Refuse`, the gateway says "Lost touch with the town"; it says "The world is restarting" only
@@ -180,10 +180,10 @@ proof is not bound to any one server.
   that same `Enter`. Only a privileged owner or admin is sent `Pending` and `Roster`, or has `Decide`
   and `Manage` acted on.
 - A connection that got in on a Game Center proof alone plays as that member, with an empty token in
-  `Credential`. Its `Manage` is answered "To run this world from this device, join with a device code
-  first", and its `Decide` is ignored.
-- A **device code** adds a device: `Manage device` from the game, or `invite --for` from the pages or
-  CLI.
+  `Credential`. Its `Manage` is answered "To run this world from this device, join once with a code
+  for it from the server's own pages", and its `Decide` is ignored.
+- A **device code** adds a device: `invite --for` from the pages or CLI. The game has no way to ask
+  for one: it is needed too seldom to earn a place in the menu.
 
 ### Game Center
 
@@ -269,8 +269,6 @@ owner is by presenting a code made there (the claim link, or an invite with the 
   hash of each token and code.
 - Another device: a device code, which gives the same member one more token. The other devices keep
   theirs.
-- `Manage device` makes a one-use code for the sender, good for 15 minutes; asking again withdraws the
-  one before.
 - A lost device: `signout <member>` cancels all their tokens and disconnects them; then make a code.
   `unlink <member>` forgets their Game Center id.
 - A code with several uses admits that many at once, each under a name of their own.
@@ -571,14 +569,13 @@ the admin API, and checks the role at the time of each message, so a demotion co
 | `role` | member id | `admin`, `member`, `guest` | No | All but owners |
 | `remove` | member id | | No | All but owners |
 | `set` | `name`, `access`, `characters`, `max_players`, `walkers`, `drivers` | the new value | No | Yes |
-| `device` | | | Yes | Yes |
 | `save`, `backup`, `restart-game` | | | No | Yes |
 
 Nobody can act on an owner this way, ban or remove themselves, or make an owner; an admin cannot give
 anyone a home assigned to an owner. `Manage` from anyone else is logged and gets no answer (but see
 section 3 for a Game Center proof alone). What an owner or admin does, or is refused, is in the audit
 log as `game <name>`, refusals kept apart; instructions over the rate limit are answered but not
-recorded. `device` is recorded without its code.
+recorded.
 
 ## 8. Game-side changes
 

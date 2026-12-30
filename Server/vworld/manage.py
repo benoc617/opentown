@@ -9,7 +9,6 @@ SETTABLE = ("name", "access", "characters", "max_players", "walkers", "drivers")
 ON_REQUESTS = ("approve", "decline", "block")
 ON_MEMBERS = ("kick", "ban", "unban", "home", "role", "remove")
 OWNER_ONLY = ("block", "role", "remove", "set", "save", "backup", "restart-game")
-DEVICE_HOURS = 0.25
 HOME_NUMBERS = tuple(str(number) for number in range(1, HOMES + 1))
 NOT_AN_OWNER = "Only an owner can do that"
 
@@ -37,9 +36,6 @@ def plan(operations, actor, action, target, value):
     """The admin API call an instruction stands for, and what to say once done. Refuses what `actor` may not do.
 
     The API itself would let an owner be changed, so every rule about who may do what to whom is here."""
-    if action == "device" and not target and not value:
-        # For the sender only; the code is the answer.
-        return "POST", "/v1/invites", {"member": actor["id"], "hours": DEVICE_HOURS, "device": True}, None
     if action not in ON_REQUESTS + ON_MEMBERS + OWNER_ONLY:
         raise Refused("This world can't do that")
     if action in OWNER_ONLY and actor["role"] != "owner":

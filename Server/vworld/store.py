@@ -138,7 +138,7 @@ class World:
     def reserved_homes(self):
         return {m["home"] for m in self.members.values() if m["home"] is not None and not m["banned"]}
 
-    def invite(self, name="", role="member", home=None, uses=1, hours=168, member=None, device=False):
+    def invite(self, name="", role="member", home=None, uses=1, hours=168, member=None):
         """Returns (code, invite id). With `member`, the code adds a device to that member instead."""
         if member is not None:
             found = self.member(member)
@@ -149,10 +149,6 @@ class World:
             raise Refused("uses must be 1-100 and hours at most 2160")
         self.prune_invites()
         invites = self.data["invites"]
-        if device:
-            # One at a time, so asking over and over can't use up every invite there may be.
-            for old in [n for n, i in invites.items() if i.get("device") and i["member"] == member]:
-                del invites[old]
         if len(invites) >= MAX_INVITES:
             raise Refused("Too many unused invites; revoke some first")
         code = "".join(secrets.choice(ALPHABET) for _ in range(10))
@@ -161,8 +157,6 @@ class World:
             "hash": digest(code), "name": clean_name(name), "role": role, "home": home, "member": member,
             "uses": int(uses), "expires": int(time.time() + float(hours) * 3600),
         }
-        if device:
-            self.data["invites"][number]["device"] = True
         self.save()
         return f"{code[:5]}-{code[5:]}", number
 
