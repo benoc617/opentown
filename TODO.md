@@ -13,8 +13,8 @@ Ideas parked for later, roughly in the order they came up.
 8. Missions with a story, further: the notice board has six and the Chief two (the spy heist). Still wanted: characters with something to say, chains with choices, co-op missions, a guard or alarm in the museum, a maze that changes, and the diamond vanishing from its case once taken.
 9. More toys (a foam bat, zapper and water balloons exist); show bolts and balloons to joined players.
 10. Planes.
-11. iPad on a real device (needs a bundle ID and signing; it runs in the simulator), Apple TV and Windows builds.
-12. Online play over the internet: the game joins world servers (Game Center, device tokens, pinned TLS), runs them from its menu, and wakes ones that sleep while empty. Still needed: a first real deployment (always-on or on-demand) and its cold-start time; a real Game Center sign-in on a signed build; a map hash on joining; more players than homes.
+11. Apple TV and Windows builds. (iPad runs on real devices.)
+12. Online play over the internet works: world servers with Game Center, a waiting room, in-game management, short links and sleeping when empty, deployed once on AWS. Still to do: try the waiting room, "Invite a friend" and tapped links on devices; a signed Mac build with Game Center; a map hash on joining; more players than homes; a budget alarm on the account.
 13. Music, and more sounds (horns, ambience, voices). Effects are synthesised in `Sound.cs`.
 14. Real art in place of the block models.
 15. A day and night cycle, and a clock.
@@ -30,7 +30,7 @@ Ideas parked for later, roughly in the order they came up.
 - A taxi service, parcel and pizza delivery rounds, a post office, and six kinds of fish.
 - A taxi, SUV, limousine, quad bike, go-kart and jet ski; footpaths round Old Town's plaza.
 - Bridges raised on approaches so boats pass underneath.
-- A relay for play across networks, steadier motion for joined players, other players' fishing floats, and a version check on joining.
+- Steadier motion for joined players, other players' fishing floats, and a version check on joining. (The relay was replaced by world servers.)
 - Hairstyles, saved outfits, text entry without a keyboard, and switching character from the game menu.
 - Old Town: traffic lights where streets meet the ring road, and five halls to walk into.
 - A lake, docks on the sea, river and lake, a rowboat and a speedboat, fishing in the river and lake.

@@ -21,6 +21,7 @@ Use the `unity` CLI (Homebrew cask `unity-cli`). Batch commands need the editor 
 unity build . --target iOS --execute-method Builder.IosSimulator   # Xcode project in Builds/iOS-Simulator (IosDevice for a real iPad)
 unity test . --mode PlayMode   # all gameplay tests, about three and a half minutes; writes test-results.xml (ignored)
 unity test . --mode PlayMode -- -testCategory '!Slow'   # the quick ones, about two minutes, while working
+make -C Server test   # the world server's own tests, about twenty seconds
 unity build . --target StandaloneOSX -o "$PWD/Builds/Mac/OpenTown.app"
 ```
 
@@ -73,20 +74,17 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Vehicle.cs` — arcade ground vehicles, boats and the helicopter: driving, grip, crash damage, wrecks, and striking people on foot.
   - `AutoShop.cs` — the drive-in garage (`Town.AutoSite`): repairs any owned vehicle inside its `Zone`; its panel repaints and sells `Tune` levels.
   - `Sound.cs` — sound effects (`Sfx`), synthesised on first use; `Sound.Play(kind, place)` for events, `Sound.Loop` for engines. Only the first player's camera listens.
-  - `Wire.cs` — the pieces under online play: `Wire` (reading and writing the shapes that are sent), `Link` (one framed TCP connection), `Peer` (a player on another device as the host sees them) and `Beat` (the pace a copy glides at between updates).
   - `Palette.cs` — the colours more than one builder uses (asphalt, paving, grass, steel and so on). Take a shared colour from here; keep one-off colours local.
-  - `Net.cs`, `PlayerNet.cs` — online play. The host runs the whole town; a joining device (`Game.Joining`) builds the same town, sends its `Controls`, and draws what the host describes 20 times a second. On that device every character and vehicle is a `Puppet` moved by `Mirror`, which reads exactly what the matching `Describe` wrote. TCP on port 47600; hosts announce themselves by UDP broadcast on 47601 for others on the same network. Over the internet a town belongs to a world server (`Server/`, `docs/vworld.md`): a device sends it `Enter` over TLS with a token, Game Center's word or an invite, and the server tells its town to `Admit` the player. Joining connects beside the game, not in it (`Session.Reach`), so a slow server never freezes a frame. `Session.Version` must go up whenever what is sent changes.
-  - `GameCenter.cs`, `Assets/Plugins/iOS/OpenTownGameCenter.mm` — Game Center sign-in: who is playing, with Apple's signature for a world server to check. iOS compiles the source; the macOS bundle beside it in `Plugins/macOS` is built from the same file by `Tools/build_gamecenter_plugin.sh`. `GameCenter.Fake` stands in for it in tests.
-  - `Waker.cs` — wakes a world server that sleeps while empty: posts to the wake address its link carries (`wake`, `key`), waits through "starting", and hands back where the world came up. `Game.JoinWorld` does this first, behind `Panels.Waking`; the contract is in `docs/vworld.md`. `Waker.Ask` is replaced in tests.
-  - `Worlds.cs` — `ServerConfig` (what a world server hands the game it starts with `-vworld -config <file>`), and `Worlds`, the servers this device has joined: address, who it is there, its token and the certificate it showed, in `Worlds.json` beside the saves. `Worlds.Parse` reads an address or an `opentown://` invite link.
+  - `Net.cs`, `PlayerNet.cs`, `Wire.cs`, `Worlds.cs`, `Waker.cs`, `GameCenter.cs` — online play; see "Online play" below.
   - `TouchPad.cs` — on-screen stick and buttons for a touchscreen, named for what they do.
   - `Jobs.cs` — `TaxiService` (fares for whoever drives a taxi) and `DeliveryJob` (timed rounds to `TownLayout.Addresses`; parcels from the post office, pizzas from the diner).
   - `Missions.cs` — `Mission` (title, reward, optional time limit, a list of `Step`s made afresh each run) and `Missions`, which runs one per player from the notice board in the park (`Missions.Board`). Each mission opens when the one before is done; finished ids are saved with the character. A new mission is an entry in `Missions.Write`; `Lend` ties a summoned person or vehicle to the mission's life.
   - `Toys.cs` — the foam bat, zapper and water balloons (`Player.Swing`, `Zap`, `Throw`) and the short-lived `Effect`s they leave.
   - `Blast.cs` — the explosion effect. `Game.Explode` applies the damage; `Game.Upkeep` keeps the town stocked.
   - `Controls.cs` — reads gamepad and keyboard directly.
-- `Assets/Editor/Builder.cs` — `Builder.IosSimulator` and `Builder.IosDevice`, the iOS build entry points the `unity` CLI calls.
-- `Tools/` — `osm_import.py` (the map importer) and `roof_colours.py`. `MapData/` holds the importer's inputs.
+- `Assets/Editor/Builder.cs` — the build entry points the `unity` CLI calls: `IosSimulator`, `IosDevice`, `LinuxServerArm`, `LinuxServer`, `MacXcode`.
+- `Tools/` — `osm_import.py` (the map importer), `roof_colours.py`, `e2e_world.sh` (the game against the real server), `build_gamecenter_plugin.sh` and the Mac entitlements. `MapData/` holds the importer's inputs.
+- `Server/` — the world server: `vworld/` (gateway, store, pages), `deploy/ecs/` (the AWS template and wake function), `tests/`.
 - `Assets/Tests/` — PlayMode tests that drive real input through `InputTestFixture`.
 - `Assets/Scenes/SampleScene.unity` — template scene; the game does not depend on its contents.
 
@@ -127,21 +125,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - The auto shop is a safe zone like the workplaces, so a test must damage a vehicle before placing it there.
 - A new `VehicleKind` goes at the end of the enum (saves store the number), and tests' `Parked` needs a bay for it.
 - A parked vehicle's origin rests about 5 cm below the ground, so a zone that vehicles are tested against must start below y = 0 (`AutoShop.Zone`).
-- `Game.Dedicated` is a world server's town: no local player (`Mine` is null, so guard it), no saves, no beacon, loopback only, and it accepts `Admit` but never `Hello`. A player's own town is the reverse and must ignore `Admit`, or a device on the network could choose its home.
-- A world server is run from the game by its owners and admins, as a Realm is: `Session.Board` is the world as the server describes it, `Session.Ask` sends an instruction, `Session.Reply` is the answer, and `Panels.World` and `Panels.Member` are the menus. Nothing sent this way can make or unmake an owner; that is the server's own pages. The first owner comes in by the server's claim link.
-- Game Center only works in a build signed with the Game Center entitlement for a bundle id that has an app record in App Store Connect. The ordinary Mac build is not signed that way: there `GameCenter` reports an error and an invite code is the way in.
-- A device pins a world server's certificate by its SHA-256: from the invite link, or the first one seen. A different one later is refused, not accepted; only a link carrying both an invite and a fingerprint may replace it (`Session.Approach`), and the menu can forget a world. Tokens and Game Center proofs are never sent unencrypted except to this same machine.
-- Game Center says who a player is, but running a world from a device needs a token that server issued (claim link, invite or device code). A device that got in on Game Center alone sees "not from this device yet" in the menu.
-- Everything read from the network is hostile: `ReadInput` rejects numbers that aren't and clamps the rest, `Link.Limit` and a per-call budget bound what is buffered, each peer's `Describe` is isolated in `Late`, and `Mirror` throws if a state has bytes left over. A new field in a `Describe` without its `Mirror` now fails the join test.
-- A joined device writes its own save only when the host leaves characters with their players (a town on the network, or a world in `bring` mode), after `Checked()`, with a `.before-visit` copy.
-- Someone asking to join a world is held at its door (`Wait`, kind 16) and goes in on the same connection when an owner says yes. `Session.Held` is what the server says meanwhile, and `Game.OnGUI` draws it, with a Cancel, for any join that has no player yet. A device being held must send nothing: the server closes it if it does.
-- A short link is `https://<domain>/j/<code>` with any invite after `#`. `Worlds.Expand` turns it into the long form at every way in (tapped, pasted, typed, `-join`): the domain names the world, `https://<domain>/w` wakes it with the code as its key, and the wake reply's `fp` is the certificate a new device pins. The iPad build opens such links directly when built with `OPENTOWN_LINK_DOMAIN` set (not checked in).
-- The same certificate under another name is the same server: a device that knows a world by its long link keeps its token when it later comes by the short one (`Session.Begin`).
 - The manhole only opens for a player with the first heist mission in hand or done; a spot whose label is null is not offered at all.
-- A sleeping world's address changes every time it wakes. The device knows it by the name in its link and connects to wherever the wake address says (`at`, added to the link by the game itself); the certificate pin is what makes that address trustworthy.
-- An x86-64 Linux game can't be tried on an ARM Mac: under Docker's emulation Mono aborts at start (`tramp-amd64.c`). Build ARM64 to run locally.
-- `Tools/e2e_world.sh` joins the Mac build to the real server over TLS; run it after changing `Net.cs`, `Wire.cs` or `Server/vworld/gateway.py`. PlayMode tests cannot do TLS.
-- Anything a player sees that the host decides must be written in a `Describe` and read in the matching `Mirror`, in the same order, or a joined device shows stale or garbled state. New HUD state goes in `Player.DescribeHud`.
 - Anything a player is busy with (shift, fare, round, mission) tells them through `Player.Instruct(by, title, task, quit, progress, until)` and clears it with `Dismiss(by)`. That one `Briefing` draws both the box at the side and the status line with its clock; never write those strings by hand. Pass `yields: true` for background work, as missions do.
 - A player's vehicle is slowed by grass and sand in proportion to the wheels off the paving (`Vehicle.Grip`, `TownLayout.IsPaved`). What counts as paved is collected at start-up from every flat, non-green slab on the ground, so a new lot or path is paved just by being built. Tests set `game.RoughGround = false` in `Setup` because they drive across country.
 - Sound is muted in batch mode (`Game.Launch`): a test run would otherwise be heard over a real game on the same machine. Mute the editor too (`AudioListener.volume = 0`) when driving it by script.
@@ -161,6 +145,40 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - In tests, queue one input event per frame (`Hold` and `Tap` do this). Two in one frame overwrite each other's key state.
 - Unity 6.7 warns on static state (UAL0010/UAL0013). Mark such types `[AutoStaticsCleanup]` and `partial`.
 
+## Online play
+
+Design and wire format: `docs/vworld.md`. Running a server: `docs/vworld-runbook.md`. This section is only what the code needs you to know.
+
+**Three ways to play together.** Split screen on one device. A town opened to the local network: the host's own game runs it (TCP 47600, UDP beacon 47601). A world server on the internet (`Server/`): a Python gateway checks who may come in and passes players to a headless copy of the game beside it.
+
+**Where things are.** `Net.cs` (`Session`: hosting, following, joining a world), `Wire.cs` (`Link` framing, `Peer`), `PlayerNet.cs` (what a player describes and mirrors), `Worlds.cs` (remembered worlds, link parsing), `Waker.cs` (waking a sleeping world), `GameCenter.cs` and its plugin, `Panels.cs` (`Network`, `World`, `Member`, `Waking`, `Asking`, `Elsewhere`).
+
+**Protocol rules.**
+- `Session.Version` (17) goes up whenever what is sent changes, including the map. The server's stand-in and a server test read it from `Net.cs`.
+- Anything a player sees that the host decides is written in a `Describe` and read in the matching `Mirror`, in the same order. `Mirror` throws if a state has bytes left over, so a field added on one side fails the join test. New HUD state goes in `Player.DescribeHud`.
+- Everything read from the network is hostile: `ReadInput` rejects numbers that aren't and clamps the rest; `Link.Limit` and a per-call budget bound what is buffered; each peer's `Describe` is isolated in `Late`; text a server sends to be shown goes through `Session.Short` and is drawn as plain text.
+- Three refusal texts are matched by the game and must not change on the server without a version bump: the two that mean a spent invite, and the one that begins "This world doesn't know this device".
+
+**Whose town it is.** `Game.Dedicated` is a world server's town: no local player (`Mine` is null, so guard it), no saves, no beacon, loopback only, one log line per message, and it accepts `Admit` but never `Hello`. A player's own town is the reverse and must ignore `Admit`, or a device on the network could choose its home.
+
+**Identity and trust.**
+- Game Center says who a player is. Running a world from a device also needs a token that server issued (the claim link or an invite). A device that got in on Game Center alone can play but sees "not from this device yet".
+- A device pins a world's certificate by its SHA-256 and never replaces it because of a link or a wake reply (`Session.Approach`). A world whose certificate really changed must be forgotten with its row's Forget button and joined again.
+- Where a join connects, and the fingerprint a wake reply reports, travel beside the link as values the game sets (`Game.Woken`), never inside it. A wake reply's host must be a plain host name (`Worlds.Bare`).
+- Tokens, Game Center proofs and invites are sent only over TLS, or to this same machine, judged by the host actually dialled.
+- The same certificate under another name is the same server: a device keeps its token when a world it knows by one link is met by another (`Session.Begin`).
+- A joined device writes its own save only when the host leaves characters with their players (a town on the network, or a world in `bring` mode), after `Checked()`, with a `.before-visit` copy.
+
+**Joining a world.** A link is long (`opentown://host:port/?fp=…&invite=…&wake=…&key=…`) or short (`https://<domain>/j/<code>#<invite>`); `Worlds.Expand` turns the short form into the long one wherever a link comes in. `Game.JoinWorld` is the one way in and runs one join at a time: wake it if it sleeps (`Waker`, behind `Panels.Waking`), ask Game Center (`Panels.Asking`), then `Join`. Someone not yet a member is held at the door (`Wait`, kind 16; `Session.Held`, drawn by `Game.OnGUI` with a Cancel) and goes in on the same connection when an owner says yes; a held device must send nothing. A link that arrives while playing elsewhere is put to the player (`Panels.Elsewhere`).
+
+**Running a world from the game.** `Session.Board` is the world as the server describes it, `Session.Ask` sends an instruction and `Session.Reply` is the answer. The menus are game menu → Run <world> (`Panels.World`, `Panels.Member`). Settings there are turned first and sent on select. Nothing sent this way can make or unmake an owner. A world can't be named "Local world": the map's foot shows that for a player's own town.
+
+**Menus.** A `Row` may carry its own `Button` (Forget, Clear) pressed with right or a tap on it. Long panels scroll (`Player.Slots`), and the choice stays on its row by label (`Panel.Held`) when rows arrive above it.
+
+**Testing.** PlayMode tests can't do TLS and have no Game Center: `GameCenter.Fake` and `Waker.Ask` stand in, and a test plays the server's part over a socket, waiting with `Arrive`. `Tools/e2e_world.sh` joins the Mac build to the real server over TLS through a stand-in wake address; run it after changing `Net.cs`, `Wire.cs`, `Worlds.cs`, `Waker.cs` or the server's gateway. The server's own tests: `make -C Server test` (about 20 seconds).
+
+**Builds.** `Builder.LinuxServerArm` (ARM64, IL2CPP) and `Builder.LinuxServer` (x86-64, Mono) make the headless game for the server image; only ARM64 can be run on this Mac (x86-64 Mono aborts under Docker's emulation). `Builder.MacXcode` makes a signed Mac app for Game Center. Device builds read `OPENTOWN_APPLE_TEAM`, `OPENTOWN_BUNDLE_ID` and, for links that open the game directly, `OPENTOWN_LINK_DOMAIN`; none is checked in. Game Center works only in a build signed with its entitlement for a bundle id that has an app record in App Store Connect; the ordinary Mac build isn't, and joins by invite. After changing `Assets/Plugins/iOS/OpenTownGameCenter.mm`, run `Tools/build_gamecenter_plugin.sh`.
+
 ## Controls
 
 | | Keyboard | Gamepad |
@@ -177,7 +195,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 | Auto shop menu (stopped inside, in your own vehicle) | I | D-pad up |
 | Sit (bench, chair, couch); again to stand | Enter | Y |
 | Panels (mirror, wardrobe, clothes store, characters) | W / S choose, A / D change, Enter select; or click a row | Stick, Y |
-| Game menu: let others join, join a town on the network or a world server, display, credits, save and quit | Tab, or click the cog (top right) when the pointer is free | Start |
+| Game menu: let others join, join a town on the network or a world, run a world you own, display, credits, save and quit (no save row on a phone or tablet, which saves by itself) | Tab, or click the cog (top right) when the pointer is free | Start |
 | Free or recapture the mouse pointer | Esc, then click | |
 
 ## Status
@@ -208,7 +226,7 @@ A save is one character: looks, clothes, cash, what they carry, home upgrades an
 
 Benches in the park and along the shore, chairs at desks and diner tables, and the couch can be sat on; from the home's desk chair the computer's list is in reach. Townspeople passing a free bench in their own block sometimes rest on it (`Game.RestChance`, `RestTime`). Each vehicle for sale has its price floating over it.
 
-Online: from the game menu a town can be opened to others on the same network, who see it listed in their own menu (or type its address) and join with their current character. Over the internet, the menu's "World server" row takes a server's address or a link. With Game Center, joining asks the world's owner to let you in, and they answer from their own game menu; "Invite code" is for builds without Game Center. After the first visit the world is listed by name. A world's owner or admin gets "Run <world>" in the menu: who is asking, members' homes and roles, bans, and the world's settings. Up to four players in all, each in their own home; a joined device keeps its own character's save. Launching with `-host` opens the town at once and `-join <address>` starts in someone else's. On a touchscreen (iPad, iPhone) a stick, look-drag and labelled buttons replace the keys, and panel rows and the map take taps.
+Online: from the game menu a town can be opened to others on the same network, who see it listed in their own menu (or type its address) and join with their current character. Over the internet a town belongs to a world server. A player taps or pastes the world's link; the game wakes the world if it is asleep, Game Center says who they are, and they wait at its door until an owner or admin, who sees a box on screen and answers from the game menu, lets them in. After that the world is listed by name in the menu ("Play in <name>", with a Forget button). An owner or admin has "Run <world>" in the menu: who is asking, members' homes and roles, bans, the world's settings and name, and "Invite a friend", which copies the world's link. The foot of the small map names the world being played in, or says "Local world". Builds without Game Center join with an invite code made on the server. Up to four players in all, each in their own home. Launching with `-host` opens the town at once and `-join <address or link>` starts in someone else's. On a touchscreen (iPad, iPhone) a stick, look-drag and labelled buttons replace the keys, and panel rows and the map take taps.
 
 More work: driving a taxi (one waits at the rank by the vehicle store; they are also for sale) finds fares waiting at a kerb, marked on the map, and pays $20 plus 15 cents a metre on arrival. A parcel round from the post office or a pizza round from the diner gives four deliveries and four minutes: $30 a door and a bonus for time left. The sea gives fish ($20) and now and then tuna ($80); the river trout ($30) and pike ($60); the lake bass ($35) and catfish ($70).
 
@@ -224,11 +242,11 @@ A wrecked vehicle smokes and flashes red for 30 seconds, then explodes, hurting 
 
 While driving, the HUD shows speed in mph and a bar for the vehicle's condition. The game menu has a Display row that makes the HUD more see-through (20% to 100%, kept between runs) and an "About and credits" page with the licence, the map-data credit and a link to the project page. Each hand and the backpack has a small picture beside its key. HUD boxes are drawn on the game's own opaque backing (`Build.Backing`), so 100% is truly solid. Vehicles no longer carry a floating condition bar; the driver's dashboard shows it. Signal masts are solid. Taxi pickups and drop-offs are each at least 180 m apart, and a delivery round's doors at least 130 m from the start and from each other, with five minutes for the round.
 
-`README.md` and `LICENSE` (MIT) are for people arriving from GitHub; `MapData/LICENSE.md` covers the OpenStreetMap data (ODbL). `Server/` holds OpenTown vworld, a self-hosted world server (Python standard library, management web pages on loopback port 47802, Docker image, ECS and EKS files): see `docs/vworld.md` and `docs/vworld-runbook.md`. It has run the Mac build of the game as its town with a second copy joining over TLS; its image holds the Linux build from `Builder.LinuxServerArm` (ARM64, IL2CPP) or `Builder.LinuxServer` (x86-64, Mono), and the ARM64 image has run the real game in Docker on this Mac with the Mac build joining it. Its tests: `make -C Server test`. On AWS it has two modes in one template: always-on behind a load balancer, or on-demand, where the server stops itself when empty and a small wake function starts it again for a player (`Mode=on-demand`; nothing has been deployed, and the cold-start time is unmeasured).
+`README.md` and `LICENSE` (MIT) are for people arriving from GitHub; `MapData/LICENSE.md` covers the OpenStreetMap data (ODbL). `Server/` holds OpenTown vworld, the self-hosted world server (Python standard library, management pages on loopback, a Docker image, ECS and EKS files): see `docs/vworld.md` and `docs/vworld-runbook.md`. On AWS it runs always-on behind a load balancer or, cheaper, on demand: it stops itself when empty and a small wake function starts it for the next player. It was deployed on demand in December 2026 with a domain in front, and two iPads claimed a world, asked to join and were approved there; what has and hasn't been tried since is tracked in `docs/vworld-runbook.md`, not here.
 
 Deferred ideas live in `TODO.md`. `docs/cambridge-plan.md` is the plan for attaching Central Square and The Port (Cambridge, Massachusetts) south of the grid. `docs/world-model.md` is the audit of how the town is defined and the agreed direction toward a data-driven map and an OpenStreetMap import.
 
-Not done yet: tvOS and Windows builds, a world server actually deployed for internet play (it runs in Docker here with the real game; nothing has been put on AWS), missions with a story or characters, planes, music, real art. Product name, company name and bundle ID are placeholders. The Apple team ID and bundle ID are not checked in: set `OPENTOWN_APPLE_TEAM` and `OPENTOWN_BUNDLE_ID` before building for a real device, and put `ProjectSettings.asset` back afterwards (see `docs/runbook.md`).
+Not done yet: tvOS and Windows builds, missions with a story or characters, planes, music, real art, a map hash on joining, more players than homes. Product name and company name are placeholders. The Apple team ID, bundle ID and the world's domain are not checked in: set `OPENTOWN_APPLE_TEAM`, `OPENTOWN_BUNDLE_ID` and `OPENTOWN_LINK_DOMAIN` before building for a real device, and put `ProjectSettings.asset` back afterwards (see `docs/runbook.md`).
 
 ## Only the user can
 

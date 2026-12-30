@@ -5,13 +5,13 @@ cask `unity-cli`) needs the editor closed on this project for `test` and `build`
 
 ## Test
 
-While working, the quick ones (68 tests, about two minutes):
+While working, the quick ones (about 70 tests, two minutes):
 
 ```bash
 unity test . --mode PlayMode --non-interactive --no-color -- -testCategory '!Slow'
 ```
 
-Before a commit, all of them (84 tests, about three and a half minutes):
+Before a commit, all of them (86 tests, about three and a half minutes):
 
 ```bash
 unity test . --mode PlayMode --non-interactive --no-color
@@ -71,8 +71,13 @@ The bundle ID and the Apple team ID are yours, so the build reads them from the 
 neither is checked in. Set them once in your shell profile:
 
 ```bash
-export OPENTOWN_BUNDLE_ID=<your.bundle.id> OPENTOWN_APPLE_TEAM=<your team ID>
+export OPENTOWN_BUNDLE_ID=<your.bundle.id> OPENTOWN_APPLE_TEAM=<your team ID> OPENTOWN_LINK_DOMAIN=<your world's domain>
 ```
+`OPENTOWN_LINK_DOMAIN` is optional: with it, a tapped `https://<domain>/j/…` link opens the game
+directly. The server must list the app for that domain too (the `AppleAppIds` stack parameter, as
+`<team ID>.<bundle id>`), and iOS only checks that when the app is installed, so install after the
+domain is serving it.
+
 
 Prepare each device, in this order: the Developer Mode switch does not exist until the device has
 been paired with a Mac that has Xcode.
@@ -174,10 +179,21 @@ Two copies on one Mac: start one with `-host` and one with `-join 127.0.0.1`. Ac
 network the host appears in the other's game menu. The game listens on TCP 47600 and announces itself
 by UDP broadcast on 47601; macOS asks once whether to accept incoming connections.
 
-Over the internet a town is run by a world server, not by a player: see `docs/vworld-runbook.md` for
-setting one up. To join one, open the game menu, put the server's address or the invite link you were
-sent in the "World server" row and, the first time, the code in "Invite code", then choose "Join".
-After that the world is listed by name. From a command line, `-join` takes the invite link.
+Over the internet a town is run by a world server, not by a player: `docs/vworld-runbook.md` covers
+setting one up. To join one:
+
+- **On an iPad or iPhone with Game Center:** tap the world's link (`https://<its domain>/j/<code>`).
+  The game opens, wakes the world if it is asleep, checks who you are with Game Center, and you wait at
+  its door until an owner lets you in. After that it is "Play in <name>" in the game menu.
+- **Anywhere, by hand:** copy the link, then game menu → **Paste a link** → **Join <host>**. The
+  "World server" row takes typing; "Invite code" is for a code the owner gave you, which builds
+  without Game Center (the ordinary Mac build) need.
+- **From a command line:** `-join <link>`.
+- **If a world's certificate has changed** (its owner rebuilt or re-keyed it), the game refuses it:
+  press **Forget** on its row in the game menu, then join again with a link.
+
+While you are in a world, the menu shows "Leave this world" in place of the joining rows, and for an
+owner or admin "Run <world>": who is asking to join, members, settings, and "Invite a friend".
 
 To run the game as a world server's town by hand (the server normally does this itself), give it a
 config file naming a port, an address to listen on and a heartbeat file:
@@ -201,7 +217,13 @@ the certificate is replaced.
 
 A world server knows players by Game Center. That needs a build signed with the Game Center
 entitlement, for a bundle id that has an app record in App Store Connect with Game Center on (only you
-can make that record), on a device signed in to Game Center. Not yet tried on a real device.
+can make that record), on a device signed in to Game Center. It works: two iPads signed in, and a
+server verified both with Apple (December 2026).
+
+The App ID must be an explicit one with Game Center ticked (Certificates, Identifiers & Profiles →
+Identifiers); Xcode's wildcard ID can't use it. A build signed under a different team from the one
+already on a device won't install over it: delete the old app first (if the device forbids deleting
+apps, Screen Time → Content & Privacy Restrictions → Deleting Apps → Allow).
 
 - iPad and iPhone: the device build above adds GameKit and the entitlement itself.
 - Mac: the ordinary Mac build is unsigned and has no Game Center; an invite code still gets it in. A

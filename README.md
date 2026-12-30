@@ -4,8 +4,9 @@ A small 3D open-world town to walk, drive, fish, work and play in, alone, on one
 friends, or together over a network. Working title; everything in it is built from code at run time,
 with no art assets yet.
 
-It is made with Unity and runs on Mac today. An iPad build runs in the simulator; Apple TV, Windows
-and a real-device iPad build are planned.
+It is made with Unity and runs on Mac and iPad today; Apple TV and Windows builds are planned. Friends
+can play together on one screen, on one network, or over the internet in a world run by a small
+self-hosted server (`Server/`, with its guide in `docs/vworld-runbook.md`).
 
 ## What is in it
 
