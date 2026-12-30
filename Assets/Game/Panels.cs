@@ -296,7 +296,7 @@ namespace OpenTown
                         {
                         new() { Label = "About and credits", Hint = "Who and what this game is built on, and where its source is", Pick = () => player.Open(Credits(game, player)) },
                         new() { Label = "Display", Value = $"{UnityEngine.Mathf.RoundToInt(game.HudOpacity * 100)}% solid", Hint = "How see-through the health, map, prompts and buttons are drawn", Change = by => game.HudOpacity += by * 0.1f },
-                        new() { Label = "Leave this game", Hint = "Go back to your own town", Pick = () => game.Leave() },
+                        new() { Label = game.Net.In != null ? "Leave this world" : "Leave this town", Hint = "Go back to your local world", Pick = () => game.Leave() },
                         new() { Label = UnityEngine.Application.isMobilePlatform ? "Save now" : "Save and quit", Hint = UnityEngine.Application.isMobilePlatform ? "Save your character" : "Save your character and close the game", Pick = () => game.Quit() },
                         });
                         return rows;
@@ -434,7 +434,7 @@ namespace OpenTown
         public static Panel World(Game game, Player player)
         {
             // Changes are made here first and sent when chosen, so a slip of the stick changes nothing.
-            string name = null, keeping = null;
+            string name = null, sent = null, keeping = null;
             var copied = false;
             return new Panel
             {
@@ -473,18 +473,15 @@ namespace OpenTown
                     if (owner)
                     {
                         string[] access = { "invite", "open" }, modes = { "world", "import", "bring" };
-                        var typed = name ?? board.world;
-                        rows.Add(new Row { Label = "World's name", Value = typed + (player.Typing ? "_" : ""), Pick = () => player.Edit("World's name", () => name ?? board.world, text => name = text, 40) });
-                        if (name != null && name != board.world && !player.Typing)
-                            rows.Add(new Row
-                            {
-                                Label = $"Rename it {name}",
-                                Pick = () =>
-                                {
-                                    net.Ask("set", "name", name);
-                                    name = null;
-                                },
-                            });
+                        // The new name goes to the server once, when the writing is done; it is shown meanwhile, and
+                        // until the server's own account of the world catches up or it says no.
+                        if (name != null && !player.Writing)
+                        {
+                            if (name.Trim().Length > 0 && name != board.world) net.Ask("set", "name", sent = name.Trim());
+                            name = null;
+                        }
+                        if (sent == board.world || net.Reply.Length > 0) sent = null;
+                        rows.Add(new Row { Label = "World's name", Value = (name ?? sent ?? board.world) + (player.Typing ? "_" : ""), Pick = () => player.Edit("World's name", () => name ?? board.world, text => name = text, 40) });
                         rows.Add(new Row
                         {
                             Label = "Who may come in", Value = board.access == "open" ? "Anyone, as a guest" : "Only those you let in",

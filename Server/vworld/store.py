@@ -54,6 +54,11 @@ def tidy_code(code):
     return "".join(letter for letter in code.upper() if letter.isalnum())
 
 
+def reserved(name):
+    """True for the name the game shows for a player's own town, which no world may take."""
+    return " ".join(str(name).lower().split()) == "local world"
+
+
 def clean_name(name, longest=24):
     return "".join(letter for letter in str(name) if letter.isprintable()).strip()[:longest]
 
@@ -118,6 +123,8 @@ class World:
                 name = clean_name(value, MAX_NAME)
                 if not name:
                     raise Refused("The world needs a name")
+                if reserved(name):
+                    raise Refused("That is what the game calls a player's own town; choose another name")
             else:
                 settings[key] = setting(key, value)
         self.settings.update(settings)

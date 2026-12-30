@@ -299,6 +299,11 @@ for name in [n for n in dir(test_ui.Pages) if n.startswith("test_") and n in var
 
 
 class Settings(unittest.TestCase):
+    def test_a_world_may_not_be_named_as_the_game_names_a_players_own_town(self):
+        with self.assertRaises(config.ConfigError):
+            config.load(environment={"VWORLD_WORLD_NAME": " local World "})
+        self.assertEqual(config.load(environment={"VWORLD_WORLD_NAME": "Local worlds"})["world_name"], "Local worlds")
+
     def test_idle_and_wake_settings_come_from_the_environment_and_are_checked(self):
         loaded = config.load(environment={"VWORLD_IDLE_MINUTES": "10", "VWORLD_IDLE_WAKE_MINUTES": "7",
                                           "VWORLD_WAKE_URL": "https://wake.example.com/", "VWORLD_WAKE_KEY": KEY})

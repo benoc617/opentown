@@ -77,11 +77,12 @@ namespace OpenTown
 
         /// On the device of someone who helps run a world server: who is at its door, and how to answer them.
         public string Asking => this == game.Net.Mine && game.Net.Requests.Count > 0
-            ? $"{game.Net.Requests[0].name} wants to join your world{(game.Net.Requests.Count > 1 ? $" (and {game.Net.Requests.Count - 1} more)" : "")}.  {Says("Tab", "Start", "Tap the cog")} to answer"
+            ? $"{game.Net.Requests[0].name} wants to join your world{(game.Net.Requests.Count > 1 ? $" (and {game.Net.Requests.Count - 1} more)" : "")}.  {Says("Tab", "Start", "Tap here")} to answer"
             : null;
 
-        /// The world server's town this device is in, so it isn't taken for the player's own.
-        public string Visiting => this == game.Net.Mine && game.Net.In is { name: { Length: > 0 } } world ? $"In {world.name}" : null;
+        /// Where this player is playing, for the foot of the map: a world server's name, someone's town on this
+        /// network, or their own. A world may not call itself "Local world" (the server refuses the name).
+        public string Where => game.Net.In is { name: { Length: > 0 } } world ? world.name : game.IsClient ? "A town nearby" : "Local world";
 
         /// A sound for this player alone.
         public void Hear(Sfx sound)

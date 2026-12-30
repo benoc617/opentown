@@ -126,6 +126,9 @@ def _convert(variable, value, default):
 def _check(settings):
     if settings["schema"] != DEFAULTS["schema"]:
         raise ConfigError(f"config schema {settings['schema']} is not supported")
+    # What the game calls a player's own town: a world by that name would pass for one.
+    if " ".join(settings["world_name"].lower().split()) == "local world":
+        raise ConfigError("world_name can't be 'Local world': the game uses that for a player's own town")
     for section in ("listen", "health", "admin", "ui", "game"):
         if not 0 <= settings[section]["port"] <= 65535:
             raise ConfigError(f"{section}.port is out of range")

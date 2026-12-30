@@ -1001,6 +1001,10 @@ waking off.
 | 4 | Changes 13 to 15, 19 | Sturdier and cheaper |
 | 5 | Changes 16 and 17 | Bigger groups, other towns |
 
+A world may be named anything but "Local world", in any spacing or case: the game shows that at the
+foot of the map for a player's own town, and a world by that name would pass for one. The setting is
+refused at start, and so is a rename.
+
 ## Known gaps in the server
 
 - Never run on AWS; see the runbook for what that leaves unverified.

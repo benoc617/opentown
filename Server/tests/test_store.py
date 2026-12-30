@@ -81,7 +81,9 @@ class Worlds(unittest.TestCase):
         for wrong in (lambda: self.world.set_role("Ada", "member"), lambda: self.world.set_banned("Ada", True),
                       lambda: self.world.remove("Ada"), lambda: self.world.set_home("Ada", 4),
                       lambda: self.world.invite(role="guest", home=0), lambda: self.world.set("characters", "no"),
-                      lambda: self.world.set("max_players", 5), lambda: self.world.character("../escape")):
+                      lambda: self.world.set("max_players", 5), lambda: self.world.character("../escape"),
+                      # The game's own name for a player's own town, however it is spaced or cased.
+                      lambda: self.world.set("name", "Local  WORLD")):
             with self.assertRaises(Refused):
                 wrong()
         self.world.set("max_players", "2")

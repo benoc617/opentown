@@ -48,10 +48,12 @@ namespace OpenTown
             {
                 // Someone at the door of the world this player runs: kept in plain sight until they are answered.
                 GUI.color = Faded(new Color(1, 0.85f, 0.2f));
-                Caption(wanting, unit * 5.2f, area.width, Style(true, (int)(unit * 1.1f), TextAnchor.MiddleCenter));
+                var loud = Style(true, (int)(unit * 1.1f), TextAnchor.MiddleCenter);
+                var size = loud.CalcSize(new GUIContent($"  {wanting}  "));
+                // The box is its own way in: a tap or click on it opens the menu at the answer.
+                if (GUI.Button(new Rect(area.width / 2 - size.x / 2, unit * 5.2f, size.x, size.y * 1.4f), wanting, loud)) Open(Panels.Network(game, this));
                 GUI.color = Faded(Color.white);
             }
-            else if (Visiting != null && Panel == null && !MapOpen) GUI.Label(new Rect(unit * 13, unit * 0.45f, unit * 16, unit * 1.4f), Visiting, Style(false, (int)(unit * 0.7f), TextAnchor.MiddleLeft));
             if (Brief != null && Panel == null && !MapOpen)
             {
                 var note = new GUIStyle(GUI.skin.label) { fontSize = (int)(unit * 0.72f), wordWrap = true, padding = new RectOffset((int)(unit * 0.5f), (int)(unit * 0.5f), (int)(unit * 0.4f), (int)(unit * 0.4f)) };
@@ -281,7 +283,17 @@ namespace OpenTown
             GUI.color = Faded(Color.white);
             GUI.Label(badge, "N", letter);
 
-            if (!MapOpen) return;
+            if (!MapOpen)
+            {
+                // The small map's foot says whose town this is, so a world is never taken for the player's own.
+                var foot = new Rect(frame.x, frame.yMax - unit * 1.1f, frame.width, unit * 1.1f);
+                GUI.color = Faded(new Color(0, 0, 0, 0.7f));
+                GUI.DrawTexture(foot, Texture2D.whiteTexture);
+                GUI.color = Faded(game.Net.In != null ? new Color(1, 0.85f, 0.2f) : Color.white);
+                GUI.Label(foot, Where, new GUIStyle(GUI.skin.label) { fontSize = (int)(unit * 0.62f), alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip });
+                GUI.color = Faded(Color.white);
+                return;
+            }
             // On the full map everyone else playing is named beside their arrow.
             var name = Style(true, (int)(unit * 0.7f), TextAnchor.MiddleLeft);
             foreach (var other in game.Players)

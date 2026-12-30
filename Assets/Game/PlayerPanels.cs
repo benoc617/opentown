@@ -22,6 +22,8 @@ namespace OpenTown
         public string SaveId { get; set; }
         /// True while keys are spelling the character's name.
         public bool Typing { get; private set; }
+        /// True while text is being written by any means: keys, or the device's own keyboard on a touchscreen.
+        public bool Writing => Typing || screenKeys != null;
 
         Vector2Int lastPush;
         System.Func<string> reading;
