@@ -213,6 +213,7 @@ namespace OpenTown
             }
             Dealership(town, layout);
             Water.Create(town, layout);
+            Parking.Lay(town, layout);
             // The taxi rank: a marked bay on the street side of the lot, where a cab anyone may drive waits.
             layout.TaxiRank = StoreCenter + new Vector3(18, 0, 19);
             Build.Part(town, PrimitiveType.Cube, layout.TaxiRank + Vector3.up * 0.05f, new Vector3(2.8f, 0.02f, 5.4f), new Color(0.95f, 0.8f, 0.2f));
@@ -282,6 +283,8 @@ namespace OpenTown
                 if (color.a < 1 || color == sand || (color.g > color.r && color.g > color.b)) continue;
                 layout.Paved.Add(new Slab { At = part.position, Turn = Quaternion.Inverse(part.rotation), Half = new Vector2(extent.x, extent.z) / 2, Round = round });
             }
+            // After the paving is known: a bay has to be on it.
+            Parking.Sift(town, layout);
             // Thousands of small parts share a few materials; merging them keeps the draw count down.
             StaticBatchingUtility.Combine(town.gameObject);
             return layout;

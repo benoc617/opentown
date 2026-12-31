@@ -9,6 +9,8 @@ namespace OpenTown
     {
         public const float HurtBelow = MaxHealth, BadlyHurtBelow = MaxHealth * 0.4f;
         public const int GridSlots = 10;
+        /// How long a townsperson takes to heal from the brink to full health.
+        public const float HealTime = 300;
 
         /// The colour a hurt townsperson flashes: yellow, then red when badly hurt. Null when fine or down.
         public Color? Warning => KnockedOut || Health >= HurtBelow ? null : Health < BadlyHurtBelow ? Color.red : Color.yellow;
@@ -131,6 +133,7 @@ namespace OpenTown
                 return;
             }
             Soak();
+            Recuperate();
 
             // Off a vehicle for any reason, a townsperson carries on along the nearest sidewalk.
             if (wasRiding && !Riding) node = previous = Roads.NearestWalk(transform.position);
@@ -138,6 +141,20 @@ namespace OpenTown
             if (Riding) Drive();
             else Walk();
             Animate();
+        }
+
+        float mending, lastHealth = MaxHealth;
+
+        /// Health comes back a whole point at a time, the first a full interval after the latest hurt.
+        void Recuperate()
+        {
+            mending = Health < lastHealth || Health >= MaxHealth ? 0 : mending + Time.deltaTime;
+            if (mending >= HealTime / MaxHealth)
+            {
+                mending -= HealTime / MaxHealth;
+                Mend(1);
+            }
+            lastHealth = Health;
         }
 
         /// Sets off for a free seat and keeps it until they get there or give up.

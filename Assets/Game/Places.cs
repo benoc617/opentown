@@ -104,6 +104,9 @@ namespace OpenTown
         /// Paved areas of any shape, such as parking lots, as outlines in world X and Z.
         public readonly List<Vector2[]> Lots = new();
 
+        /// Every parking lot with bays a vehicle can stand in.
+        public readonly List<ParkingLot> Parking = new();
+
         /// True on a paved surface or anything raised off the ground, false on grass and sand.
         public bool IsPaved(Vector3 point)
         {
