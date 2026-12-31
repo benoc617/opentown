@@ -128,6 +128,8 @@ class Wake(unittest.TestCase):
         self.assertEqual({**run, "clientToken": len(run["clientToken"])}, {
             "cluster": "c", "taskDefinition": "world-family", "launchType": "FARGATE", "platformVersion": "1.4.0",
             "count": 1, "clientToken": 64, "startedBy": "wake", "enableExecuteCommand": True,
+            # The stack's tags go on the task, so what it costs is billed to the project.
+            "propagateTags": "TASK_DEFINITION",
             "networkConfiguration": {"awsvpcConfiguration": {
                 "subnets": ["subnet-a", "subnet-b"], "securityGroups": ["sg-1"], "assignPublicIp": "ENABLED"}}})
 
@@ -427,7 +429,9 @@ class Template(unittest.TestCase):
         role = self.part("\n  WakeRole:\n", "\n  WakeFunction:\n").split("      Policies:\n")[1]
         allowed = {action for found in re.findall(r'Action: (\[[^\]]*\]|"[^"]+")', role) for action in re.findall(r'"([^"]+)"', found)}
         # Passing the task's roles goes with running it; the function's own log is Lambda's.
-        self.assertEqual(sorted(allowed), sorted(calls | {"iam:PassRole", "logs:CreateLogStream", "logs:PutLogEvents"}))
+        self.assertEqual(sorted(allowed), sorted(calls | {"iam:PassRole", "logs:CreateLogStream", "logs:PutLogEvents",
+                                                           # Starting a task with tags on it is also tagging it.
+                                                           "ecs:TagResource"}))
 
     def test_parameters_that_could_not_work_are_refused_before_anything_is_made(self):
         def pattern(name):

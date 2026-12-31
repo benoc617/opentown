@@ -30,7 +30,7 @@ Parameters:
   VpcId: { Type: "AWS::EC2::VPC::Id" }
   PublicSubnetA: { Type: "AWS::EC2::Subnet::Id" }
   PublicSubnetB: { Type: "AWS::EC2::Subnet::Id", Description: In another availability zone }
-  Image: { Type: String, AllowedPattern: "^[a-z0-9.-]+/[a-z0-9._/-]+(:[A-Za-z0-9._-]+|@sha256:[0-9a-f]{64})$", Description: "ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION" }
+  Image: { Type: String, AllowedPattern: "^[a-z0-9.-]+/[a-z0-9._/-]+(:[A-Za-z0-9._-]+|@sha256:[0-9a-f]{64})$", Description: "The image's ECR URI with its tag" }
   Repository: { Type: String, Default: opentown-vworld, Description: The ECR repository the image is in }
   WorldName: { Type: String, Default: My OpenTown world }
   GameCenterBundleIds: { Type: String, Default: "", Description: "The game's bundle ids, comma separated; empty turns Game Center off" }
@@ -619,7 +619,7 @@ Resources:
               - { Effect: Allow, Action: "ecs:ListTasks", Resource: "*", Condition: { ArnEquals: { "ecs:cluster": !GetAtt Cluster.Arn } } }
               - { Effect: Allow, Action: "ec2:DescribeNetworkInterfaces", Resource: "*" }
               - Effect: Allow
-                Action: "ecs:DescribeTasks"
+                Action: ["ecs:DescribeTasks", "ecs:TagResource"]
                 Resource: !Sub "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task/${Cluster}/*"
               - { Effect: Allow, Action: "secretsmanager:GetSecretValue", Resource: !Ref WakeKey }
               - !If
@@ -883,6 +883,7 @@ Resources:
                       reply = self.ecs.run_task(
                           cluster=self.settings["CLUSTER"], taskDefinition=self.settings["FAMILY"], launchType="FARGATE",
                           platformVersion="1.4.0", count=1, clientToken=token, startedBy="wake", enableExecuteCommand=True,
+                          propagateTags="TASK_DEFINITION",
                           networkConfiguration={"awsvpcConfiguration": {
                               "subnets": self.settings["SUBNETS"].split(","), "securityGroups": [self.settings["SECURITY_GROUP"]],
                               "assignPublicIp": "ENABLED"}})

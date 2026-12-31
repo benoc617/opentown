@@ -226,6 +226,7 @@ class Waker:
             reply = self.ecs.run_task(
                 cluster=self.settings["CLUSTER"], taskDefinition=self.settings["FAMILY"], launchType="FARGATE",
                 platformVersion="1.4.0", count=1, clientToken=token, startedBy="wake", enableExecuteCommand=True,
+                propagateTags="TASK_DEFINITION",
                 networkConfiguration={"awsvpcConfiguration": {
                     "subnets": self.settings["SUBNETS"].split(","), "securityGroups": [self.settings["SECURITY_GROUP"]],
                     "assignPublicIp": "ENABLED"}})
