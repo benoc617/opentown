@@ -908,7 +908,13 @@ Resources:
                   import boto3
 
                   _waker = Waker(boto3.client("ecs"), boto3.client("ec2"), boto3.client("secretsmanager"), os.environ)
-              return _waker(event)
+              reply = _waker(event)
+              # One line a request, so a burst can be told apart: no key, code or address is in it.
+              http = event.get("requestContext", {}).get("http", {})
+              part = event.get("rawPath", "").split("/")[1:2]
+              print(json.dumps({"event": "request", "method": http.get("method"), "path": part[0][:24] if part else "",
+                                "direct": VIA_DOMAIN not in (event.get("headers") or {}), "status": reply["statusCode"]}))
+              return reply
   WakeUrl:
     Type: AWS::Lambda::Url
     Condition: OnDemand

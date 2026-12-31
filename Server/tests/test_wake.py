@@ -339,6 +339,32 @@ class Domain(unittest.TestCase):
             self.assertIsNone(wake.fingerprint("127.0.0.1", closed.getsockname()[1]))
 
 
+class Requests(unittest.TestCase):
+    def test_each_request_is_logged_without_anything_secret(self):
+        import contextlib
+        import io
+
+        def event(method, path, domain):
+            headers = {"authorization": "Bearer KEY-NOBODY-SHOULD-SEE"}
+            if domain:
+                headers[wake.VIA_DOMAIN] = "1"
+            return {"requestContext": {"http": {"method": method}}, "rawPath": path, "headers": headers, "body": "BODY-TOO"}
+
+        before, said = wake._waker, io.StringIO()
+        wake._waker = lambda asked: {"statusCode": 404 if asked["rawPath"] == "/.env" else 200}
+        try:
+            with contextlib.redirect_stdout(said):
+                for asked in (event("POST", "/w", True), event("GET", "/j/ABCD-EFGH-JKLM", True), event("GET", "/.env", False)):
+                    wake.handler(asked, None)
+        finally:
+            wake._waker = before
+        self.assertEqual([json.loads(line) for line in said.getvalue().splitlines()], [
+            {"event": "request", "method": "POST", "path": "w", "direct": False, "status": 200},
+            {"event": "request", "method": "GET", "path": "j", "direct": False, "status": 200},
+            {"event": "request", "method": "GET", "path": ".env", "direct": True, "status": 404},
+        ])
+
+
 class Template(unittest.TestCase):
     def test_the_template_carries_this_function_and_can_still_be_deployed_directly(self):
         with open(os.path.join(ECS_FILES, "stack.yaml"), encoding="utf-8") as file:
