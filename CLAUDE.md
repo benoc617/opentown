@@ -170,7 +170,7 @@ Design and wire format: `docs/vworld.md`. Running a server: `docs/vworld-runbook
 **Where things are.** `Net.cs` (`Session`: hosting, following, joining a world), `Wire.cs` (`Link` framing, `Peer`), `PlayerNet.cs` (what a player describes and mirrors), `Worlds.cs` (remembered worlds, link parsing), `Waker.cs` (waking a sleeping world), `GameCenter.cs` and its plugin, `Panels.cs` (`Network`, `World`, `Member`, `Waking`, `Asking`, `Elsewhere`).
 
 **Protocol rules.**
-- `Session.Version` (18) goes up whenever what is sent changes, including the map. The server's stand-in and a server test read it from `Net.cs`.
+- `Session.Version` (19) goes up whenever what is sent changes, including the map. The server's stand-in and a server test read it from `Net.cs`.
 - Anything a player sees that the host decides is written in a `Describe` and read in the matching `Mirror`, in the same order. `Mirror` throws if a state has bytes left over, so a field added on one side fails the join test. New HUD state goes in `Player.DescribeHud`.
 - Everything read from the network is hostile: `ReadInput` rejects numbers that aren't and clamps the rest; `Link.Limit` and a per-call budget bound what is buffered; each peer's `Describe` is isolated in `Late`; text a server sends to be shown goes through `Session.Short` and is drawn as plain text.
 - Three refusal texts are matched by the game and must not change on the server without a version bump: the two that mean a spent invite, and the one that begins "This world doesn't know this device".
