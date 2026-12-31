@@ -171,26 +171,31 @@ namespace OpenTown
             foreach (var (item, held) in hands[1]) held.gameObject.SetActive(Pack.Right == item);
         }
 
-        /// Runs a cast that is in the water: the wait, the bite, and the fish getting away.
-        void WatchLine()
+        /// Runs a cast that is in the water: the wait, the bite, the fish getting away, and the fight once
+        /// it is hooked.
+        void WatchLine(Controls controls)
         {
             if (!Fishing) return;
             var biting = Time.time >= biteAt;
-            var key = Pack.Left == Item.FishingPole ? Says("Press Q", "Press LT", "Tap Left") : Says("Press R", "Press RT", "Tap Right");
-            if (!Pack.Holding(Item.FishingPole) || Vector3.Distance(transform.position, castFrom) > 1) StopFishing();
+            var key = PoleRight ? Says("Press R", "Press RT", "Tap Right") : Says("Press Q", "Press LT", "Tap Left");
+            if (!Pack.Holding(Item.FishingPole) || Vector3.Distance(transform.position, castFrom) > 1) StopFishing(Reeling ? "It got away" : null);
+            else if (Reeling) Fight(controls.Wind);
             else if (biting && Time.time > biteAt + BiteWindow) StopFishing("It got away");
             else if (fishingIn.Stock == 0) StopFishing("The fish here are gone");
             else Tip = biting ? $"Bite! {key}" : "Waiting for a bite...";
-            if (Fishing && biting && !biteHeard) Sound.Play(Sfx.Bite, transform.position);
+            if (Fishing && !Reeling && biting && !biteHeard) Sound.Play(Sfx.Bite, transform.position);
             biteHeard = Fishing && biting;
         }
 
-        /// Using the fishing pole: casts, or reels in a line that is already out.
+        /// Using the fishing pole: casts, hooks a biting fish, or brings in a line with nothing on it.
         void UsePole()
         {
             if (Fishing)
             {
-                StopFishing(Time.time >= biteAt ? Land() : null);
+                // With a fish on, the pole's key winds (see Winder) and pressing it does nothing else.
+                if (Reeling) return;
+                if (Time.time >= biteAt) Hook();
+                else StopFishing();
                 return;
             }
             var target = transform.position + Vector3.ProjectOnPlane(Facing, Vector3.up).normalized * CastDistance;
@@ -206,10 +211,11 @@ namespace OpenTown
                 return;
             }
             castFrom = transform.position;
+            castTo = new Vector3(target.x, Town.WaterLevel, target.z);
             biteAt = Time.time + Random.Range(game.BiteWait.x, game.BiteWait.y);
             Sound.Play(Sfx.Cast, transform.position);
             Sound.Play(Sfx.Splash, target, 0.6f);
-            bobber = Build.Part(game.Layout.Moving, PrimitiveType.Sphere, new Vector3(target.x, Town.WaterLevel, target.z), Vector3.one * 0.3f, Color.red).transform;
+            bobber = Build.Part(game.Layout.Moving, PrimitiveType.Sphere, castTo, Vector3.one * 0.3f, Color.red).transform;
         }
 
         /// The action for one hand: hand what it holds to whoever is here to take it, or else use it.
@@ -245,25 +251,12 @@ namespace OpenTown
             else Pack.Take(System.Linq.Enumerable.ElementAt(Pack.Contents, row - 2).item);
         }
 
-        /// Takes a fish from the area into the backpack, and says how it went.
-        string Land()
-        {
-            if (Pack.Packed >= Inventory.Capacity) return "Backpack full";
-            if (!fishingIn.Take(game.FishRestock)) return "It got away";
-            // Each water has its everyday catch and, now and then, a prize.
-            var prize = Random.value < game.RareCatch;
-            var caught = fishingIn.Water switch
-            {
-                1 => prize ? Item.Pike : Item.Trout, 2 => prize ? Item.Catfish : Item.Bass, _ => prize ? Item.Tuna : Item.Fish,
-            };
-            Pack.Add(caught);
-            Sound.Play(Sfx.Splash, transform.position);
-            return $"Caught a {Items.Name(caught).ToLowerInvariant()}";
-        }
-
         void StopFishing(string outcome = null)
         {
             if (outcome != null) Say(outcome);
+            // Heard only when there is something to say: a town being torn down is silent.
+            if (outcome != null && fish != null) Hear(Sfx.Lost);
+            LetGo();
             if (bobber != null) Destroy(bobber.gameObject);
             bobber = null;
         }
@@ -291,13 +284,14 @@ namespace OpenTown
                 return;
             }
             // While a panel is open the touch buttons stand down, so a tap on a row isn't taken for one of them.
-            if (this == game.Mine) (TouchPad.Modal, TouchPad.Mapping) = (Panel != null, MapOpen);
-            var controls = Remote != null ? Remote.Take() : Controls.Read(Pad, this == game.Mine);
+            if (this == game.Mine) (TouchPad.Modal, TouchPad.Mapping, TouchPad.Reeling) = (Panel != null, MapOpen, Reeling);
+            var controls = Remote != null ? Remote.Take() : Controls.Read(Pad, this == game.Mine, Winding);
             Notice();
             if (TapsPrompt(controls)) controls.Interact = true;
             if (this == game.Mine && !game.MouseHeld) controls = Pressing(controls);
             if (controls.Menu && Panel == null && Remote == null) Open(Panels.Network(game, this));
             Soak();
+            if (Panel != null || MapOpen || controls.Map) Interrupt();
             if (Panel != null)
             {
                 // In a vehicle the panel is the auto shop's: hold the brakes while it is open.
@@ -318,6 +312,7 @@ namespace OpenTown
                 controls = default;
             }
 
+            HoldSticks(ref controls);
             if (!game.MouseHeld || Remote != null) controls.MouseLook = default;
             yaw += controls.Look.x * 120 * Time.deltaTime + controls.MouseLook.x + controls.Swipe.x;
             pitch = Mathf.Clamp(pitch - controls.Look.y * 90 * Time.deltaTime - controls.MouseLook.y - controls.Swipe.y, MinPitch, MaxPitch);
@@ -409,7 +404,7 @@ namespace OpenTown
             PromptActs = true;
             if (Incapacitated())
             {
-                StopFishing();
+                StopFishing(Reeling ? "It got away" : null);
                 return;
             }
 
@@ -448,7 +443,14 @@ namespace OpenTown
             if (controls.UseLeft) UseHand(right: false, spot);
             if (controls.UseRight) UseHand(right: true, spot);
             ShowHands();
-            WatchLine();
+            WatchLine(controls);
+            // With a fish on, nothing else is offered: Interact gives it up.
+            if (Reeling)
+            {
+                Prompt = "Let it go";
+                if (controls.Interact) StopFishing("You let it go");
+                return;
+            }
 
             var hint = Says("Space / Shift: choose", "A / B: choose", "▲ / ▼: choose");
             if (lift != null)

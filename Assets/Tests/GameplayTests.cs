@@ -1083,6 +1083,7 @@ namespace OpenTown.Tests
                 yield return Tap(keys.rKey);
                 yield return new WaitForSeconds(0.6f);
                 yield return Tap(keys.rKey);
+                yield return ReelIn();
             }
 
             player.Pack.Give(Item.FishingPole);
@@ -1097,6 +1098,7 @@ namespace OpenTown.Tests
             yield return new WaitForSeconds(0.6f);
             Assert.That(player.Tip, Is.EqualTo("Bite! Press R"));
             yield return Tap(keys.rKey);
+            yield return ReelIn();
             Assert.That((player.Fishing, player.Message, player.Pack.Count(Item.Fish)), Is.EqualTo((false, "Caught a fish", 1)));
 
             // Fishing the patch out empties it until it restocks.
@@ -1718,6 +1720,26 @@ namespace OpenTown.Tests
             Assert.That(Vector3.Distance(guest.transform.position, start), Is.GreaterThan(4));
             Assert.That(Vector3.Distance(mine.transform.position, guest.transform.position), Is.LessThan(1));
 
+            // A fish hooked on the host is wound in by the device's taps, and the device is told how far in it is.
+            (game.BiteWait, game.RareCatch) = (Vector2.one * 0.3f, 0);
+            guest.Pack.Give(Item.FishingPole);
+            guest.Teleport(new Vector3(Town.Shore, 0, 0), 90);
+            yield return new WaitForSeconds(0.3f);
+            // The same key reaches the host's own player, who has no pole.
+            yield return Tap(keys.rKey);
+            yield return new WaitForSeconds(0.6f);
+            yield return Tap(keys.rKey);
+            yield return new WaitForSeconds(0.3f);
+            var hooked = guest.Reel ?? 0;
+            for (var tap = 0; tap < 6; tap++)
+            {
+                yield return Tap(keys.rKey);
+                yield return new WaitForSeconds(0.05f);
+            }
+            var wound = guest.Reel ?? 0;
+            yield return new WaitForSeconds(0.2f);
+            Assert.That((wound > hooked + 0.1f, mine.Reeling, Mathf.Abs((mine.Reel ?? 0) - (guest.Reel ?? 1)) < 0.1f), Is.EqualTo((true, true, true)), $"{hooked} to {wound}, device {mine.Reel}");
+
             // What the host's menus say reaches the device, and a row chosen there is acted on by the host.
             car.Owner = guest;
             guest.Teleport(guest.Home.Mirror, 0);
@@ -2147,6 +2169,7 @@ namespace OpenTown.Tests
             {
                 for (var value = 0; value < 8; value++) writer.Write(0f);
                 writer.Write(throttle);
+                writer.Write(0f);
                 writer.Write((ushort)(1 << 12));
                 writer.Write((sbyte)3);
                 writer.Write(side);
@@ -2829,6 +2852,7 @@ namespace OpenTown.Tests
                     Assert.That(player.Fishing, Is.True, $"cast into water {water} from {stand}");
                     yield return new WaitForSeconds(0.5f);
                     yield return Tap(keys.rKey);
+                    yield return ReelIn(0.1f);
                     Assert.That(player.Pack.Count(expected), Is.EqualTo(1), $"{expected} from water {water}");
                 }
             }

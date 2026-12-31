@@ -11,6 +11,8 @@ namespace OpenTown
 
         public Vector3 Center;
         public int Stock = FullStock;
+        /// Fish on someone's line: still in the patch until landed, but not for anyone else to hook.
+        public int Hooked;
         /// Which water this is: 0 the sea, 1 the river, 2 the lake. It decides what bites.
         public int Water;
         public float RestockAt;

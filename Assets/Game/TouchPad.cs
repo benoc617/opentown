@@ -32,6 +32,12 @@ namespace OpenTown
         /// Set while the map is open: the map is dragged and pinched, so a tap on it counts only when a finger
         /// comes up again without having moved.
         public static bool Mapping;
+        /// Set while a fish is on the line: a finger away from the buttons winds, and does not walk or look.
+        public static bool Reeling;
+        /// Turns of the reel wound by circling this frame.
+        public static float Wind { get; private set; }
+        /// Each winding finger: where it was last counted, which way it was going and which way it was curving.
+        static readonly Dictionary<int, (Vector2 at, Vector2 heading, float curve)> circling = new();
         /// How much two fingers away from the buttons have spread this frame: over 1 apart, under 1 together.
         public static float Pinch { get; private set; } = 1;
         /// How far one finger away from the buttons has slid this frame, in pixels.
@@ -79,7 +85,7 @@ namespace OpenTown
             if (screen == null) return Active = Touching = false;
             if (frame == Time.frameCount) return true;
             frame = Time.frameCount;
-            (Move, Look, Tap, StickOrigin, Pinch, Drag) = (default, default, null, null, 1, default);
+            (Move, Look, Tap, StickOrigin, Pinch, Drag, Wind) = (default, default, null, null, 1, default, 0);
             var fingers = new List<(int id, Vector2 at, Vector2 slid)>();
             System.Array.Clear(held, 0, held.Length);
             System.Array.Clear(pressed, 0, pressed.Length);
@@ -98,15 +104,17 @@ namespace OpenTown
                 if (landed) roles[id] = RoleAt(start);
                 var role = roles[id];
                 if (role >= 0) (held[role], pressed[role]) = (true, pressed[role] || landed);
-                else if (landed && !Mapping) Tap = start;
+                else if (landed && !Mapping && !Reeling) Tap = start;
                 if (role < 0)
                 {
                     if (landed) loose[id] = (start, Time.unscaledTime, false);
                     fingers.Add((id, at, touch.delta.ReadValue()));
                     if (loose.TryGetValue(id, out var finger) && (at - start).magnitude > Unit * 0.6f) loose[id] = (finger.start, finger.at, true);
                 }
-                if (role == Stick) (Move, StickOrigin) = (Vector2.ClampMagnitude((at - start) / StickRadius, 1), start);
-                if (role == View) Look += touch.delta.ReadValue() * (LookTurn / Screen.height);
+                // A finger that has been winding stays a winding one until it lifts: it must not walk off with the catch.
+                if (role < 0 && (Reeling || circling.ContainsKey(id))) Wind = Mathf.Max(Wind, Circled(id, at) * Winder.TurnsPerCircle / 360);
+                else if (role == Stick) (Move, StickOrigin) = (Vector2.ClampMagnitude((at - start) / StickRadius, 1), start);
+                else if (role == View) Look += touch.delta.ReadValue() * (LookTurn / Screen.height);
             }
             if (fingers.Count == 1) Drag = fingers[0].slid;
             if (fingers.Count >= 2)
@@ -123,10 +131,28 @@ namespace OpenTown
                 if (live.Contains(id)) continue;
                 if (Mapping && loose.TryGetValue(id, out var lifted) && !lifted.strayed && Time.unscaledTime - lifted.at < 0.6f) Tap = lifted.start;
                 roles.Remove(id);
+                circling.Remove(id);
                 loose.Remove(id);
             }
             Touching = live.Count > 0;
             return true;
+        }
+
+        /// Degrees a finger has gone round since it was last counted: how much its path has bent, which is the
+        /// angle swept round the middle of its own circle, whatever the circle's size. A straight swipe bends
+        /// nowhere, and a path that wavers or doubles back is not counted.
+        static float Circled(int id, Vector2 at)
+        {
+            if (!circling.TryGetValue(id, out var last))
+            {
+                circling[id] = (at, default, 0);
+                return 0;
+            }
+            var step = at - last.at;
+            if (step.magnitude < Unit * 0.35f) return 0;
+            var bend = last.heading == default ? 0 : Vector2.SignedAngle(last.heading, step);
+            circling[id] = (at, step, bend);
+            return bend * last.curve > 0 && Mathf.Abs(bend) < 120 ? Mathf.Abs(bend) : 0;
         }
 
         static int RoleAt(Vector2 point)
