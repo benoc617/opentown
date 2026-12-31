@@ -346,6 +346,8 @@ namespace OpenTown
                     Steps = (town, starter) =>
                     {
                         var rivals = new List<Npc>();
+                        // They dry off and heal, so a soaking is remembered.
+                        var soaked = new HashSet<Npc>();
                         return new List<Step>
                         {
                             new()
@@ -362,7 +364,11 @@ namespace OpenTown
                                         rivals.Add(challenger);
                                     }
                                 },
-                                Done = _ => rivals.All(rival => rival == null || rival.Health < Character.MaxHealth),
+                                Done = _ =>
+                                {
+                                    soaked.UnionWith(rivals.Where(rival => rival != null && rival.Health < Character.MaxHealth));
+                                    return rivals.All(rival => rival == null || soaked.Contains(rival));
+                                },
                             },
                         };
                     },
@@ -519,19 +525,21 @@ namespace OpenTown
                     {
                         var mud = new Color(0.36f, 0.29f, 0.2f);
                         var square = layout.Subway.Stations[0].at;
-                        var lots = layout.District.Map.lots.OrderBy(lot => Vector3.Distance(new Vector3(lot.x, 0, lot.z), square)).Take(5).ToArray();
+                        var lots = layout.Parking.OrderBy(lot => Vector3.Distance(lot.Center, square)).ToList();
                         var cars = new List<Vehicle>();
                         var since = 0f;
                         return new List<Step>
                         {
                             new()
                             {
-                                Text = "Burst a water balloon on each of the five muddy cars in the parking lots. Throw from a few steps away, facing the car.", Marker = new Vector3(lots[0].x, 0, lots[0].z),
+                                Text = "Burst a water balloon on each of the five muddy cars in the parking lots. Throw from a few steps away, facing the car.", Marker = lots[0].Center,
                                 Begin = player =>
                                 {
                                     since = Time.time;
                                     Balloons(player, 8);
-                                    foreach (var lot in lots) cars.Add(Lend(player, Vehicle.Spawn(town, VehicleKind.Car, new Vector3(lot.x, 0, lot.z), 0, mud)));
+                                    // A free bay in each of the five nearest lots that still have one.
+                                    foreach (var bay in lots.SelectMany(lot => lot.Bays.Where(town.Free).Take(1)).Take(5).ToList())
+                                        cars.Add(Lend(player, Vehicle.Spawn(town, VehicleKind.Car, bay.At, bay.Heading, mud)));
                                 },
                                 Follow = player => cars.Where(car => car != null).OrderBy(car => Vector3.Distance(car.transform.position, player.transform.position)).FirstOrDefault()?.transform.position,
                                 Done = _ =>

@@ -213,6 +213,7 @@ namespace OpenTown
             if (!Dedicated) SyncPlayers();
             if (Dedicated) Populate(Server.walkers, Server.drivers);
             else if (!Deserted) Populate(Walkers, Drivers);
+            if (Dedicated || !Deserted) ParkAbandoned();
             // A rowboat anyone may take waits at each river dock and on the lake.
             foreach (var mooring in Layout.Moorings) Vehicle.Spawn(this, VehicleKind.Rowboat, mooring, 0);
             if (Notice != null && Mine != null)
@@ -602,6 +603,63 @@ namespace OpenTown
             for (var slot = 0; Count(riding: true) < driving && slot < DriverSlots; slot++) Add(Npc.SpawnDriver(this, slot));
         }
 
+        /// A car nobody owns, the lot it was left in and the bay it stands in. Null once it is gone or claimed.
+        readonly List<(ParkingLot lot, Bay bay, Vehicle car)> abandoned = new();
+        readonly System.Random leftovers = new(7);
+        /// How far from every player a car driven off and left has to be before it is towed back.
+        const float TowRange = 100;
+
+        static readonly VehicleKind[] leftKinds =
+        {
+            VehicleKind.Car, VehicleKind.Car, VehicleKind.Car, VehicleKind.Car, VehicleKind.Car,
+            VehicleKind.Pickup, VehicleKind.Pickup, VehicleKind.Van, VehicleKind.Van, VehicleKind.Suv, VehicleKind.Taxi,
+        };
+
+        /// Whether a bay has room: no vehicle standing in it or reaching into it.
+        public bool Free(Bay bay) => !Vehicles.Any(v => Vector3.Distance(v.transform.position, bay.At) < v.HalfLength + 0.5f);
+
+        /// Leaves abandoned cars about the parking lots: one in each, more in a big one, and most bays empty.
+        public void ParkAbandoned()
+        {
+            if (abandoned.Count > 0) return;
+            foreach (var lot in Layout.Parking)
+                for (var wanted = 1 + lot.Bays.Count / BaysPerCar; wanted > 0; wanted--)
+                {
+                    var free = lot.Bays.Where(Free).ToList();
+                    if (free.Count > 0) abandoned.Add(LeaveCar(lot, free[leftovers.Next(free.Count)]));
+                }
+        }
+
+        const int BaysPerCar = 16;
+
+        (ParkingLot, Bay, Vehicle) LeaveCar(ParkingLot lot, Bay bay)
+        {
+            var kind = leftKinds[leftovers.Next(leftKinds.Length)];
+            var car = Vehicle.Spawn(this, kind, bay.At, bay.Heading + leftovers.Next(2) * 180);
+            // A shop colour, so it stays that colour for whoever takes it home. A taxi stays a taxi's yellow.
+            if (kind != VehicleKind.Taxi) car.Repaint(leftovers.Next(VehicleSpecs.Paints.Length));
+            return (lot, bay, car);
+        }
+
+        /// Puts another abandoned car in a lot for each one destroyed, taken home or driven off and left.
+        void RestockLots()
+        {
+            for (var i = 0; i < abandoned.Count; i++)
+            {
+                var (lot, bay, car) = abandoned[i];
+                if (car != null && (!Vehicles.Contains(car) || car.Owner != null)) abandoned[i] = (lot, bay, car = null);
+                if (car != null)
+                {
+                    var at = car.transform.position;
+                    if (car.Driver != null || Vector3.Distance(at, bay.At) < ClearBay || PlayerWithin(at, TowRange)) continue;
+                }
+                var free = lot.Bays.Where(place => Free(place) && !PlayerWithin(place.At, OutOfSight)).ToList();
+                if (free.Count == 0) continue;
+                if (car != null) Remove(car);
+                abandoned[i] = LeaveCar(lot, free[leftovers.Next(free.Count)]);
+            }
+        }
+
         /// Keeps the town stocked, and looks after garages and owned vehicles.
         void Upkeep()
         {
@@ -652,6 +710,8 @@ namespace OpenTown
                 lost.RemoveAt(i);
                 if (owner != null) Deliver(owner, vehicle);
             }
+
+            RestockLots();
 
             if (Count(riding: false) < walkerGoal)
             {

@@ -95,6 +95,12 @@ namespace OpenTown
 
         public void Heal() => Health = MaxHealth;
 
+        /// Gives back some health; nothing to someone knocked out.
+        protected void Mend(float amount)
+        {
+            if (!KnockedOut) Health = Mathf.Min(MaxHealth, Health + amount);
+        }
+
         /// Makes this a copy that only goes where it is told.
         public void Ghost()
         {

@@ -166,6 +166,7 @@ namespace OpenTown
                 var corners = Enumerable.Range(0, lot.outline.Length / 2).Select(i => new Vector2(lot.outline[i * 2], lot.outline[i * 2 + 1])).ToArray();
                 Build.Block(town, at, corners, 0.024f, Walls.Ground(tarmac, Walls.Surface.Asphalt, Vector2.one), solid: false);
                 layout.Lots.Add(corners.Select(corner => new Vector2(at.x + corner.x, at.z + corner.y)).ToArray());
+                layout.Parking.Add(Parking.Between(at, lot.lines));
                 for (var line = 0; line + 3 < lot.lines.Length; line += 4)
                 {
                     Vector3 from = at + new Vector3(lot.lines[line], 0.027f, lot.lines[line + 1]), to = at + new Vector3(lot.lines[line + 2], 0.027f, lot.lines[line + 3]);
