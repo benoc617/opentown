@@ -509,9 +509,14 @@ namespace OpenTown
         {
             var layout = game.Layout;
             writer.Write(layout.Signals.Clock);
-            var fires = game.Missions.Fires;
-            writer.Write((byte)fires.Count);
-            foreach (var fire in fires) writer.Put(fire);
+            var scenery = game.Missions.Staged;
+            writer.Write((byte)scenery.Count);
+            foreach (var (kind, at, size) in scenery)
+            {
+                writer.Write((byte)kind);
+                writer.Put(at);
+                writer.Write(size);
+            }
             foreach (var home in layout.Homes)
                 writer.Write((byte)HomeUpgrades.All.Sum(upgrade => home.Owns(upgrade) ? 1 << (int)upgrade : 0));
             writer.Write((ushort)game.CashIds.Count);
@@ -753,9 +758,16 @@ namespace OpenTown
         {
             var layout = game.Layout;
             layout.Signals.Clock = reader.ReadSingle();
-            var fires = new List<Vector3>();
-            for (var fire = reader.ReadByte(); fire > 0; fire--) fires.Add(reader.Point());
-            game.Missions.Show(fires);
+            var scenery = new List<(SceneryKind, Vector3, float)>();
+            var pieces = reader.ReadByte();
+            if (pieces > Missions.MostScenery) throw new FormatException("too much scenery in a town");
+            for (; pieces > 0; pieces--)
+            {
+                var (kind, at, size) = ((SceneryKind)reader.ReadByte(), reader.Point(), reader.ReadSingle());
+                if (!Enum.IsDefined(typeof(SceneryKind), kind) || !float.IsFinite(at.sqrMagnitude) || !float.IsFinite(size)) throw new FormatException("scenery that can't be");
+                scenery.Add((kind, at, Mathf.Clamp(size, 0, 30)));
+            }
+            game.Missions.Show(scenery);
             foreach (var home in layout.Homes)
             {
                 var owned = reader.ReadByte();

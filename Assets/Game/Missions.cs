@@ -23,6 +23,8 @@ namespace OpenTown
         public Func<Player, int> Adjust;
         /// Run if the mission is lost or given up during this step, to take back what only it had a use for.
         public Action<Player> Cancel;
+        /// What the hand buttons do for this player while riding, or null if this step has no use for them.
+        public Func<Player, Action> Release;
     }
 
     /// A mission as written: a name, what it pays, and the steps, made afresh each time it is taken on.
@@ -242,41 +244,57 @@ namespace OpenTown
 
         public bool Soaked(Vector3 place, float since) => splashes.Any(splash => splash.when >= since && Vector3.Distance(Vector3.ProjectOnPlane(splash.at - place, Vector3.up), Vector3.zero) < 4);
 
-        readonly List<Transform> alight = new();
-        readonly List<Blaze> shown = new();
+        readonly List<Scenery> staged = new(), shown = new();
 
-        /// Where a mission's fires are burning, for the devices that only watch this town.
-        public List<Vector3> Fires => alight.Where(fire => fire != null).Take(MostFires).Select(fire => fire.position).ToList();
-        const int MostFires = 8;
+        /// What a mission has put in the town, for the devices that only watch it.
+        public List<(SceneryKind kind, Vector3 at, float size)> Staged =>
+            staged.Where(piece => piece != null).Take(MostScenery).Select(piece => (piece.Kind, piece.transform.position, piece.Size)).ToList();
+        public const int MostScenery = 32;
 
-        /// Sets a bin alight at a place. Whoever lit it puts it out by destroying it.
-        public GameObject Light(Vector3 at)
+        Scenery Stage(SceneryKind kind, Vector3 at, float size = 0)
         {
-            var blaze = Build.Group(game.Layout.Moving, "Fire").gameObject;
-            blaze.transform.position = at;
-            alight.Add(blaze.transform);
-            if (!Props.Unseen) blaze.AddComponent<Blaze>();
-            return blaze;
+            var piece = Scenery.Make(game.Layout.Moving, kind, at, size);
+            staged.RemoveAll(gone => gone == null);
+            staged.Add(piece);
+            return piece;
         }
 
-        /// On a joined device: lights the fires the host says are burning and puts out the rest.
-        public void Show(List<Vector3> fires)
+        /// Sets a bin alight at a place. Whoever lit it puts it out by destroying it.
+        public GameObject Light(Vector3 at) => Stage(SceneryKind.Fire, at).gameObject;
+
+        /// Marks a circle on the ground to drop something into.
+        public GameObject Zone(Vector3 at, float radius) => Stage(SceneryKind.Zone, at, radius).gameObject;
+
+        /// Lets a parcel go, to fall from here at this speed; `landed` is told where it came down.
+        public GameObject Parcel(Vector3 at, Vector3 velocity, Action<Vector3> landed)
         {
-            foreach (var gone in shown.Where(blaze => !fires.Any(fire => Vector3.Distance(fire, blaze.transform.position) < 0.5f)).ToList())
+            var piece = Stage(SceneryKind.Parcel, at);
+            piece.gameObject.AddComponent<Fall>().Begin(velocity, landed);
+            return piece.gameObject;
+        }
+
+        /// On a joined device: stands up what the host describes and takes away the rest. Pieces of a kind are
+        /// matched in order, so one that has moved is carried on rather than made again.
+        public void Show(List<(SceneryKind kind, Vector3 at, float size)> told)
+        {
+            var spare = shown.Where(piece => piece != null).ToList();
+            shown.Clear();
+            foreach (var (kind, at, size) in told)
             {
-                shown.Remove(gone);
-                Destroy(gone.gameObject);
+                var piece = spare.Find(old => old.Kind == kind && old.Size == size);
+                if (piece == null) piece = Scenery.Make(game.Layout.Moving, kind, at, size);
+                else spare.Remove(piece);
+                piece.Head(at);
+                shown.Add(piece);
             }
-            foreach (var fire in fires.Take(MostFires).Where(fire => !shown.Any(blaze => Vector3.Distance(fire, blaze.transform.position) < 0.5f)))
-            {
-                var blaze = Build.Group(game.Layout.Moving, "Fire").gameObject.AddComponent<Blaze>();
-                blaze.transform.position = fire;
-                shown.Add(blaze);
-            }
+            foreach (var gone in spare) Destroy(gone.gameObject);
         }
 
         /// Whether a balloon in the air has met a fire. It bursts there rather than sailing over it.
-        public bool Ablaze(Vector3 at) => alight.Any(fire => fire != null && at.y - fire.position.y < 4 && Vector3.ProjectOnPlane(at - fire.position, Vector3.up).magnitude < 1.5f);
+        public bool Ablaze(Vector3 at) => staged.Any(fire => fire != null && fire.Kind == SceneryKind.Fire && at.y - fire.transform.position.y < 4 && Vector3.ProjectOnPlane(at - fire.transform.position, Vector3.up).magnitude < 1.5f);
+
+        /// What a rider's hand buttons do in the mission in hand, or null if it has no use for them.
+        public Action Release(Player player) => runs.TryGetValue(player, out var run) ? run.Steps[run.At].Release?.Invoke(player) : null;
 
         static bool Near(Player player, Vector3 place, float within = Arrive) => Vector3.Distance(player.transform.position, place) < within;
 
@@ -400,6 +418,9 @@ namespace OpenTown
             foreach (var mission in written.Skip(1).Where(mission => mission.Giver == "board")) mission.Needs = written[0].Id;
             return written;
         }
+
+        public const float DropRadius = 8;
+        public const int Parcels = 5;
 
         /// The second run of board missions, which lean on the subway, the roofs, the three waters and the traffic.
         List<Mission> More()
@@ -668,6 +689,92 @@ namespace OpenTown
                 },
                 new()
                 {
+                    Id = "airmail", Title = "Air mail", Reward = 1200, Limit = 360, Pitch = "Five parcels won't go through any door. Collect them from a roof and drop each on its mark from a helicopter.",
+                    Refuse = player => RoomFor(player, Parcels, "five parcels"),
+                    Steps = (town, _) =>
+                    {
+                        var pad = Town.ParkCenter + new Vector3(12, 0, -16);
+                        var tower = layout.Towers.OrderBy(place => Vector3.Distance(place.Center, pad)).First();
+                        var roof = tower.Center + Vector3.up * tower.RoofHeight;
+                        var sennott = layout.District.Map.parks.First(park => park.name == "Sennott Park");
+                        Vehicle chopper = null;
+                        // Parcels still to drop, and whether one is on its way down.
+                        var (left, falling) = (0, false);
+                        string Wrecked(Player _) => chopper != null && !chopper.Operable ? "the helicopter is wrecked" : null;
+
+                        Step Drop(string where, Vector3 at)
+                        {
+                            GameObject zone = null;
+                            var made = false;
+                            var step = new Step { Marker = at, Follow = _ => at };
+                            // Worded afresh, as the player may change what they are playing with.
+                            string Words(Player player) => $"Fly over the circle {where} and drop a parcel into it: {player.Says("Q or R", "LT or RT (the stick flies you)", "Left or Right")}. It keeps your speed as it falls.";
+                            void Landed(Player player, Vector3 spot)
+                            {
+                                falling = false;
+                                if (Vector3.ProjectOnPlane(spot - at, Vector3.up).magnitude <= DropRadius) made = true;
+                                else player.Say($"Missed! {left} {(left == 1 ? "parcel" : "parcels")} left");
+                            }
+                            step.Begin = player => (zone, step.Text) = (Lend(player, Zone(at, DropRadius)), Words(player));
+                            step.Release = player => player.Vehicle != chopper ? null : () =>
+                            {
+                                if (falling) return;
+                                if (!chopper.Airborne) player.Say("Take off before dropping a parcel");
+                                else if (left > 0 && player.Pack.Spend(Item.Parcel))
+                                {
+                                    (left, falling) = (left - 1, true);
+                                    Sound.Play(Sfx.Cast, chopper.transform.position);
+                                    Lend(player, Parcel(chopper.transform.position, chopper.Velocity, spot => Landed(player, spot)));
+                                }
+                            };
+                            step.Done = player =>
+                            {
+                                step.Text = Words(player);
+                                if (made) Destroy(zone);
+                                return made;
+                            };
+                            step.Failed = player => Wrecked(player) ?? (!made && !falling && (left == 0 || !player.Pack.Has(Item.Parcel)) ? "out of parcels with drops still to make" : null);
+                            step.Cancel = player =>
+                            {
+                                while (left > 0 && player.Pack.Spend(Item.Parcel)) left--;
+                            };
+                            return step;
+                        }
+
+                        return new List<Step>
+                        {
+                            new()
+                            {
+                                Text = "Board the helicopter waiting in the park.", Marker = pad,
+                                Begin = player => chopper = Lend(player, Vehicle.Spawn(town, VehicleKind.Helicopter, pad, 0)),
+                                Done = player => player.Vehicle == chopper,
+                            },
+                            new()
+                            {
+                                Text = "Fly to the roof marked and set down on it to collect the five parcels.", Marker = tower.Center, Failed = Wrecked,
+                                Done = player =>
+                                {
+                                    if (player.Vehicle != chopper || chopper.Airborne || Mathf.Abs(chopper.Speed) >= 1 || Vector3.Distance(chopper.transform.position, roof) >= 9) return false;
+                                    if (!player.Pack.Add(Item.Parcel, Parcels))
+                                    {
+                                        player.Say("Make room in your backpack for five parcels");
+                                        return false;
+                                    }
+                                    left = Parcels;
+                                    return true;
+                                },
+                            },
+                            Drop("by the sea front", new Vector3(146, 0, -30)),
+                            Drop("in Sennott Park", new Vector3(sennott.x, 0, sennott.z - 5)),
+                            // Clear of the fountain in the middle.
+                            Drop("in the park", Town.ParkCenter + new Vector3(10, 0, 10)),
+                            Drop("on the west bank", new Vector3(-262, 0, 60)),
+                            Drop("north of Old Town", new Vector3(0, 0, 400)),
+                        };
+                    },
+                },
+                new()
+                {
                     Id = "rushhour", Title = "Rush hour", Reward = 800, Limit = 300, Pitch = "A nervous councillor must get from City Hall to Old Town's plaza through the traffic. Every crash on the way takes $100 off your pay.",
                     Steps = (town, _) =>
                     {
@@ -697,6 +804,91 @@ namespace OpenTown
                     },
                 },
             };
+        }
+    }
+
+    /// Sent as numbers: add at the end.
+    public enum SceneryKind : byte { Fire, Zone, Parcel }
+
+    /// One thing a mission has put in the town. The host makes the real one; a joined device makes a copy of
+    /// its own from the kind, place and size.
+    public class Scenery : MonoBehaviour
+    {
+        public SceneryKind Kind { get; private set; }
+        public float Size { get; private set; }
+
+        Vector3 from, to;
+        bool told;
+
+        public static Scenery Make(Transform parent, SceneryKind kind, Vector3 at, float size)
+        {
+            var piece = Build.Group(parent, kind.ToString()).gameObject.AddComponent<Scenery>();
+            (piece.Kind, piece.Size, piece.transform.position) = (kind, size, at);
+            if (Props.Unseen) return piece;
+            if (kind == SceneryKind.Fire) piece.gameObject.AddComponent<Blaze>();
+            if (kind == SceneryKind.Zone) piece.Ring();
+            // Well over life size, to be followed down from the air.
+            if (kind == SceneryKind.Parcel) Items.Model(piece.transform, Item.Parcel).localScale = Vector3.one * 3;
+            return piece;
+        }
+
+        /// A circle to see from above, and a column of light to find it by from across town.
+        void Ring()
+        {
+            const int Sides = 32;
+            Color hot = new(1, 0.08f, 0.6f);
+            Build.Part(transform, PrimitiveType.Cylinder, Vector3.up * 0.06f, new Vector3(Size * 2, 0.01f, Size * 2), new Color(1, 0.08f, 0.6f, 0.35f));
+            for (var side = 0; side < Sides; side++)
+            {
+                var round = Quaternion.Euler(0, side * 360f / Sides, 0);
+                var edge = Build.Part(transform, PrimitiveType.Cube, round * Vector3.forward * (Size - 0.45f) + Vector3.up * 0.14f, new Vector3(2 * Mathf.PI * Size / Sides, 0.12f, 0.9f), side % 2 == 0 ? hot : Color.white, finish: Finish.Glow);
+                edge.transform.localRotation = round;
+            }
+            Build.Part(transform, PrimitiveType.Cylinder, Vector3.up * 0.12f, new Vector3(2, 0.04f, 2), hot, finish: Finish.Glow);
+            Build.Part(transform, PrimitiveType.Cylinder, Vector3.up * 25, new Vector3(0.35f, 25, 0.35f), hot, finish: Finish.Glow);
+            Build.Part(transform, PrimitiveType.Cylinder, Vector3.up * 25, new Vector3(1.8f, 25, 1.8f), new Color(1, 0.4f, 0.75f, 0.3f));
+        }
+
+        /// On a joined device: where the host now says this is.
+        public void Head(Vector3 at) => (from, to, told) = (transform.position, at, true);
+
+        void Update()
+        {
+            if (told) transform.position = Vector3.Lerp(from, to, Session.Pace.Along);
+        }
+    }
+
+    /// A parcel let go in the air: it falls with the speed it left with, lies where it lands a moment and is gone.
+    public class Fall : MonoBehaviour
+    {
+        const float Gravity = 9.8f, Lies = 4;
+
+        Vector3 velocity;
+        Action<Vector3> landed;
+        float lain;
+
+        public void Begin(Vector3 speed, Action<Vector3> told) => (velocity, landed) = (speed, told);
+
+        void Update()
+        {
+            if (landed == null)
+            {
+                if ((lain += Time.deltaTime) > Lies) Destroy(gameObject);
+                return;
+            }
+            var here = transform.position;
+            velocity += Vector3.down * (Gravity * Time.deltaTime);
+            var next = here + velocity * Time.deltaTime;
+            // Whatever is under it stops it: ground, roof or deck. Over water it stops at the surface.
+            var down = Physics.Linecast(here, next, out var hit, ~(1 << Build.ActorLayer), QueryTriggerInteraction.Ignore);
+            if (down) next = hit.point;
+            else if (next.y < Town.WaterLevel && Water.Depth(next) > 0 || next.y < -30) (down, next.y) = (true, Town.WaterLevel);
+            transform.position = next;
+            if (!down) return;
+            Sound.Play(Sfx.Whack, next);
+            var tell = landed;
+            landed = null;
+            tell(next);
         }
     }
 

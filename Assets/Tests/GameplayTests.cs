@@ -1682,13 +1682,21 @@ namespace OpenTown.Tests
             yield return new WaitForSeconds(0.15f);
             Assert.That(device.Layout.Moving.GetComponentsInChildren<Bolt>().Length, Is.EqualTo(1));
 
-            // A mission's fire on the host burns on the device too, and goes out there when it is put out.
+            // A mission's fire, drop zone and falling parcel on the host show on the device too, and go when they go.
             var fire = game.Missions.Light(openRoad + new Vector3(8, 0, 8));
+            var zone = game.Missions.Zone(openRoad + new Vector3(-8, 0, 8), 8);
+            var parcel = game.Missions.Parcel(openRoad + new Vector3(0, 30, 8), Vector3.zero, _ => { });
             yield return new WaitForSeconds(0.3f);
+            Scenery[] Seen() => device.Layout.Moving.GetComponentsInChildren<Scenery>();
             var lit = device.Layout.Moving.GetComponentsInChildren<Blaze>().Length;
+            var marked = Seen().Where(piece => piece.Kind == SceneryKind.Zone).Select(piece => (piece.Size, piece.transform.position)).Single();
+            var falling = Seen().Single(piece => piece.Kind == SceneryKind.Parcel).transform.position.y;
             Object.Destroy(fire);
+            Object.Destroy(zone);
+            Object.Destroy(parcel);
             yield return new WaitForSeconds(0.3f);
-            Assert.That((lit, device.Layout.Moving.GetComponentsInChildren<Blaze>().Length), Is.EqualTo((1, 0)));
+            Assert.That((lit, marked, falling > 10 && falling < 30, device.Layout.Moving.GetComponentsInChildren<Blaze>().Length, Seen().Length),
+                Is.EqualTo((1, (8f, openRoad + new Vector3(-8, 0, 8)), true, 0, 0)));
 
             // Its keys walk its player in the host's town, and its copy follows.
             var start = guest.transform.position;
@@ -2581,7 +2589,7 @@ namespace OpenTown.Tests
                 yield return null;
             }
             Assert.That((missions.Current(player), player.Cash, player.Brief, missions.All.Count(mission => mission.Giver == "board"), missions.All.Count(mission => mission.Giver == "board" && missions.Unlocked(player, mission))),
-                Is.EqualTo(((Mission)null, Player.StartingCash + 100, (string)null, 14, 14)));
+                Is.EqualTo(((Mission)null, Player.StartingCash + 100, (string)null, 15, 15)));
             Assert.That(JsonUtility.FromJson<CharacterSave>(game.Record(player)).Missions, Is.EqualTo(new[] { "bearings" }));
 
             // The water fight brings its own challengers and balloons, and is won by soaking all three.
