@@ -214,6 +214,7 @@ namespace OpenTown
             var kept = latched;
             latched = input;
             latched.Swipe += kept.Swipe;
+            latched.Wind = Mathf.Min(latched.Wind + kept.Wind, Player.MostWound);
             latched.Interact |= kept.Interact;
             latched.Map |= kept.Map;
             latched.Next |= kept.Next;

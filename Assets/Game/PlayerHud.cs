@@ -43,6 +43,13 @@ namespace OpenTown
                 GUI.Box(dial, $"{Mathf.RoundToInt(speed * MilesAnHour)} mph", text);
                 if (soundness >= 0) Bar(new Rect(dial.xMax + unit * 0.5f, dial.y + unit * 0.4f, unit * 6, unit * 0.8f), soundness);
             }
+            if (Reel is { } reeled && Panel == null && !MapOpen)
+            {
+                // How far in the fish is: the bar is full when it is landed and empty when it is gone.
+                var meter = new Rect(area.width / 2 - unit * 6, area.height - unit * 7.7f, unit * 12, unit * 1.1f);
+                Caption(BigOne ? "A big one!  Line in" : "Line in", meter.y - unit * 2.3f, area.width, text);
+                Bar(meter, reeled);
+            }
             if (Asking is { } wanting && Panel == null && !MapOpen)
             {
                 // Someone at the door of the world this player runs: kept in plain sight until they are answered.

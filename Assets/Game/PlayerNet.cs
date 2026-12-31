@@ -131,6 +131,8 @@ namespace OpenTown
             writer.Text(Brief);
             writer.Write(Dash?.speed ?? -1);
             writer.Write(Dash?.soundness ?? -1);
+            writer.Write(Reel ?? -1);
+            writer.Write(BigOne);
             writer.Write((short)(Menu?.Length ?? -1));
             foreach (var line in Menu ?? new string[0]) writer.Write(line);
             writer.Write((byte)MenuChoice);
@@ -181,6 +183,8 @@ namespace OpenTown
             briefSeen = reader.Text();
             var (speed, soundness) = (reader.ReadSingle(), reader.ReadSingle());
             dashSeen = speed < 0 ? null : (speed, soundness);
+            var reel = reader.ReadSingle();
+            (reelSeen, bigSeen) = (reel < 0 ? null : reel, reader.ReadBoolean());
             var lines = reader.ReadInt16();
             Menu = lines < 0 ? null : Enumerable.Range(0, lines).Select(_ => reader.ReadString()).ToArray();
             MenuChoice = reader.ReadByte();

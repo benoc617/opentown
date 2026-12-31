@@ -310,7 +310,7 @@ namespace OpenTown
                         {
                             new()
                             {
-                                Text = "Catch three fish. Cast into a bright patch of water with the pole in hand, and pull on the bite.", Marker = layout.Sea.Areas[2].Center,
+                                Text = "Catch three fish. Cast into a bright patch of water with the pole in hand, pull on the bite, then wind it in.", Marker = layout.Sea.Areas[2].Center,
                                 Begin = player =>
                                 {
                                     if (!player.Pack.Has(Item.FishingPole)) player.Pack.Receive(Item.FishingPole);

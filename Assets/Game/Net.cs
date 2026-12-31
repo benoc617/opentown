@@ -440,12 +440,13 @@ namespace OpenTown
             {
                 Move = new Vector2(reader.ReadSingle(), reader.ReadSingle()), Look = new Vector2(reader.ReadSingle(), reader.ReadSingle()),
                 Swipe = new Vector2(reader.ReadSingle(), reader.ReadSingle()), Pointer = new Vector2(reader.ReadSingle(), reader.ReadSingle()),
-                Throttle = reader.ReadSingle(),
+                Throttle = reader.ReadSingle(), Wind = reader.ReadSingle(),
             };
             // A number that isn't one would spread through the physics to everybody.
             float Sane(float value, float reach) => float.IsFinite(value) ? Mathf.Clamp(value, -reach, reach) : throw new FormatException("input that isn't a number");
             Vector2 Both(Vector2 pair, float reach) => new(Sane(pair.x, reach), Sane(pair.y, reach));
             (input.Move, input.Look, input.Swipe, input.Pointer, input.Throttle) = (Both(input.Move, 1), Both(input.Look, 1), Both(input.Swipe, 4000), Both(input.Pointer, 20000), Sane(input.Throttle, 1));
+            input.Wind = Mathf.Max(0, Sane(input.Wind, Player.MostWound));
             var held = reader.ReadUInt16();
             bool Bit(int place) => (held & 1 << place) != 0;
             (input.Jump, input.Descend, input.Interact, input.Map, input.Next, input.Previous) = (Bit(0), Bit(1), Bit(2), Bit(3), Bit(4), Bit(5));
@@ -707,8 +708,8 @@ namespace OpenTown
         {
             var pad = Gamepad.all.Count > 0 ? Gamepad.all[0] : null;
             Mine.Pad = pad;
-            if (Mine != null) (TouchPad.Modal, TouchPad.Mapping) = (Mine.Panel != null, Mine.MapOpen);
-            var input = Controls.Read(pad, true);
+            if (Mine != null) (TouchPad.Modal, TouchPad.Mapping, TouchPad.Reeling) = (Mine.Panel != null, Mine.MapOpen, Mine.Reeling);
+            var input = Controls.Read(pad, true, Mine.Winding);
             Mine.Notice();
             if (Mine.TapsPrompt(input)) input.Interact = true;
             // The menu is this device's own: while it is open nothing goes to the host.
@@ -730,7 +731,7 @@ namespace OpenTown
             link.Send(Input, writer =>
             {
                 // A pointer that is nowhere reads as not a number, which the host would rightly refuse.
-                foreach (var value in new[] { input.Move.x, input.Move.y, input.Look.x, input.Look.y, input.Swipe.x, input.Swipe.y, input.Pointer.x, input.Pointer.y, input.Throttle })
+                foreach (var value in new[] { input.Move.x, input.Move.y, input.Look.x, input.Look.y, input.Swipe.x, input.Swipe.y, input.Pointer.x, input.Pointer.y, input.Throttle, input.Wind })
                     writer.Write(float.IsFinite(value) ? value : 0);
                 var held = new[]
                 {

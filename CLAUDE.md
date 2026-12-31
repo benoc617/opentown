@@ -63,7 +63,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Saves.cs` — `CharacterSave` and the JSON files under `persistentDataPath/Characters`. `Game.Record` builds a save; `Game.Load` applies one.
   - `Furniture.cs` — `Seat`, and every piece of furniture (bench, chairs, desk, kitchen, bathroom, wardrobe, couch, counters, shelves, racks). Each piece is built on its own origin facing +Z; `TownLayout.Add(seat)` also adds its "Sit" spot.
   - `Items.cs` — the `Item` kinds, their models, and `Inventory` (a hand each side plus a backpack).
-  - `Businesses.cs` — `FishMarket`, and `ServiceJob`, the timed counter shift shared by the diner and the grocery store (they differ only in their goods). `Sea.cs` — fishing areas and their fish.
+  - `Businesses.cs` — `FishMarket`, and `ServiceJob`, the timed counter shift shared by the diner and the grocery store (they differ only in their goods). `Sea.cs` — fishing areas and their fish. `PlayerFishing.cs` — the fight with a hooked fish: how hard each pulls, and how the reel is wound.
   - `Door.cs`, `Elevator.cs` — moving parts. They live under the layout's `Moving` group, not the town, because the town's meshes are merged and can't move.
   - `Places.cs` — `TownLayout` (what the town contains), interaction `Spot`s, and each player's `Home`.
   - `Routing.cs` — shortest route along the road network, used by the map.
@@ -84,7 +84,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `Missions.cs` — `Mission` (title, reward, optional time limit, a list of `Step`s made afresh each run) and `Missions`, which runs one per player from the notice board in the park (`Missions.Board`). Everything on the board opens once the first, the tutorial, is done; finished ids are saved with the character. A new mission is an entry in `Missions.Write`; `Lend` ties a summoned person or vehicle to the mission's life.
   - `Toys.cs` — the foam bat, zapper and water balloons (`Player.Swing`, `Zap`, `Throw`), the short-lived `Effect`s they leave, and the zapper's `Bolt`. `Player.Aims` is where each toy in hand is pointed, which the HUD marks. Only a toy's sound is sent to joined devices, which draw the bolt, splash or blast themselves on hearing it (`Session.Replay`).
   - `Blast.cs` — the explosion effect: flash, fireball, smoke, wreckage thrown clear and a scorch, all primitives. `Game.Explode` applies the damage; `Game.Upkeep` keeps the town stocked.
-  - `Controls.cs` — reads gamepad and keyboard directly.
+  - `Controls.cs` — reads gamepad, keyboard and touch. `Controls.Wind` is turns of the fishing reel; a `Winder` per player turns sticks and the pole hand's key into it, and `TouchPad.Wind` a circling finger.
 - `Assets/Editor/Builder.cs` — the build entry points the `unity` CLI calls: `IosSimulator`, `IosDevice`, `LinuxServerArm`, `LinuxServer`, `MacXcode`.
 - `Tools/` — `osm_import.py` (the map importer), `roof_colours.py`, `e2e_world.sh` (the game against the real server), `build_gamecenter_plugin.sh` and the Mac entitlements. `MapData/` holds the importer's inputs.
 - `Server/` — the world server: `vworld/` (gateway, store, pages), `deploy/ecs/` (the AWS template and wake function), `tests/`.
@@ -161,6 +161,8 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - Every build writes which commit it came from to `Resources/Stamp.txt` (`Assets/Editor/Stamp.cs`, git-ignored); the About page shows it as "This build". Ask for that when someone reports a bug from a device: the version number is the same in every build.
 - Unity 6.7 warns on static state (UAL0010/UAL0013). Mark such types `[AutoStaticsCleanup]` and `partial`.
 
+- While a fish is on, a controller's sticks and a finger away from the buttons only wind (`Player.HoldSticks`, `TouchPad.Reeling`), so Interact is how to give up. Winding is summed, not latched, in `Peer`, and capped where it is read and where it is used.
+
 ## Online play
 
 Design and wire format: `docs/vworld.md`. Running a server: `docs/vworld-runbook.md`. This section is only what the code needs you to know.
@@ -204,7 +206,8 @@ Design and wire format: `docs/vworld.md`. Running a server: `docs/vworld-runbook
 | Jump / brake / climb | Space | A |
 | Descend (helicopter) | Left Shift | B |
 | Enter, exit, bail out, interact | Enter / Return | Y |
-| Use the left / right hand (cast, reel in, hand over) | Q / R | LT / RT (on foot) |
+| Use the left / right hand (cast, hook a fish, hand over) | Q / R | LT / RT (on foot) |
+| Reel in a hooked fish (Enter / Y / Use lets it go) | Tap the pole hand's Q / R over and over | Circle either stick |
 | Inventory dialog: move things between hands and backpack; Close row or the same button to leave | I | D-pad up |
 | Step through a list (elevator floors, computer) | Space / Shift | A / B |
 | Map (then move, Space/A next place, Enter/Y go, Shift/B clear) | M; mouse to point, click to go, right-click to clear | Select |
@@ -234,7 +237,7 @@ Boats: a rowboat ($500) and a speedboat ($6,000) are sold at the marina on the s
 
 Water over a person's neck or a vehicle's wheels drains health.
 
-Players carry one item in each hand and stowable items in a 20-slot backpack. Anything picked up goes to a free hand; each hand has its own action button; the inventory screen moves things between hands and backpack. With a fishing pole in hand, Use casts from the shore into one of the bright patches (`FishingArea`); press it again on the bite to land a fish. Each patch holds five fish and restocks four minutes after it is emptied. The fish market (tower nearest the sea) buys fish at $20 and sells a pole for $1. The diner (tower north of the homes) and the café (west of Old Town's plaza, with coffee, cake and sandwiches) run a timed shift: take an order at the counter, fetch the item, hand it over with the action for the hand holding it, and get $15 an order at the end. Starting a shift stows what you hold and shuts the backpack; the grocery store (east of the park) runs the same job with apples, bread and milk. Pay is totalled at the end (about $300 for a good shift). A customer kept waiting 25 seconds, or handed the wrong dish, flashes red and leaves, and the time left in the shift is halved. Both are damage-free inside.
+Players carry one item in each hand and stowable items in a 20-slot backpack. Anything picked up goes to a free hand; each hand has its own action button; the inventory screen moves things between hands and backpack. With a fishing pole in hand, Use casts from the shore into one of the bright patches (`FishingArea`); press it again on the bite to hook a fish, then wind it in before the line runs out or 30 seconds pass: tap that key over and over, circle either stick, or circle a finger on the screen. A prize (tuna, pike, catfish) is further out and makes runs, so it needs about four turns a second where an ordinary fish needs two; a fish that gets away stays in its patch. Each patch holds five fish and restocks four minutes after it is emptied. The fish market (tower nearest the sea) buys fish at $20 and sells a pole for $1. The diner (tower north of the homes) and the café (west of Old Town's plaza, with coffee, cake and sandwiches) run a timed shift: take an order at the counter, fetch the item, hand it over with the action for the hand holding it, and get $15 an order at the end. Starting a shift stows what you hold and shuts the backpack; the grocery store (east of the park) runs the same job with apples, bread and milk. Pay is totalled at the end (about $300 for a good shift). A customer kept waiting 25 seconds, or handed the wrong dish, flashes red and leaves, and the time left in the shift is halved. Both are damage-free inside.
 
 Everyone is a jointed figure with their own height, build, skin, hair and eye colour and clothes in four layers (hat, top, bottom, shoes; a dress covers top and bottom). Townspeople get random looks. The clothes store (tower north-east of the park) sells twelve kinds of garment in eight colours; what you buy is worn at once and kept in the bedroom wardrobe, which changes one layer at a time. The bathroom mirror edits appearance (including one of eight hairstyles) and name. The wardrobe also keeps up to five saved outfits. Text is typed on a keyboard, with the device's own keyboard on a touchscreen, and otherwise a letter at a time (`Panels.Letters`). "Switch character" in the game menu puts the current character away and offers the saved ones.
 
