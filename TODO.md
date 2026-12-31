@@ -8,25 +8,24 @@ Ideas parked for later, roughly in the order they came up.
    painted-on windows), and something to do on the upper floors.
 4. Friends: let a home's owner allow other players through their locked doors.
 5. More to buy for the home, and a use for the TV (the couch can be sat on; the TV is decoration so far).
-6. More jobs still (taxi, parcel and pizza rounds, and three counter shifts exist), and sizes of fish (there are six kinds).
-7. A richer inventory screen, with pictures of the items; it is a list for now.
-8. Missions with a story, further: the notice board has fourteen and the Chief two (the spy heist). None has been played through by hand since the last eight were added: time limits and rewards want tuning. Still wanted: characters with something to say, chains with choices, co-op missions, a guard or alarm in the museum, a maze that changes, and the diamond vanishing from its case once taken.
-9. More toys (a foam bat, zapper and water balloons exist); show bolts and balloons to joined players (a mission's fires are shown already).
-10. Planes.
-11. Apple TV and Windows builds. (iPad runs on real devices.)
-12. Online play over the internet works: world servers with Game Center, a waiting room, in-game management, short links and sleeping when empty, deployed once on AWS. Still to do: try the waiting room, "Invite a friend" and tapped links on devices; a signed Mac build with Game Center; a map hash on joining; more players than homes; a budget alarm on the account; reading a day of the wake function's request log to see what still gets past the edge filter.
-13. Music, and more sounds (horns, ambience, voices). Effects are synthesised in `Sound.cs`.
-14. Art, further. Lighting, surfaces, vehicles, planting, street furniture, people's faces and two landmarks are authored now (`docs/graphics.md`). Still plain: the walls of ordinary buildings (flat, with painted windows), interiors, and people, who are jointed parts and not skin. More landmarks, each from photographs of all four sides.
-15. A day and night cycle, and a clock.
-16. Old Town, further: something to do in the halls (they hold exhibits and benches), and interiors for the round, triangular and L-shaped buildings.
+6. A richer inventory screen, with pictures of the items; it is a list for now.
+7. Missions with a story, further: the notice board has fourteen and the Chief two (the spy heist). None has been played through by hand since the last eight were added: time limits and rewards want tuning. Still wanted: characters with something to say, chains with choices, co-op missions, a guard or alarm in the museum, a maze that changes, and the diamond vanishing from its case once taken.
+8. More toys (a foam bat, zapper and water balloons exist); show bolts and balloons to joined players (a mission's fires are shown already).
+9. Planes.
+10. Apple TV and Windows builds. (iPad runs on real devices.)
+11. Online play over the internet works: world servers with Game Center, a waiting room, in-game management, short links and sleeping when empty, deployed once on AWS. Still to do: try the waiting room, "Invite a friend" and tapped links on devices; a signed Mac build with Game Center; a map hash on joining; more players than homes; a budget alarm on the account; reading a day of the wake function's request log to see what still gets past the edge filter.
+12. Music, and more sounds (horns, ambience, voices). Effects are synthesised in `Sound.cs`.
+13. Art, further. Lighting, surfaces, vehicles, planting, street furniture, people's faces and two landmarks are authored now (`docs/graphics.md`). Still plain: the walls of ordinary buildings (flat, with painted windows), interiors, and people, who are jointed parts and not skin. More landmarks, each from photographs of all four sides.
+14. A day and night cycle, and a clock.
+15. Old Town, further: something to do in the halls (they hold exhibits and benches), and interiors for the round, triangular and L-shaped buildings.
 
-17. Characters, further: face shapes; more hairstyles; naming saved outfits.
-18. A data-driven town and an OpenStreetMap import: Central Square and The Port as far as Broadway are in, with a subway. Next: Hampshire Street and the blocks beyond; the remaining one-way streets; narrow shop interiors; a venue job; a train to see and ride; textured walls for the towers and homes; the same data model for the rest of the town. See `docs/cambridge-plan.md` and `docs/world-model.md`.
-19. Saves that sync between devices (iCloud, Steam Cloud). They are local files for now.
-20. Predict a joined player's own vehicle on their device. Steering goes to the server and back before it is seen, so driving over the internet lags a little behind the controls.
-21. See-through water again. It was made opaque while chasing magenta water on the iPads; the real cause was a join destroying the new town's water materials, since fixed, so the rippled see-through material can come back once it has been seen to draw on an iPad.
-22. Tests that fail now and then on a busy machine, starting with the helicopter bail-out at four times speed. Split screen has not been looked at since the graphics upgrade.
-23. Play-test on devices what has only been tested by machine: the steering's feel, the map's pinch and taps from a joined device, the garage setting a vehicle square, the new footstep, and memory holding steady across joins.
+16. Characters, further: face shapes; more hairstyles; naming saved outfits.
+17. A data-driven town and an OpenStreetMap import: Central Square and The Port as far as Broadway are in, with a subway. Next: Hampshire Street and the blocks beyond; the remaining one-way streets; narrow shop interiors; a venue job; a train to see and ride; textured walls for the towers and homes; the same data model for the rest of the town. See `docs/cambridge-plan.md` and `docs/world-model.md`.
+18. Saves that sync between devices (iCloud, Steam Cloud). They are local files for now.
+19. Predict a joined player's own vehicle on their device. Steering goes to the server and back before it is seen, so driving over the internet lags a little behind the controls.
+20. See-through water again. It was made opaque while chasing magenta water on the iPads; the real cause was a join destroying the new town's water materials, since fixed, so the rippled see-through material can come back once it has been seen to draw on an iPad.
+21. Tests that fail now and then on a busy machine, starting with the helicopter bail-out at four times speed. Split screen has not been looked at since the graphics upgrade.
+22. Play-test on devices what has only been tested by machine: the steering's feel, the map's pinch and taps from a joined device, the garage setting a vehicle square, the new footstep, and memory holding steady across joins.
 
 ## Done
 
