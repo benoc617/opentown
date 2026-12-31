@@ -26,6 +26,7 @@ Ideas parked for later, roughly in the order they came up.
 20. See-through water again. It was made opaque while chasing magenta water on the iPads; the real cause was a join destroying the new town's water materials, since fixed, so the rippled see-through material can come back once it has been seen to draw on an iPad.
 21. Tests that fail now and then on a busy machine, starting with the helicopter bail-out at four times speed. Split screen has not been looked at since the graphics upgrade.
 22. Play-test on devices what has only been tested by machine: the steering's feel, the map's pinch and taps from a joined device, the garage setting a vehicle square, the new footstep, and memory holding steady across joins.
+23. A fishing minigame with more to it. Landing a fish is one press on the bite for now. Wanted: reeling it in, by circling a finger on a touchscreen as if winding the reel, tapping a key over and over on a keyboard, and circling either stick on a controller; harder for the prize fish.
 
 ## Done
 
