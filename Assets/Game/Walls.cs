@@ -69,6 +69,9 @@ namespace OpenTown
             return grounds[(colour, surface, tiling)] = Relief(Resources.Load<Texture2D>($"Art/{name}"), Resources.Load<Texture2D>($"Art/{name}-normal"), colour, tiling);
         }
 
+        /// Lets go of the source pictures once a town's walls are made: thirty megabytes held for the next town.
+        public static void Rest() => pictures.Clear();
+
         public static Color Trim(Color wall) => Color.Lerp(wall, Color.white, 0.7f);
 
         static Color32[] Painted(Style style, Face face)
@@ -122,7 +125,10 @@ namespace OpenTown
             for (var x = 0; x < 6; x++) pixels[y * size + x] = bare;
             var tile = new Texture2D(size, size, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
             tile.SetPixels32(pixels);
-            tile.Apply(true, true);
+            tile.Apply(true);
+            // A quarter of the memory, and there are a hundred of these.
+            tile.Compress(true);
+            tile.Apply(false, true);
             return tile;
         }
     }

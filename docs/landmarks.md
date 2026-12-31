@@ -22,6 +22,9 @@ photograph, not quoted.
 | Saint Mary | photo, clear (owner's) | photo, clear (owner's) | photo, soft (owner's) | none | aerial | medium-high |
 | Saint Paul AME | photo, clear (owner's) | none | photo, clear (owner's) | none | aerial | medium for the street fronts |
 | Margaret Fuller House | photo, text | photo | none | text | aerial, photo | high front |
+| 8. White castle (25 Central Square) | photo (many) | none (against the neighbour) | photo | none | aerial | high |
+| 9. Lafayette Square plaza | a list of things, not faces: photo | photo | photo | photo | aerial, plan | high layout, medium furniture |
+| 10. 907 Main and its block | photo, clear (owner's, day and night) | photo, oblique (owner's; Columbia Street) | photo (owner's; east end) | photo (patio only) | aerial, rendering | high for the corner and both street fronts |
 
 For Central Plaza the two photographed faces are Massachusetts Avenue (the front, seen on the left of the corner
 view) and Prospect Street (right); its left (north-west) face appears in neither.
@@ -369,6 +372,262 @@ Sources:
 
 ---
 
+## 8. The white castle (former White Tower, 25 Central Square)
+
+- **Which building:** this is it, with no real doubt: a tiny white-brick castle with a corner tower, built in 1932 as a
+  **White Tower** hamburger stand (not White Castle, the chain it imitated). The old photograph shows the name on it.
+  Later a falafel shop for many years; approved in 2024 to become an ice cream and coffee shop (not checked on site).
+- **Address:** 25 Central Square (the short stretch by Western Avenue and River Street, just beside the Central Square
+  Building). OpenStreetMap way 1260648991. About 420 square feet (39 m2).
+- **Not in the game's map.** `Tools/osm_import.py` skips outlines under 30 square game units, and this one scales to
+  about 17. Unscaled by the importer's rules it would stand at about x -151.8 to -147.7, z -357 to -352. That is partly
+  inside Western Avenue's clearance (walls no nearer than x -148.6), and the Central Square Building's face is at
+  x -146.6, so it has to be **placed by hand** and something has to give by about 2 m.
+- **Size (estimate from photographs):** about 6 x 6.4 m, back right corner cut off. Wings about 3.7 m to the tips of
+  the battlements, tower about 6 m.
+
+**Massing:** a **square tower about 2.7 m a side on the front right corner**, with a low wing to its left along the
+pavement and another behind it along the right side. Flat roof. Every top edge is crenellated.
+
+**Front (Western Avenue side, facing real south):**
+- Left wing: one large window (two lights over two low sliding ones), a projecting **sill of dark green glazed
+  tile**, a sign board above it, a thin green band, then the battlements.
+- Tower: a narrow door with a transom light (a grey glass door now; a wooden many-paned one before 2019), and high
+  up **two tall slit windows**, each with a small sloped green sill.
+- Slightly projecting **corner piers** with stepped tops frame the tower; each carries a **dark green diamond** of
+  tiles in a basket pattern, just above door-head height plus a storey.
+
+**Right (the alley side):** the tower face repeats (two slits, two diamonds, a sign board, a window with a low hatch);
+behind it the rear wing has one more such window. A small boulder sits at the back corner.
+
+**Left:** against the one-storey restaurant next door. **Rear:** not seen (a small service yard).
+
+**Roof:** flat, with a tall metal duct and round fan cowl behind the front wing.
+
+**Materials and fittings:** white glazed brick (it was covered in white enamel panels for some decades from the 1930s);
+**dark green** brick plinth, sills, band and diamonds; grey pyramid caps on the battlements since the 2018-19
+restoration; **white gooseneck lamps** with cone shades reaching out over the signs and round the tower top.
+
+**Lettering (leave off the model):** boards over the front window and on the tower's right face; lit window signs.
+
+**Would be missed:** the little tower with slits, the battlements, the green diamonds, the white lamps.
+
+**Not found:** the rear; the present tenant's signs.
+
+Sources:
+- https://commons.wikimedia.org/wiki/Category:White_Tower_(Cambridge,_Massachusetts) (two public-domain photographs)
+- http://www.praarch.com/25-central-square (restoration, old and new photographs)
+- https://www.roadarch.com/eateries/wt2.html
+- https://www.cambridgeday.com/2024/06/06/ice-cream-and-coffee-until-3-a-m-wins-approval-for-central-square-as-aleppo-palace-replacement/
+- MassGIS 2025 aerial imagery; OpenStreetMap
+
+## 9. Lafayette Square plaza (Jill Brown-Rhone Park)
+
+- **Opened:** June 2008 (works finished that summer), by closing the last piece of Main Street into Massachusetts
+  Avenue and taking a gas station. Traffic now goes round by a short "Sidney Street Extension" on the east side, which
+  is the game's Main Street segment from (-120, -688) to (-88, -677). **Plaza designer: not found.**
+- **Shape:** a long triangle, about 75 m along Massachusetts Avenue (south-west side), about 45 m along the north side
+  and 20 m on the east. The north-west tip is sharp, the south-east end rounded.
+- **Borders:** south-west, Massachusetts Avenue (across it the fire station and the Salvation Army). North, a wide
+  pavement, then the one-storey shops at 401-403 Massachusetts Avenue (map outline 168) with an **empty billboard
+  frame on the roof**, and Market Central's paved way and glass canopy. East and north-east, the curve of Columbia
+  Street and the extension, with 907 Main across.
+- **The map has nothing here:** no `parks` or `lots` entry.
+
+**Ground:** large **pale grey paving slabs** crossed by **broad red brick bands** that run diagonally, following the old
+street lines; red brick strips along the kerbs.
+
+**What stands in it.** Positions are game x, z, from OpenStreetMap points and the aerial, through the importer's own
+transform (so before any shifting a building gets). Expect errors of a metre or two.
+
+| Thing | How many and what | Where (x, z) |
+|---|---|---|
+| North planters | 4 raised granite boxes with rounded corners, about 5 x 3 m, seat height, a young upright tree in each | (-109.6,-633) (-106.8,-637.6) (-104,-642) (-101,-647) |
+| Winding bed | long wavy planting bed with a curved granite seat wall: shrubs, flowers, tall tan grasses | from (-110,-652) to (-110,-673) |
+| Kidney bed | smaller curved bed with one spreading spring-flowering tree | about (-104,-670) |
+| East planter | long oval granite planter at the Columbia Street edge | (-102,-666) |
+| Conifer | one small blue-grey spruce in the winding bed | about (-109,-663) |
+| Other trees | young deciduous, in square pits or beds | (-109,-654) (-102.6,-664) (-100.6,-668) (-105.5,-671) |
+| Fence | black iron rail on a low granite wall with **brick piers with granite caps**, about 7, along the avenue side of the winding bed | (-110.5,-655) to (-110.4,-673) |
+| Bollards | plain round granite posts, waist high, about 2.4 m apart: a row on the avenue kerb, more round the Columbia Street curve | avenue row (-112.4,-633) to (-112.5,-647) |
+| Tables, square | about 7 black metal, 1.2 m, 3-4 slatted chairs | between the planters and mid-plaza: x -108 to -102, z -652 to -642 |
+| Chess tables | 4 small black two-seaters | (-109,-638) (-106,-644) (-104,-648) (-107,-651) |
+| Benches | 2 black slatted metal with backs | (-106,-656) (-102,-667) |
+| Stone blocks | pale grey blocks and short stair-shaped stoops (the seats of the 2024 shade piece) | two rows, about (-105,-647) and (-108,-649) |
+| Art: frames | two tall **orange-red open steel frames**, about 2.5-3 m; maker not identified | (-106,-658) |
+| Art: mosaic | *Brain Terrain*, Heidi Whitman, 2007: glass tile panel about 1.2 x 0.9 m set in the paving | (-105.7,-665) |
+| Drinking fountain | one black bubbler with a bottle filler | (-103,-665.5) |
+| Hydrant | one (blue in a photograph) | (-104,-662) |
+| Bins | about 4 | (-112,-646) (-100,-651) (-103,-666) |
+| Lamps | black posts with one or two hanging lantern heads on arms; flower baskets and pink-red banners. About 6; positions estimated | along the avenue and north-east edges |
+| Bike share | two 15-dock stations of blue bikes at the north-west end | (-116,-626) (-126,-627) |
+| Bike racks | black hoops | (-112,-641), and across the streets |
+
+Not there: no lawn, fountain jet, kiosk, flagpole or bus shelter (the bus shelter is on the avenue south-east of the
+junction, by Sidney Street).
+
+**Temporary:** *Sun Block* (Gabriel Cira and Matthew Okazaki, 2024, put back in 2025): a pole cube about 6 m high with
+a red mesh top and grey mesh sides over the grey stoops. The 2025 aerial and older photographs don't show the cube.
+Ask before modelling it.
+
+**Would be missed:** the striped paving, the wavy stone walls and planting, the brick piers, the orange frames.
+
+**Not found:** the designer, plant and tree species, exact lamp positions, what the orange frames are, whether the
+Sun Block is still up.
+
+Sources:
+- https://www.cambridgema.gov/~/media/files/cdd/transportation/projects/lafayette/lafayette_evaluation_20091021.pdf (plan, page 6; before and after, page 8)
+- https://commons.wikimedia.org/wiki/File:Lafayette_Square_by_Chris_Rycroft.jpg
+- https://www.cambridgeday.com/2024/07/21/functional-art-cools-at-a-central-square-park-warms-with-narrative-at-cambridge-library/
+- The Cambridge Arts Council's *Brain Terrain* page and the city's 2007/2008 annual report (seen as search summaries)
+- MassGIS 2025 aerial imagery; OpenStreetMap
+
+## 10. 907 Main (the hotel) and its block
+
+- **Which is which:** the hotel and the ice cream shop are **one building**: OpenStreetMap way 29513564, numbers
+  897-907 Main Street, map outline 16 "907 Main". Toscanini's is 899, near the **east** end of the Main Street front.
+- **Built:** 1870 or 1871 (also given as 1869), the Whitney, Lucretia and Henry Building. Flats from 1928. Converted
+  to a hotel 2019-2020 (Gensler; Boyes-Watson architects of record), with a new set-back top floor and a rear addition
+  in metal panels.
+- **Storeys:** ground floor, two brick floors, a mansard floor, and a set-back roof storey.
+- **Height (estimate):** about 4.2 m shopfront, mansard cornice about 15 m, roof storey about 19 m. Map 18 m is right.
+- **Size:** Main Street front 33.5 m, Columbia Street front 31 m: an L with a courtyard behind.
+
+**The map has it on the wrong side of Columbia Street.** Really, Columbia leaves Main and runs **north-west** past the
+building's west face before turning north-north-east: about (-88,-677), (-98,-658), (-95,-652), (-53,-640) in game
+terms. The patch joins `main_columbia` to `ba_columbia` with one straight line, which cuts through the site, so the
+importer shrank the building to 85% and pushed it to Market Central's side. A junction or bend at about `ul` (377, 35)
+should put it right. Outline 16's edges: **edge 0 = Main Street (south), edge 1 = the rounded corner, edge 2 =
+Columbia Street (west)**, edges 3-6 the courtyard side and east end.
+
+**Main Street front, left (west) to right (east):**
+- **Rounded corner:** curved brick with one narrow window a floor, a curved green cornice and a curved dormer: it reads
+  as a turret without a cone.
+- Then: **bay, window, window, bay, bay, window, window, bay**. Each "bay" is a three-sided projecting oriel in **dark
+  green** woodwork running through both brick floors and ending in a three-light dormer in the mansard. Each "window"
+  is a tall two-over-two with a stone lintel and sill, with a small dormer above.
+- **Ground floor:** a continuous **dark green timber shopfront** under a bracketed cornice: black many-paned windows
+  between flat pilasters, a small upright lamp on each. The hotel's double door is near the left, with two tall black
+  planters. A second door with a pink-lit surround toward the right is probably the ice cream shop.
+- **Roof:** a light metal railing round the edge of the mansard (terrace), the set-back storey behind with dark glazing
+  and a louvred screen on top.
+
+**Columbia Street front:** from a design rendering: the same recipe (brick, green oriels, mansard, dark shopfront),
+about three oriels with single windows between, ending at the parking entrance. The terrace is widest at this corner,
+and a plain tall beige box stands behind it.
+
+**East end and rear:** brick. In the angle of the L, a **patio** inside a plain timber fence about 2.5 m high: a
+painted shipping container as a bar, strings of bulbs, metal tables, mushroom heaters.
+
+**Materials:** orange-red brick, dark grey-green paintwork, dark grey slate-like mansard, buff stone lintels.
+
+**Signs (positions only, leave off):** tall numerals on the brick between the first two single windows with a name
+board under them; a small board on the shopfront cornice; lettering on the shop glass.
+
+**The block, in order.**
+
+| Where | Building | Map |
+|---|---|---|
+| Corner of Main and Columbia | 907 Main, as above | outline 16 |
+| Along Main, going east | a gap about 15 m wide: parking lot behind a fence | open |
+| then | 877 Main: one storey, flat white roof, about 9 m wide and deep on the lot | outline 106 |
+| then, to Bishop Allen Drive | 875 Main (flats); and the corner beyond | 875 is dropped by the importer ("moved") |
+| Up Columbia from the hotel | parking entrance, about 10 m | open |
+| then, to Bishop Allen Drive | 20-26 Columbia Street: three-storey flats, flat roof | dropped ("moved") |
+
+Across Columbia Street: the one-storey shops of outline 168 (billboard frame on the roof) and Market Central's lower
+east building, with orange-brown and white panels. Across Bishop Allen Drive to the north is Saint Paul AME (section 6).
+
+**Before the renovation** (2011-2012 photographs): upper floors painted cream, a yellow stucco shopfront and teal
+awnings. Don't model that.
+
+**From the owner's picture** (the Main Street front at night, seen from across the junction, with the corner at
+the left and the street running away to the right; the first real view of the building as it stands):
+- **Four storeys to the eye:** a shopfront storey, two storeys of red brick, then a **black top storey** that
+  reads as the mansard, with a recessed **roof terrace behind a railing** above it, lit along its length.
+- **The trim looks black** in this light (it is dark green; see the day view below): the shopfront, every oriel, the cornice bands and the top
+  storey are all one very dark colour against the brick. Model the trim as near-black with a green cast.
+- **The corner looked like a round brick tower** from this angle (the day view shows a bowed face between
+  two oriels): a full curved bay rising all four storeys, brick on
+  the middle two with one tall window a floor, capped by a round black top storey with a window.
+- **Oriels on Main Street: three,** each three-sided, black, two storeys tall, hung off the brick floors, with
+  a window in each face. One sits beside the corner tower, the others at about the half and three-quarter
+  points. Between them the brick wall has single tall sash windows, one over one.
+- **Black cornice bands** run the whole length above the shopfront and again above the brick, each stepping
+  out round the oriels.
+- **Street level:** a continuous dark shopfront of **tall glazed bays divided by slim piers**, each bay full
+  height in small panes, with a wall lamp on most piers. The **entrance is near the corner**, a recessed
+  doorway with a lit surround and a planter each side. The far right end has a **separate, paler shopfront**
+  with café seating and railings outside: the ice cream shop.
+- **Signs** (positions only, nothing to copy): a small hanging board on the brick at first-floor level near the
+  middle, a narrow fascia band over the shopfront, and one over the far shop.
+- **Street:** young trees in the sidewalk, a tall single-arm lamp, a post box and a bin near the far shop,
+  bike hoops, brick paving bands at the kerb. Across the side street stands a newer block of five or six
+  storeys in grey and red panels.
+- Fairy lights in the windows are seasonal and are left out.
+
+**From the owner's second picture** (the corner by day, looking up, Columbia Street side on the left and Main
+Street on the right; sharp and well lit, and it **overrides the night view wherever they differ**):
+- **Trim colour: a very dark grey-green,** clearly green in daylight and near-black in shade. This settles
+  it: dark green, as the research first said, not black.
+- **The corner is a bowed brick face,** gently curved and about one window wide, not a full round tower. It
+  has **one tall window a floor** on the two brick storeys (six-over-six panes, brick segmental heads, stone
+  sills), a curved green cornice band below and above, and at the top a **curved mansard face with one
+  dormer window** in a flat-topped green surround.
+- **An oriel stands hard against the corner on each side,** one on Main Street and one on Columbia Street:
+  three-sided, green, two storeys tall, panelled below each window, carried on a moulded base and running up
+  into a matching **dormer bay in the mansard**. So each oriel reads as a three-storey green tower.
+- **The mansard** is steep and clad in **dark grey-green shingles**, with a deep bracketed cornice under it
+  and a second moulded band above. Its dormers stand over the oriels and over some plain bays.
+- **Roof terrace:** a light **metal railing with glass or mesh panels** all round the roof edge, with **globe
+  lamps on posts** at intervals; a small set-back block shows at the far left.
+- **Columbia Street side (left), seen for the first time:** the same scheme. Red brick, at least **three more
+  oriels** along it with paired tall sash windows between, the mansard and dormers continuing. At street
+  level this side is **mostly plain brick**, with small windows and wall lamps, and a **shopfront with a
+  yellow board at its far end**; two white pipes (a fire connection) stand out of the wall near the corner.
+- **Street level at the corner:** the green shopfront wraps the corner on a **pale granite base**: tall
+  windows in small panes (four wide, four high) between panelled green piers, a paired wall lamp on each
+  pier, a plain green fascia above. The **entrance is on Main Street just past the corner**, recessed, with
+  two tall dark planters.
+- **Brick:** warm orange-red, visibly old and patched, in ordinary running bond.
+
+**From the owner's third picture** (the east half of the Main Street front and the lot beside it, by day. It is
+a street-level capture from a mapping service, which the project does not otherwise use: the owner allowed it
+**for this building only**):
+- **The east end is a plain brick wall,** four storeys, with no cornice return to speak of: the green bands
+  and the mansard simply stop at the corner. An **oriel stands at the very east end of the Main Street front**,
+  so the front ends with a green bay, as it begins with one at the corner.
+- **Main Street oriels, confirmed: three,** each running up into a dormer bay, with one or two plain sash
+  windows in the brick between them, and smaller plain dormers between the dormer bays.
+- **Street level, east half:** the dark green shopfront carries on to the end. The **ice cream shop takes
+  the last four or five bays**, with its **own door at the very east end** under a small number plate, and a
+  restaurant's bays between it and the hotel entrance. Wall lamps on the piers throughout; one bright pink
+  post inside the shop's glass.
+- **Roof terrace:** a white open frame (a pergola) stands on it toward the west, behind the railing.
+- **Beside the building, to the east:** an **open parking lot** behind a low black chain-link fence, then a
+  **one-storey building whose side wall is painted with a purple mural** (a swirling pattern; paint ours as an
+  original abstract in the same colours), and beyond it the **blank brick side of an older four-storey block**.
+- **Sidewalk:** two mature street trees in pits, a bench, a row of **red bike hoops**, two bins, white
+  flexible posts along a bike lane, a signal mast with its arm over the street, and a **black lamp post with
+  a pair of hanging flower baskets** at the lot's entrance.
+- **Behind, to the west:** a tall pale tower with a grid of square windows shows over the roof: Market Central.
+
+**Would be missed:** the bowed brick corner between two green oriel towers, the shingled mansard with its
+dormers, the bracketed cornice, the railed roof terrace with globe lamps.
+
+**Not found:** photographs of the Columbia Street front as built, the east end, and the fronts of 875, 877 and 20-26
+Columbia. Which part is the metal-clad addition.
+
+Sources:
+- https://bostonrealestatetimes.com/nauset-completes-907-main-boutique-hotel-in-central-square/
+- https://www.cambridgeday.com/2019/08/26/roster-for-boutique-hotels-opening-in-2020-has-rooftop-dining-courtyard-bakery-toscis/
+- https://www.larkhotels.com/massachusetts/cambridge/lark-hotels-907-main/gallery
+- https://hlblighting.com/project/907-main-hotel/
+- https://commons.wikimedia.org/wiki/File:Toscanini%27s,_Cambridge_MA.jpg
+- MassGIS 2025 aerial imagery; OpenStreetMap
+
+---
+
 ## Photographs worth taking
 
 In order of need:
@@ -378,5 +637,11 @@ In order of need:
 4. **Margaret Fuller House:** north side, rear, current colour.
 5. **Post Office:** rear and left side. **Central Plaza:** north-east and north-west faces.
 6. **Market Central:** only the north-west face.
+
+For sections 8-10, in order of need:
+1. **907 Main:** the whole Columbia Street front, then 877, 875 and 20-26 Columbia.
+2. **The plaza:** the orange frames, a lamp post close up, the whole paving from a high window, and whether the shade
+   cube is still there.
+3. **The white castle:** its back, and today's front.
 
 Aerial imagery: MassGIS 2025, as used by `Tools/roof_colours.py`. No street-level imagery service was used.

@@ -279,6 +279,7 @@ namespace OpenTown
             // By now the town this one replaced has gone too.
             yield return null;
             yield return null;
+            Walls.Rest();
             yield return Resources.UnloadUnusedAssets();
             Tidied = true;
         }

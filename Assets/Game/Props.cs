@@ -21,10 +21,20 @@ namespace OpenTown
 
         public static ModelAsset Model(string name) => Resources.Load<ModelAsset>($"Art/Props/{name}");
 
+        /// Where a model asked for under the town really goes: beside it. Everything under the town is merged
+        /// into a few big meshes, which copies a lamp post's every vertex once for each of fourteen hundred
+        /// lamp posts; kept apart, they all share the one mesh.
+        static Transform Loose(Transform parent)
+        {
+            if (parent.name != "Town" || parent.parent == null) return parent;
+            var beside = parent.parent.Find("Props");
+            return beside != null ? beside : Build.Group(parent.parent, "Props", parent.gameObject.layer);
+        }
+
         public static GameObject Place(Transform parent, string name, Vector3 at, float yaw, Color leaf = default, float scale = 1)
         {
             if (Unseen) return null;
-            var placed = Model(name).Place(parent, slot => slot switch
+            var placed = Model(name).Place(Loose(parent), slot => slot switch
             {
                 ArtSlot.Leaf => Leaves(name == "Conifer" ? "Needles" : name == "Palm" ? "Frond" : "Leaves", leaf),
                 ArtSlot.Bark => Walls.Ground(name == "Palm" ? new Color(0.56f, 0.47f, 0.34f) : new Color(0.44f, 0.36f, 0.28f), Walls.Surface.Bark, Vector2.one),
