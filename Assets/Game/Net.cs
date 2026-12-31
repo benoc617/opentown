@@ -698,6 +698,9 @@ namespace OpenTown
             var at = reader.Point();
             Sound.Play(sound, at, reader.ReadSingle(), reader.ReadSingle(), share: false);
             if (sound == Sfx.Explosion) Blast.Spawn(game.transform, at);
+            // Only the sound of a toy is sent: what it looked like is made here, from where and who it came from.
+            if (sound == Sfx.Splat) Effect.Splash(game.Layout.Moving, at);
+            if (sound == Sfx.Zap) game.Players.OrderBy(player => Vector3.Distance(player.transform.position, at)).FirstOrDefault()?.Flash();
         }
 
         void SendInput()

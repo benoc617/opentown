@@ -97,6 +97,7 @@ namespace OpenTown
             if (Lift != null) DrawFloors(area, unit, text);
             if (Menu != null) DrawMenu(area, unit);
             DrawMapFrame(area, unit, text);
+            foreach (var aim in Aims()) Reticle(aim, area, unit);
             DrawBar(area, unit);
             GUI.EndGroup();
         }
@@ -170,6 +171,22 @@ namespace OpenTown
                 Piece(1.3f, 5, 2.4f, 1.5f, skin);
             }
             GUI.color = Faded(Color.white);
+        }
+
+        /// A small white mark where a toy in hand is pointed: four ticks round a dot.
+        void Reticle(Vector3 aim, Rect area, float unit)
+        {
+            var seen = View.WorldToScreenPoint(aim);
+            if (seen.z < 0.5f) return;
+            var (x, y) = (seen.x - area.x, area.yMax - seen.y);
+            float gap = unit * 0.22f, tick = unit * 0.34f, thick = Mathf.Max(2, unit * 0.08f);
+            GUI.color = Faded(Color.white);
+            foreach (var side in new[] { -1, 1 })
+            {
+                GUI.DrawTexture(new Rect(x + side * (gap + tick / 2) - tick / 2, y - thick / 2, tick, thick), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(x - thick / 2, y + side * (gap + tick / 2) - tick / 2, thick, tick), Texture2D.whiteTexture);
+            }
+            GUI.DrawTexture(new Rect(x - thick / 2, y - thick / 2, thick, thick), Texture2D.whiteTexture);
         }
 
         /// How tall the bar across the top of a view is, in HUD units.

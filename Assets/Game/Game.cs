@@ -15,7 +15,7 @@ namespace OpenTown
         const float CashReach = 1.5f, ClearRoad = 12, OutOfSight = 40, ClearBay = 4, ClearSpot = 1.6f;
 
         /// Seconds until a wreck explodes, a downed townsperson vanishes, and an owned vehicle returns home.
-        public float FuseTime = 30, VanishAfter = 90, RespawnDelay = 20;
+        public float FuseTime = 20, VanishAfter = 90, RespawnDelay = 20;
         /// How long a shift at the diner lasts, and the range of seconds a fish takes to bite.
         public float ShiftLength = 180;
         public Vector2 BiteWait = new(2, 6);

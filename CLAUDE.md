@@ -82,8 +82,8 @@ The first capture after entering play mode can be flat cyan while shaders compil
   - `TouchPad.cs` — on-screen stick and buttons for a touchscreen: up over down, the two hands side by side above them, Use beside. The bag, map and menu are the top bar's buttons and stay live while a panel is open.
   - `Jobs.cs` — `TaxiService` (fares for whoever drives a taxi) and `DeliveryJob` (timed rounds to `TownLayout.Addresses`; parcels from the post office, pizzas from the diner).
   - `Missions.cs` — `Mission` (title, reward, optional time limit, a list of `Step`s made afresh each run) and `Missions`, which runs one per player from the notice board in the park (`Missions.Board`). Everything on the board opens once the first, the tutorial, is done; finished ids are saved with the character. A new mission is an entry in `Missions.Write`; `Lend` ties a summoned person or vehicle to the mission's life.
-  - `Toys.cs` — the foam bat, zapper and water balloons (`Player.Swing`, `Zap`, `Throw`) and the short-lived `Effect`s they leave.
-  - `Blast.cs` — the explosion effect. `Game.Explode` applies the damage; `Game.Upkeep` keeps the town stocked.
+  - `Toys.cs` — the foam bat, zapper and water balloons (`Player.Swing`, `Zap`, `Throw`), the short-lived `Effect`s they leave, and the zapper's `Bolt`. `Player.Aims` is where each toy in hand is pointed, which the HUD marks. Only a toy's sound is sent to joined devices, which draw the bolt, splash or blast themselves on hearing it (`Session.Replay`).
+  - `Blast.cs` — the explosion effect: flash, fireball, smoke, wreckage thrown clear and a scorch, all primitives. `Game.Explode` applies the damage; `Game.Upkeep` keeps the town stocked.
   - `Controls.cs` — reads gamepad and keyboard directly.
 - `Assets/Editor/Builder.cs` — the build entry points the `unity` CLI calls: `IosSimulator`, `IosDevice`, `LinuxServerArm`, `LinuxServer`, `MacXcode`.
 - `Tools/` — `osm_import.py` (the map importer), `roof_colours.py`, `e2e_world.sh` (the game against the real server), `build_gamecenter_plugin.sh` and the Mac entitlements. `MapData/` holds the importer's inputs.
@@ -254,7 +254,7 @@ The toy shop (south-west block, star icon) sells a foam bat ($30), a zapper ($15
 
 Nobody dies on screen. A hurt townsperson flashes yellow, then red when badly hurt, falls over at zero health, vanishes after 90 seconds and is replaced out of sight. A knocked-out player wakes at home a few seconds later and pays a hospital fee.
 
-A wrecked vehicle smokes and flashes red for 30 seconds, then explodes, hurting and throwing everything within 10 m. Wrecked traffic is replaced out of sight. `Game.FuseTime`, `VanishAfter` and `RespawnDelay` set these timings.
+A wrecked vehicle smokes and flashes red for 20 seconds, then explodes, hurting and throwing everything within 10 m. Wrecked traffic is replaced out of sight. `Game.FuseTime`, `VanishAfter` and `RespawnDelay` set these timings.
 
 While driving, the HUD shows speed in mph and a bar for the vehicle's condition. The game menu has a Display row that makes the HUD more see-through (20% to 100%, kept between runs) and an "About and credits" page with the licence, the map-data credit and a link to the project page. Each hand and the backpack has a small picture beside its key. HUD boxes are drawn on the game's own opaque backing (`Build.Backing`), so 100% is truly solid. Vehicles no longer carry a floating condition bar; the driver's dashboard shows it. Signal masts are solid. Taxi pickups and drop-offs are each at least 180 m apart, and a delivery round's doors at least 130 m from the start and from each other, with five minutes for the round.
 

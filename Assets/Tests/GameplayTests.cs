@@ -856,6 +856,48 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
+        public IEnumerator AToyInHandIsAimedAndABoltRunsOutToWhatItHits()
+        {
+            var player = game.Players[0];
+            player.Teleport(openRoad, 0);
+            var target = game.Summon(game.Layout.Roads.NearestWalk(openRoad), 5, waiting: true);
+            target.Teleport(openRoad + Vector3.forward * 12, 180);
+            yield return null;
+            // Empty-handed nothing is aimed. A zapper is aimed at the first thing in its way; a balloon at where it would land.
+            var bare = player.Aims().Count;
+            player.Pack.Hold(Item.Zapper, Item.Balloon);
+            yield return null;
+            var aims = player.Aims();
+            var onScreen = aims.Select(aim => player.View.WorldToViewportPoint(aim)).All(seen => seen.z > 0 && Mathf.Abs(seen.x - 0.5f) < 0.1f && seen.y is > 0.2f and < 0.8f);
+            var (atTarget, landing) = (Vector3.Distance(aims[0], target.transform.position + Vector3.up * 1.2f) < 1.5f, Vector3.Distance(aims[1], openRoad + Vector3.forward * 18));
+
+            // Fired, the bolt starts at the player and runs out to the target, hurts them, and is gone.
+            yield return Tap(keys.qKey);
+            var bolt = Object.FindAnyObjectByType<Bolt>();
+            var leaving = Vector3.Distance(bolt.Tip, player.transform.position);
+            yield return new WaitForSeconds(0.2f);
+            var (arrived, hurt) = (Vector3.Distance(bolt.Tip, target.transform.position + Vector3.up * 1.2f) < 1.5f, target.Health < Character.MaxHealth);
+            yield return new WaitForSeconds(0.4f);
+            // In a vehicle, or with a panel up, nothing is aimed.
+            player.Open(game.Missions.Notices(player));
+            Assert.That((bare, aims.Count, onScreen, atTarget, landing < 1.5f, leaving < 3, arrived, hurt, bolt == null, player.Aims().Count, game.FuseTime),
+                Is.EqualTo((0, 2, true, true, true, true, true, true, true, 0, 20f)));
+        }
+
+        [UnityTest]
+        public IEnumerator AnExplosionThrowsWreckageClearAndLeavesNothingBehind()
+        {
+            var blast = Blast.Spawn(game.transform, openRoad);
+            yield return new WaitForSeconds(0.35f);
+            var (flying, thrown, parts) = (blast.Flying, blast.Thrown, blast.transform.childCount);
+            yield return new WaitForSeconds(2.5f);
+            var (landed, far) = (blast.Flying, blast.Thrown);
+            yield return new WaitForSeconds(2.2f);
+            // Most of the pieces are in the air at first and well clear once nearly all are down; then it is all gone.
+            Assert.That((flying > Blast.Chunks / 2, thrown > 1.5f, parts > 25, landed <= 2, far > 4, blast == null), Is.EqualTo((true, true, true, true, true, true)), $"flying {flying}, thrown {thrown:0.0} then {far:0.0}, parts {parts}");
+        }
+
+        [UnityTest]
         public IEnumerator ABalloonBurstsOnAVehicleInItsWay()
         {
             var player = game.Players[0];
@@ -1635,6 +1677,11 @@ namespace OpenTown.Tests
             // Road vehicles all show up; the rowboats moored far off are only sent once someone is near them.
             Assert.That(device.Vehicles.Where(v => !v.Floats).Select(v => v.Kind), Is.EquivalentTo(game.Vehicles.Where(v => !v.Floats).Select(v => v.Kind)));
             Assert.That(device.Vehicles.Any(v => v.Kind == VehicleKind.Car && Vector3.Distance(v.transform.position, car.transform.position) < 0.5f));
+            // A zap is only heard by the device, which draws the bolt itself.
+            Sound.Play(Sfx.Zap, game.Players[0].transform.position);
+            yield return new WaitForSeconds(0.15f);
+            Assert.That(device.Layout.Moving.GetComponentsInChildren<Bolt>().Length, Is.EqualTo(1));
+
             // A mission's fire on the host burns on the device too, and goes out there when it is put out.
             var fire = game.Missions.Light(openRoad + new Vector3(8, 0, 8));
             yield return new WaitForSeconds(0.3f);
