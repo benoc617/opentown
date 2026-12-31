@@ -158,6 +158,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - A new test that mostly waits on the simulation goes in `Brisk` (four times speed); one that still takes four seconds gets `[Category("Slow")]`. Network, wake and Game Center tests stay at real speed: they run on unscaled time.
 - A test must never block the main thread waiting on a socket: use `Arrive(gate, …)` and sockets with a `ReceiveTimeout`, or a missing message hangs the whole run.
 - In tests, queue one input event per frame (`Hold` and `Tap` do this). Two in one frame overwrite each other's key state.
+- `Vitals.cs` reads from the device what the system itself goes by: the memory counted against the game, how much more it may take before the system closes it (iOS and tvOS only), and how hot the device is. The About page shows them and a build logs a `VITALS` line a minute. The functions are in the Game Center plugin's source, so run `Tools/build_gamecenter_plugin.sh` after changing them. Unity's own figure is about half the true one: a Mac at High showed 1.4 GB where Unity counted 0.7.
 - Every build writes which commit it came from to `Resources/Stamp.txt` (`Assets/Editor/Stamp.cs`, git-ignored); the About page shows it as "This build". Ask for that when someone reports a bug from a device: the version number is the same in every build.
 - Unity 6.7 warns on static state (UAL0010/UAL0013). Mark such types `[AutoStaticsCleanup]` and `partial`.
 

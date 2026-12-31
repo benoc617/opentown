@@ -513,6 +513,7 @@ namespace OpenTown
 
         void Update()
         {
+            Vitals.Tick(log: !Dedicated && !Application.isBatchMode);
             Report();
             SwitchLamps();
             Knock();

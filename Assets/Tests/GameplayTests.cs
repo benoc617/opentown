@@ -898,6 +898,19 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
+        public IEnumerator TheAboutPageSaysHowTheGameIsDoingOnThisDevice()
+        {
+            var player = game.Players[0];
+            yield return new WaitForSeconds(1.2f);
+            player.Open(Panels.Credits(game, player));
+            yield return null;
+            var rows = player.Panel.Rows().ToDictionary(row => row.Label, row => row.Value ?? "");
+            // Real figures, not placeholders: memory in megabytes, and a frame rate once a second has been measured.
+            Assert.That((System.Text.RegularExpressions.Regex.IsMatch(rows["Memory"], @"^[1-9]\d+ MB used"), System.Text.RegularExpressions.Regex.IsMatch(rows["Frame rate"], @"^[1-9]\d* a second, slowest [1-9]\d*$"),
+                rows["This device"].Contains("GB"), Vitals.Used > 50, Vitals.Rate.worst <= Vitals.Rate.usual + 1), Is.EqualTo((true, true, true, true, true)), string.Join(" | ", rows.Select(row => row.Key + ": " + row.Value)));
+        }
+
+        [UnityTest]
         public IEnumerator ABalloonBurstsOnAVehicleInItsWay()
         {
             var player = game.Players[0];

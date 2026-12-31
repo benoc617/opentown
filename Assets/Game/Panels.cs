@@ -628,6 +628,9 @@ namespace OpenTown
             Rows = () => new List<Row>
             {
                 new() { Label = "OpenTown", Value = "MIT licence", Hint = "The game's own code is free to use, change and share under the MIT licence" },
+                new() { Label = "This device", Value = $"{UnityEngine.SystemInfo.deviceModel}, {UnityEngine.SystemInfo.systemMemorySize / 1024f:0.#} GB", Hint = $"Graphics: {game.Quality}, {UnityEngine.Screen.width} x {UnityEngine.Screen.height}. {Vitals.Load}" },
+                new() { Label = "Memory", Value = Vitals.Memory, Hint = "What the device counts against the game, and how much more it may take before the device closes it" },
+                new() { Label = "Frame rate", Value = Vitals.Frames, Hint = $"Over the last ten seconds. Heat: {Vitals.Heat}" },
                 new() { Label = "This build", Value = Game.Stamp, Hint = $"The commit this copy of the game was built from, and when. It speaks version {Session.Version} to a world." },
                 new() { Label = "Map data", Value = "(c) OpenStreetMap contributors", Hint = game.Layout.District.Map.credit + ": openstreetmap.org/copyright" },
                 new() { Label = "Building details", Value = "City of Cambridge", Hint = "Wall materials, roofs, storeys and ages: Cambridge Assessing Department open data. Roof colours: MassGIS 2025 aerial imagery" },

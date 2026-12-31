@@ -58,3 +58,28 @@ extern "C" void OTGameCenterBegin(void) {
 extern "C" const char *OTGameCenterResult(void) {
     @synchronized ([GKLocalPlayer class]) { return result == nil ? NULL : strdup(result.UTF8String); }
 }
+
+// What the device says about this process: the figures the system itself judges it by.
+#import <mach/mach.h>
+#import <os/proc.h>
+
+// The memory the system counts against this app, in bytes: the number it is killed for exceeding.
+extern "C" long long OTMemoryUsed(void) {
+    task_vm_info_data_t info;
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    return task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) == KERN_SUCCESS ? (long long)info.phys_footprint : 0;
+}
+
+// How much more it may take before that happens, in bytes; 0 where the system doesn't say (a Mac).
+extern "C" long long OTMemoryLeft(void) {
+#if TARGET_OS_OSX
+    return 0;
+#else
+    return (long long)os_proc_available_memory();
+#endif
+}
+
+// 0 nominal, 1 fair, 2 serious, 3 critical: at serious the device is already slowing itself down.
+extern "C" int OTHeat(void) {
+    return (int)[NSProcessInfo processInfo].thermalState;
+}
