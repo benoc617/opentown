@@ -553,25 +553,30 @@ namespace OpenTown
                     Steps = (_, _) =>
                     {
                         var market = layout.FishMarket.SellSpot;
-                        Step Catch(Item prize, int water, string where) => new()
-                        {
-                            Text = $"Catch a {Items.Name(prize).ToLower()} {where}. Keep casting: most of what bites will be something else.",
-                            Marker = layout.Sea.Areas.Where(area => area.Water == water).OrderBy(area => Vector3.Distance(area.Center, market)).First().Center,
-                            Begin = player =>
-                            {
-                                if (!player.Pack.Has(Item.FishingPole)) player.Pack.Receive(Item.FishingPole);
-                            },
-                            Done = player => player.Pack.Has(prize),
-                        };
-                        var prizes = new[] { Item.Tuna, Item.Pike, Item.Catfish };
+                        var prizes = new[] { (Item.Tuna, 0), (Item.Pike, 1), (Item.Catfish, 2) };
                         return new List<Step>
                         {
-                            Catch(Item.Tuna, 0, "from the sea shore"), Catch(Item.Pike, 1, "from a river dock"), Catch(Item.Catfish, 2, "from the lake"),
                             new()
                             {
-                                Text = "Bring all three to the fish market.", Marker = market,
-                                Failed = player => prizes.All(player.Pack.Has) ? null : "one of the prize fish is gone",
-                                Done = player => !player.Riding && Near(player, market) && prizes.All(player.Pack.Spend),
+                                Text = "Catch a tuna from the sea shore, a pike from a river dock and a catfish from the lake, in any order, then bring all three to the fish market. Most of what bites will be something else. The market won't buy these three from you until you have them all.",
+                                Marker = market,
+                                Begin = player =>
+                                {
+                                    if (!player.Pack.Has(Item.FishingPole)) player.Pack.Receive(Item.FishingPole);
+                                    foreach (var (prize, _) in prizes) player.Reserved.Add(prize);
+                                },
+                                Cancel = player => player.Reserved.Clear(),
+                                // The marker leads to the nearest water still owing its prize, and then to the market.
+                                Follow = player => prizes.Where(prize => !player.Pack.Has(prize.Item1))
+                                    .Select(prize => layout.Sea.Areas.Where(area => area.Water == prize.Item2).OrderBy(area => Vector3.Distance(area.Center, player.transform.position)).First().Center)
+                                    .OrderBy(water => Vector3.Distance(water, player.transform.position)).Cast<Vector3?>().FirstOrDefault() ?? market,
+                                Done = player =>
+                                {
+                                    if (player.Riding || !Near(player, market) || !prizes.All(prize => player.Pack.Has(prize.Item1))) return false;
+                                    foreach (var (prize, _) in prizes) player.Pack.Spend(prize);
+                                    player.Reserved.Clear();
+                                    return true;
+                                },
                             },
                         };
                     },

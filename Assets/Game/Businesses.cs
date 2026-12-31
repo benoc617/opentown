@@ -26,7 +26,7 @@ namespace OpenTown
             {
                 Position = market.SellSpot,
                 Label = player => Haul(player).count > 0 ? $"Sell {Haul(player).count} fish for ${Haul(player).worth}" : "No fish to sell",
-                Use = player => player.Earn(Kinds.Sum(kind => player.Pack.RemoveAll(kind) * Items.FishPrice(kind))),
+                Use = player => player.Earn(Kinds.Where(kind => !player.Reserved.Contains(kind)).Sum(kind => player.Pack.RemoveAll(kind) * Items.FishPrice(kind))),
             });
             layout.Spots.Add(new Spot
             {
@@ -47,7 +47,8 @@ namespace OpenTown
         /// How many fish of every kind a player is carrying, in backpack and hands, and what the lot would fetch.
         public static (int count, int worth) Haul(Player player)
         {
-            int Carried(Item kind) => player.Pack.Count(kind) + (player.Pack.Left == kind ? 1 : 0) + (player.Pack.Right == kind ? 1 : 0);
+            // Fish kept back for a mission are not for sale.
+            int Carried(Item kind) => player.Reserved.Contains(kind) ? 0 : player.Pack.Count(kind) + (player.Pack.Left == kind ? 1 : 0) + (player.Pack.Right == kind ? 1 : 0);
             return (Kinds.Sum(Carried), Kinds.Sum(kind => Carried(kind) * Items.FishPrice(kind)));
         }
     }

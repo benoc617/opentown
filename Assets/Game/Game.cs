@@ -234,6 +234,9 @@ namespace OpenTown
             void LateUpdate() => game.Net?.Late();
         }
 
+        /// Which commit this copy of the game was built from, and when; written by the build.
+        public static string Stamp => Resources.Load<TextAsset>("Stamp") is { } stamp ? stamp.text.Trim() : "not from a build";
+
         Picture picture;
 
         /// How finely the town is being drawn just now.

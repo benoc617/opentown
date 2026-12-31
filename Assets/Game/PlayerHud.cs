@@ -402,8 +402,8 @@ namespace OpenTown
                 GUI.DrawTexture(new Rect(row.x + unit * 0.3f, row.y + unit * 0.25f, unit * 0.8f, unit * 0.8f), Texture2D.whiteTexture);
                 GUI.color = Faded(Color.white);
             }
-            var keys = Says("Mouse or WASD: move   Space: next place   Click or Enter: go there   Right-click or Shift: clear   M: close",
-                "Stick: move   A: next place   Y: go there   B: clear   Select: close", "Tap: go there   ▲: next place   ▼: clear   Map: close");
+            var keys = Says("Mouse or WASD: move   Wheel: zoom   Space: next place   Click or Enter: go there   Right-click or Shift: clear   M: close",
+                "Stick: move   A: next place   Y: go there   B: clear   Select: close", "Tap: go there   Pinch: zoom   Drag: slide the map   ▲: next place   ▼: clear   Map: close");
             Caption(keys, frame.yMax + unit * 0.3f, area.width, text);
             GUI.Label(new Rect(frame.x, frame.y - unit * 1.2f, frame.width, unit), game.Layout.District.Map.credit, Style(false, (int)(unit * 0.55f), TextAnchor.MiddleCenter));
         }

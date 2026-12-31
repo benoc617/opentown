@@ -49,6 +49,31 @@ namespace OpenTown
         /// Where a point in the town appears on this player's map, in screen pixels.
         public Vector2 MapScreenPoint(Vector3 world) => map.ScreenAt(world);
         /// Where this player's map draws another player's arrow.
+        /// How far the open map is zoomed in, and how far its middle has been slid from the town's. These belong to
+        /// the device showing the map, not to the host: a pinch is never sent anywhere.
+        /// What a mission in hand needs this player to keep: the fish market won't buy these.
+        public readonly HashSet<Item> Reserved = new();
+        public float MapZoom { get; private set; } = 1;
+        public Vector3 MapPan { get; private set; }
+        const float MostZoom = 6;
+
+        /// Pinching or the mouse wheel zooms the open map; one finger sliding moves it.
+        void ZoomMap()
+        {
+            if (!MapOpen)
+            {
+                (MapZoom, MapPan) = (1, default);
+                return;
+            }
+            var wheel = Uses == Device.Touch || UnityEngine.InputSystem.Mouse.current == null ? 0 : UnityEngine.InputSystem.Mouse.current.scroll.ReadValue().y;
+            MapZoom = Mathf.Clamp(MapZoom * TouchPad.Pinch * (1 + 0.15f * System.Math.Sign(wheel)), 1, MostZoom);
+            var span = Town.MapSpan / MapZoom;
+            var slid = Quaternion.Euler(0, Yaw, 0) * new Vector3(-TouchPad.Drag.x, 0, -TouchPad.Drag.y) * (span / Mathf.Max(1, MapFrame.height));
+            // The map never slides further than leaves the town's middle at its edge.
+            var room = (Town.MapSpan - span) / 2;
+            MapPan = Vector3.ClampMagnitude(MapPan + slid, room);
+        }
+
         public Vector3 MapMark(Player other) => map.Mark(other);
         public Vector3 MapMark(Vector3 point) => map.Mark(point);
 
@@ -266,7 +291,7 @@ namespace OpenTown
                 return;
             }
             // While a panel is open the touch buttons stand down, so a tap on a row isn't taken for one of them.
-            if (this == game.Mine) TouchPad.Modal = Panel != null;
+            if (this == game.Mine) (TouchPad.Modal, TouchPad.Mapping) = (Panel != null, MapOpen);
             var controls = Remote != null ? Remote.Take() : Controls.Read(Pad, this == game.Mine);
             Notice();
             if (TapsPrompt(controls)) controls.Interact = true;
@@ -545,6 +570,7 @@ namespace OpenTown
                 distance = hit.distance;
             View.transform.position = target + back * distance;
             View.transform.LookAt(target);
+            if (this == game.Mine) ZoomMap();
             if (Remote == null) map.Refresh();
         }
 

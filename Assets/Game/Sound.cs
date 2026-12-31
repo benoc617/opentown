@@ -126,10 +126,11 @@ namespace OpenTown
 
         static AudioClip Compose(Sfx sound)
         {
-            var hiss = Noise(sound is Sfx.Splash or Sfx.Crash ? 0.6f : 0.15f);
+            var hiss = Noise(sound is Sfx.Splash or Sfx.Crash ? 0.6f : sound == Sfx.Step ? 0.04f : 0.15f);
             return sound switch
             {
-                Sfx.Step => Make("Step", 0.08f, t => hiss() * 2.2f * Mathf.Exp(-t * 60)),
+                // A soft thud: a low note that dies fast under a little dull scuff. Bright noise alone is a snare drum.
+                Sfx.Step => Make("Step", 0.12f, t => (Ping(t, 0, 150, 34) * 0.8f + hiss() * 3 * Mathf.Exp(-t * 50)) * (1 - Mathf.Exp(-t * 500))),
                 Sfx.Cash => Make("Cash", 0.4f, t => 0.5f * (Ping(t, 0, 1318, 12) + Ping(t, 0.09f, 1760, 10))),
                 Sfx.Coins => Make("Coins", 0.45f, t => 0.4f * (Ping(t, 0, 880, 14) + Ping(t, 0.08f, 1175, 14) + Ping(t, 0.16f, 1568, 10))),
                 Sfx.Door => Make("Door", 0.4f, t => hiss() * 1.4f * Mathf.Sin(Mathf.PI * t / 0.4f)),

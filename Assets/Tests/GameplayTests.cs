@@ -239,7 +239,7 @@ namespace OpenTown.Tests
             Assert.That((player.Vehicle, player.Tumbling), Is.EqualTo(((Vehicle)null, true)));
             yield return new WaitForSeconds(5);
             Assert.That((player.Tumbling, player.transform.position.y < 0.3f, helicopter.Airborne, helicopter.transform.position.y < 0.5f),
-                Is.EqualTo((false, true, false, true)));
+                Is.EqualTo((false, true, false, true)), $"helicopter at {helicopter.transform.position:0.0}, moving {helicopter.Velocity:0.0}, last hit {helicopter.LastCrash}");
             Assert.That(player.Health, Is.InRange(30, 80), "the fall hurts without knocking the player out");
         }
 
@@ -691,8 +691,9 @@ namespace OpenTown.Tests
                 BeginTouch(finger, at, queueEventOnly: true);
                 yield return null;
                 if (to is { } slid) MoveTouch(finger, slid, queueEventOnly: true);
-                yield return new WaitForSeconds(to == null ? 0 : 0.4f);
+                yield return new WaitForSeconds(to == null ? 0 : 0.3f);
                 EndTouch(finger, to ?? at, queueEventOnly: true);
+                yield return null;
                 yield return null;
             }
             yield return Touch(1, TouchPad.Area(TouchPad.Button.Map).center);
@@ -703,13 +704,30 @@ namespace OpenTown.Tests
             var first = (player.MapOpen, Vector3.Distance(player.Destination ?? default, store) < 4);
             yield return Touch(3, player.MapScreenPoint(market));
             var second = (player.MapOpen, Vector3.Distance(player.Destination ?? default, market) < 4);
-            // A thumb dragged where the stick would be moves nothing; the Map button puts the map away.
-            var cursor = player.MapCursor;
-            var thumb = new Vector2(Screen.width * 0.08f, Screen.height * 0.12f);
-            yield return Touch(4, thumb, thumb + Vector2.up * TouchPad.StickRadius);
-            var held = Vector3.Distance(player.MapCursor, player.MapPoint(thumb) ?? cursor) < 1 || player.MapCursor == cursor;
-            yield return Touch(5, TouchPad.Area(TouchPad.Button.Map).center);
-            Assert.That((first, second, held, player.MapOpen), Is.EqualTo(((true, true), (true, true), true, false)));
+
+            // Two fingers spreading zoom in, and choose nothing; one finger sliding then moves the map, and chooses nothing.
+            var middle = new Vector2(Screen.width * 0.5f, Screen.height * 0.45f);
+            var apart = Vector2.right * Screen.height * 0.08f;
+            BeginTouch(4, middle - apart, queueEventOnly: true);
+            yield return null;
+            BeginTouch(5, middle + apart, queueEventOnly: true);
+            yield return null;
+            MoveTouch(5, middle + apart * 3, queueEventOnly: true);
+            yield return null;
+            EndTouch(5, middle + apart * 3, queueEventOnly: true);
+            yield return null;
+            EndTouch(4, middle - apart, queueEventOnly: true);
+            yield return null;
+            yield return null;
+            var zoomed = (player.MapZoom > 1.5f, player.MapPan == Vector3.zero);
+            yield return Touch(6, middle, middle + Vector2.up * Screen.height * 0.1f);
+            var slid = (player.MapPan.magnitude > 5, Vector3.Distance(player.Destination ?? default, market) < 4);
+            // Zoomed and slid, a touch still chooses the place under the finger; the Map button puts the map away, as it was.
+            yield return Touch(7, player.MapScreenPoint(store));
+            var third = Vector3.Distance(player.Destination ?? default, store) < 4;
+            yield return Touch(8, TouchPad.Area(TouchPad.Button.Map).center);
+            var shut = (player.MapOpen, player.MapZoom);
+            Assert.That((first, second, zoomed, slid, third, shut), Is.EqualTo(((true, true), (true, true), (true, true), (true, true), true, (false, 1f))));
         }
 
         [UnityTest]

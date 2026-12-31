@@ -239,6 +239,7 @@ namespace OpenTown
             // A cut to somewhere else (waking at home, the subway) is a cut, not a swoop across the town.
             if (Vector3.Distance(viewFrom, viewPlace) > 30) along = 1;
             View.transform.SetPositionAndRotation(Vector3.Lerp(viewFrom, viewPlace, along), Quaternion.Slerp(viewTurnFrom, viewTurn, along));
+            ZoomMap();
             map.Refresh();
         }
     }

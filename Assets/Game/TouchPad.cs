@@ -29,6 +29,16 @@ namespace OpenTown
         public static Vector2? Tap { get; private set; }
         /// Where the stick's thumb first landed, while it is down.
         public static Vector2? StickOrigin { get; private set; }
+        /// Set while the map is open: the map is dragged and pinched, so a tap on it counts only when a finger
+        /// comes up again without having moved.
+        public static bool Mapping;
+        /// How much two fingers away from the buttons have spread this frame: over 1 apart, under 1 together.
+        public static float Pinch { get; private set; } = 1;
+        /// How far one finger away from the buttons has slid this frame, in pixels.
+        public static Vector2 Drag { get; private set; }
+
+        /// Each finger away from the buttons: where and when it came down, and whether it has since done more than tap.
+        static readonly Dictionary<int, (Vector2 start, float at, bool strayed)> loose = new();
 
         static readonly Dictionary<int, int> roles = new();
         static readonly bool[] held = new bool[8], pressed = new bool[8];
@@ -69,7 +79,8 @@ namespace OpenTown
             if (screen == null) return Active = Touching = false;
             if (frame == Time.frameCount) return true;
             frame = Time.frameCount;
-            (Move, Look, Tap, StickOrigin) = (default, default, null, null);
+            (Move, Look, Tap, StickOrigin, Pinch, Drag) = (default, default, null, null, 1, default);
+            var fingers = new List<(int id, Vector2 at, Vector2 slid)>();
             System.Array.Clear(held, 0, held.Length);
             System.Array.Clear(pressed, 0, pressed.Length);
 
@@ -87,12 +98,33 @@ namespace OpenTown
                 if (landed) roles[id] = RoleAt(start);
                 var role = roles[id];
                 if (role >= 0) (held[role], pressed[role]) = (true, pressed[role] || landed);
-                else if (landed) Tap = start;
+                else if (landed && !Mapping) Tap = start;
+                if (role < 0)
+                {
+                    if (landed) loose[id] = (start, Time.unscaledTime, false);
+                    fingers.Add((id, at, touch.delta.ReadValue()));
+                    if (loose.TryGetValue(id, out var finger) && (at - start).magnitude > Unit * 0.6f) loose[id] = (finger.start, finger.at, true);
+                }
                 if (role == Stick) (Move, StickOrigin) = (Vector2.ClampMagnitude((at - start) / StickRadius, 1), start);
                 if (role == View) Look += touch.delta.ReadValue() * (LookTurn / Screen.height);
             }
+            if (fingers.Count == 1) Drag = fingers[0].slid;
+            if (fingers.Count >= 2)
+            {
+                var (one, other) = (fingers[0], fingers[1]);
+                var before = ((one.at - one.slid) - (other.at - other.slid)).magnitude;
+                if (before > 1) Pinch = (one.at - other.at).magnitude / before;
+                // Two fingers are a pinch, however little they moved: neither is a tap when it lifts.
+                foreach (var id in new[] { one.id, other.id })
+                    if (loose.TryGetValue(id, out var finger)) loose[id] = (finger.start, finger.at, true);
+            }
             foreach (var id in new List<int>(roles.Keys))
-                if (!live.Contains(id)) roles.Remove(id);
+            {
+                if (live.Contains(id)) continue;
+                if (Mapping && loose.TryGetValue(id, out var lifted) && !lifted.strayed && Time.unscaledTime - lifted.at < 0.6f) Tap = lifted.start;
+                roles.Remove(id);
+                loose.Remove(id);
+            }
             Touching = live.Count > 0;
             return true;
         }

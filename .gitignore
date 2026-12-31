@@ -40,3 +40,7 @@ test-results.xml
 
 # Left by the test runner while a run is going
 /Assets/InitTestScene*
+
+# Written by each build (Assets/Editor/Stamp.cs): which commit it was made from.
+/Assets/Game/Resources/Stamp.txt
+/Assets/Game/Resources/Stamp.txt.meta

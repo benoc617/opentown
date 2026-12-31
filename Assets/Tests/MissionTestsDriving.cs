@@ -31,26 +31,31 @@ namespace OpenTown.Tests
             player.Finished.AddRange(missions.All.Select(mission => mission.Id));
             yield return null;
 
-            // The big catch: a pole is lent, and losing a prize fish on the way to market loses the job.
+            // The big catch: a pole is lent, the fish come in any order, and the market won't buy a prize meanwhile.
+            var cash = player.Cash;
             missions.Take(player, Named("bigcatch"));
-            foreach (var prize in new[] { Item.Tuna, Item.Pike, Item.Catfish })
+            yield return Moment();
+            var pole = player.Pack.Has(Item.FishingPole);
+            foreach (var prize in new[] { Item.Catfish, Item.Tuna })
             {
                 player.Pack.Add(prize);
                 yield return Moment();
             }
-            Assert.That((player.Pack.Has(Item.FishingPole), player.Destination), Is.EqualTo((true, (Vector3?)market)));
-            player.Pack.Spend(Item.Tuna);
-            yield return Moment();
-            Assert.That((missions.Current(player), player.Message), Is.EqualTo(((Mission)null, "Mission failed: one of the prize fish is gone")));
-
-            var cash = player.Cash;
-            player.Pack.Add(Item.Tuna);
-            missions.Take(player, Named("bigcatch"));
-            yield return Moment();
+            // With two of the three and a plain fish, only the plain fish can be sold, and going there finishes nothing.
+            player.Pack.Add(Item.Fish);
             player.Teleport(market, 0);
             yield return Moment();
-            Assert.That((missions.Current(player), player.Cash - cash, player.Pack.Has(Item.Tuna) || player.Pack.Has(Item.Pike) || player.Pack.Has(Item.Catfish)),
-                Is.EqualTo(((Mission)null, 1000, false)));
+            var (offered, stillOn) = (FishMarket.Haul(player), missions.Current(player)?.Id);
+            yield return Tap(keys.enterKey);
+            yield return Moment();
+            var kept = (player.Pack.Has(Item.Tuna), player.Pack.Has(Item.Catfish), player.Pack.Has(Item.Fish), player.Cash - cash);
+            // The marker goes to the river, the one water still owing its prize; with the pike, the market pays out.
+            yield return new WaitForSeconds(2.2f);
+            var toRiver = game.Layout.Sea.Areas.Any(area => area.Water == 1 && area.Center == player.Destination);
+            player.Pack.Add(Item.Pike);
+            yield return Moment();
+            Assert.That((pole, offered, stillOn, kept, toRiver, missions.Current(player), player.Cash - cash, player.Reserved.Count, player.Pack.Has(Item.Tuna) || player.Pack.Has(Item.Pike) || player.Pack.Has(Item.Catfish)),
+                Is.EqualTo((true, (1, 20), "bigcatch", (true, true, false, 20), true, (Mission)null, 1020, 0, false)));
 
             // Fire drill: nine balloons and a red engine in the near lane outside the station, all taken back if given up.
             missions.Take(player, Named("firedrill"));

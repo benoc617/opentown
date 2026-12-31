@@ -180,8 +180,8 @@ namespace OpenTown
         public void Refresh()
         {
             var full = player.MapOpen;
-            var span = full ? Town.MapSpan : MiniSpan;
-            var centre = full ? Town.Center : Vector3.ProjectOnPlane(player.transform.position, Vector3.up);
+            var span = full ? Town.MapSpan / player.MapZoom : MiniSpan;
+            var centre = full ? Town.Center + player.MapPan : Vector3.ProjectOnPlane(player.transform.position, Vector3.up);
             camera.pixelRect = player.MapFrame;
             camera.orthographicSize = span / 2;
             camera.transform.SetPositionAndRotation(centre + Vector3.up * CameraHeight, Quaternion.Euler(90, player.Yaw, 0));
