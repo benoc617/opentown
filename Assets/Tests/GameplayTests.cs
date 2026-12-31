@@ -784,6 +784,51 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
+        public IEnumerator ACarTurnsLessSharplyTheFasterItGoes()
+        {
+            var car = Parked(VehicleKind.Car);
+            var rates = new List<float>();
+            foreach (var seconds in new[] { 0.6f, 2.2f })
+            {
+                car.Place(openRoad, 90);
+                yield return Board(car);
+                yield return Hold(keys.wKey, seconds);
+                // Full lock for a moment, the throttle still down.
+                var (before, speed) = (car.transform.eulerAngles.y, car.Speed);
+                Press(keys.dKey, queueEventOnly: true);
+                yield return new WaitForSeconds(0.25f);
+                rates.Add(Mathf.DeltaAngle(before, car.transform.eulerAngles.y) / 0.25f * Mathf.Deg2Rad * speed);
+                Release(keys.dKey, queueEventOnly: true);
+                Release(keys.wKey, queueEventOnly: true);
+                yield return Hold(keys.spaceKey, 2.5f);
+                yield return Tap(keys.enterKey);
+                yield return null;
+            }
+            // Slow, it turns as fast as its steering goes; flat out, only as hard as its tyres can throw it sideways.
+            var spec = VehicleSpecs.Of(VehicleKind.Car);
+            Assert.That((rates[0] > 6, rates[1] < Vehicle.Cornering * 1.15f, rates[1] > Vehicle.Cornering * 0.7f, spec.Turning * Mathf.Deg2Rad * spec.TopSpeed > Vehicle.Cornering * 1.5f),
+                Is.EqualTo((true, true, true, true)), $"sideways pull slow {rates[0]:0.0}, fast {rates[1]:0.0} m/s2");
+        }
+
+        [UnityTest]
+        public IEnumerator AGarageSetsItsVehicleSquareWhenTheDoorComesDown()
+        {
+            var player = game.Players[0];
+            var home = player.Home;
+            var car = Parked(VehicleKind.Car);
+            // Left askew and off its mark, nose inward, with the owner standing in the doorway.
+            player.Teleport(home.Driveway, 0);
+            car.Place(home.Garage + Quaternion.Euler(0, home.Yaw, 0) * new Vector3(0.9f, 0, -0.6f), home.Yaw + 180 - 25);
+            yield return new WaitForSeconds(0.6f);
+            var (open, askew) = (home.GarageDoor.Open, Vector3.Distance(car.transform.position, home.Garage) > 0.8f);
+            player.Teleport(openRoad, 0);
+            yield return new WaitForSeconds(1);
+            var off = Vector3.ProjectOnPlane(car.transform.position - home.Garage, Vector3.up).magnitude;
+            Assert.That((open, askew, home.GarageDoor.Shut, off < 0.15f, Mathf.Round(Mathf.Abs(Mathf.DeltaAngle(car.transform.eulerAngles.y, home.Yaw))), car.Owner),
+                Is.EqualTo((true, true, true, true, 180f, player)));
+        }
+
+        [UnityTest]
         public IEnumerator ABalloonBurstsOnAVehicleInItsWay()
         {
             var player = game.Players[0];

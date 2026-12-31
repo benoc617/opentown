@@ -49,6 +49,8 @@ namespace OpenTown
         const float ClimbRate = 8, SinkLimit = -10, FloodRate = 25;
         /// A vehicle can come down on its wheels this fast, off a hump or a kerb, without it counting as a crash.
         const float LandingSpeed = 12;
+        /// The hardest a ground vehicle or boat can be thrown sideways in a turn, in metres a second squared.
+        public const float Cornering = 28;
         const float StrikeSpeed = 4, StrikeReach = 0.6f, StrikeDamage = 2.5f, CrashSpeed = 5, CrashDamage = 3, RiderDamage = 4;
         const int Scenery = ~(1 << Build.ActorLayer);
 
@@ -301,7 +303,11 @@ namespace OpenTown
                 Speed = Mathf.Clamp(Speed, -top * 0.35f, limit);
             }
 
-            heading += input.Move.x * Turning * Mathf.Lerp(RoughSteering, 1, Grip) * steering * step;
+            // Past the speed where full lock would throw it sideways harder than its tyres hold, it turns only as
+            // fast as they allow: the wheel that parks a car neatly would otherwise spin it at speed.
+            var turn = Turning * Mathf.Lerp(RoughSteering, 1, Grip);
+            if (!Flies) turn = Mathf.Min(turn, Cornering * (Turning / Spec.Turning) / Mathf.Max(1, Mathf.Abs(Speed)) * Mathf.Rad2Deg);
+            heading += input.Move.x * turn * steering * step;
             var rotation = Quaternion.Euler(0, heading, 0);
             body.MoveRotation(rotation);
             body.angularVelocity = Vector3.zero;

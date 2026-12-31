@@ -605,6 +605,13 @@ namespace OpenTown
                 }
             }
 
+            foreach (var home in Layout.Homes)
+            {
+                // Once, each time the garage door comes down: whatever was left inside is set square in its bay.
+                if (!home.GarageDoor.Shut) parked.Remove(home);
+                else if (parked.Add(home)) Straighten(home);
+            }
+
             // The auto shop mends any owned vehicle that is brought in, and tells its owner.
             foreach (var vehicle in Vehicles)
             {
@@ -660,6 +667,22 @@ namespace OpenTown
             var vehicle = Vehicle.Spawn(this, kind, place, home.Yaw + (berth == Berth.Stand ? 90 : 0));
             vehicle.Owner = owner;
             vehicle.Restore(saved);
+        }
+
+        readonly HashSet<Home> parked = new();
+
+        /// Lines up what stands in a home's garage, each in the bay nearest it, nose the way it was left.
+        void Straighten(Home home)
+        {
+            var bays = home.GarageSpots.ToList();
+            foreach (var vehicle in Vehicles.Where(v => v.Driver == null && BerthFor(v.Kind) == Berth.Garage && home.InGarage(v.transform.position)).ToList())
+            {
+                if (bays.Count == 0) break;
+                var bay = bays.OrderBy(spot => Vector3.Distance(spot, vehicle.transform.position)).First();
+                bays.Remove(bay);
+                var reversed = Mathf.Abs(Mathf.DeltaAngle(vehicle.transform.eulerAngles.y, home.Yaw)) > 90;
+                vehicle.Place(bay, home.Yaw + (reversed ? 180 : 0));
+            }
         }
 
         int Count(bool riding) => Townspeople.Count(n => n.Riding == riding);

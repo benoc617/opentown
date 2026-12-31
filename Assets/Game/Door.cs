@@ -6,6 +6,7 @@ namespace OpenTown
     public class Door : MonoBehaviour
     {
         public bool Open => openness > 0.9f;
+        public bool Shut => openness <= 0;
 
         Game game;
         int? owner;
