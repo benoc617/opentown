@@ -10,22 +10,35 @@ Ideas parked for later, roughly in the order they came up.
 5. More to buy for the home, and a use for the TV (the couch can be sat on; the TV is decoration so far).
 6. More jobs still (taxi, parcel and pizza rounds, and three counter shifts exist), and sizes of fish (there are six kinds).
 7. A richer inventory screen, with pictures of the items; it is a list for now.
-8. Missions with a story, further: the notice board has six and the Chief two (the spy heist). Still wanted: characters with something to say, chains with choices, co-op missions, a guard or alarm in the museum, a maze that changes, and the diamond vanishing from its case once taken.
-9. More toys (a foam bat, zapper and water balloons exist); show bolts and balloons to joined players.
+8. Missions with a story, further: the notice board has fourteen and the Chief two (the spy heist). None has been played through by hand since the last eight were added: time limits and rewards want tuning. Still wanted: characters with something to say, chains with choices, co-op missions, a guard or alarm in the museum, a maze that changes, and the diamond vanishing from its case once taken.
+9. More toys (a foam bat, zapper and water balloons exist); show bolts and balloons to joined players (a mission's fires are shown already).
 10. Planes.
 11. Apple TV and Windows builds. (iPad runs on real devices.)
-12. Online play over the internet works: world servers with Game Center, a waiting room, in-game management, short links and sleeping when empty, deployed once on AWS. Still to do: try the waiting room, "Invite a friend" and tapped links on devices; a signed Mac build with Game Center; a map hash on joining; more players than homes; a budget alarm on the account.
+12. Online play over the internet works: world servers with Game Center, a waiting room, in-game management, short links and sleeping when empty, deployed once on AWS. Still to do: try the waiting room, "Invite a friend" and tapped links on devices; a signed Mac build with Game Center; a map hash on joining; more players than homes; a budget alarm on the account; reading a day of the wake function's request log to see what still gets past the edge filter.
 13. Music, and more sounds (horns, ambience, voices). Effects are synthesised in `Sound.cs`.
-14. Real art in place of the block models.
+14. Art, further. Lighting, surfaces, vehicles, planting, street furniture, people's faces and two landmarks are authored now (`docs/graphics.md`). Still plain: the walls of ordinary buildings (flat, with painted windows), interiors, and people, who are jointed parts and not skin. More landmarks, each from photographs of all four sides.
 15. A day and night cycle, and a clock.
 16. Old Town, further: something to do in the halls (they hold exhibits and benches), and interiors for the round, triangular and L-shaped buildings.
 
 17. Characters, further: face shapes; more hairstyles; naming saved outfits.
-18. A data-driven town and an OpenStreetMap import: Central Square and The Port as far as Broadway are in, with a subway. Next: Hampshire Street and the blocks beyond; bridges for Western Avenue and River Street; the remaining one-way streets; narrow shop interiors; a venue job; a train to see and ride; textured walls for the towers and homes; the same data model for the rest of the town. See `docs/cambridge-plan.md` and `docs/world-model.md`.
+18. A data-driven town and an OpenStreetMap import: Central Square and The Port as far as Broadway are in, with a subway. Next: Hampshire Street and the blocks beyond; the remaining one-way streets; narrow shop interiors; a venue job; a train to see and ride; textured walls for the towers and homes; the same data model for the rest of the town. See `docs/cambridge-plan.md` and `docs/world-model.md`.
 19. Saves that sync between devices (iCloud, Steam Cloud). They are local files for now.
+20. Predict a joined player's own vehicle on their device. Steering goes to the server and back before it is seen, so driving over the internet lags a little behind the controls.
+21. See-through water again. It was made opaque while chasing magenta water on the iPads; the real cause was a join destroying the new town's water materials, since fixed, so the rippled see-through material can come back once it has been seen to draw on an iPad.
+22. Tests that fail now and then on a busy machine, starting with the helicopter bail-out at four times speed. Split screen has not been looked at since the graphics upgrade.
+23. Play-test on devices what has only been tested by machine: the steering's feel, the map's pinch and taps from a joined device, the garage setting a vehicle square, the new footstep, and memory holding steady across joins.
 
 ## Done
 
+- A graphics upgrade: sun, sky and shadows, authored walls, roads and water, modelled vehicles, trees, street furniture, people with faces, City Hall and the fire station as themselves, and a quality switch.
+- Lamps, hydrants and bins that stop you, and kerbs to bump over.
+- A bar across the top with health, cash, and buttons for the backpack, map and menu; tidier touch buttons.
+- A map marker for each vehicle you own and have left somewhere; a map that stays open, zooms and slides by touch, and takes a tap where it was made on a joined device.
+- Twice the traffic, and steering that is calmer at every speed; a garage that sets a vehicle square when its door closes.
+- Eight more notice-board missions, all open once the tutorial is done; a taxi fare that falls with each crash.
+- Fixes found by playing in a world: vehicles shaking, sidewalks flickering, water turning magenta after a join, and memory growing with every town built.
+- The world server: answers junk requests at the edge of the network, logs each request to its wake function, and takes more wake calls at once.
+- A script that runs the tests in several editors at once, and a build stamp on the About page.
 - A toy shop with a foam bat, a zapper and water balloons.
 - A taxi service, parcel and pizza delivery rounds, a post office, and six kinds of fish.
 - A taxi, SUV, limousine, quad bike, go-kart and jet ski; footpaths round Old Town's plaza.
