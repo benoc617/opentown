@@ -156,8 +156,7 @@ namespace OpenTown
             var size = part.transform.localScale * 10;
             var tint = renderer.sharedMaterial.color;
             // Deeper and less see-through than the colour asked for, so the sky it mirrors doesn't bleach it.
-            // The walls' own material with the ripples laid on it. A see-through material with ripples has no
-            // shader in an iPad build and is drawn magenta there; this one is known to work, and is as glossy.
+            // The walls' own material with the ripples laid on it: opaque, glossy, and known to draw on an iPad.
             var water = new Material(Resources.Load<Material>("Art/Relief")) { color = new Color(tint.r * 0.45f, tint.g * 0.6f, tint.b * 0.68f), mainTextureScale = new Vector2(size.x, size.z) / 8 };
             water.SetTexture("_BaseMap", null);
             water.SetTexture("_BumpMap", Resources.Load<Material>("Art/Water").GetTexture("_BumpMap"));
@@ -167,6 +166,7 @@ namespace OpenTown
             return part;
         }
 
+        /// Water made since the last town's picture took charge of its own; the next picture takes these.
         public static readonly List<Material> Ripples = new();
 
         /// An opening in a wall: a stretch along it, between two heights, optionally filled with glass.

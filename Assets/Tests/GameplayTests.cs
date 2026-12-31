@@ -753,6 +753,19 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
+        public IEnumerator ATownStartedInPlaceOfAnotherKeepsItsOwnWater()
+        {
+            // As a join does it: the old town is told to go, and the new one is built before it has gone.
+            Object.Destroy(game.gameObject);
+            game = new GameObject("Game").AddComponent<Game>();
+            yield return null;
+            yield return null;
+            // A renderer left holding a destroyed material is drawn magenta.
+            var bare = Object.FindObjectsByType<Renderer>().Where(part => part.sharedMaterials.Any(material => material == null)).Select(part => part.name).Distinct();
+            Assert.That(string.Join(",", bare), Is.EqualTo(""));
+        }
+
+        [UnityTest]
         public IEnumerator ABalloonBurstsOnAVehicleInItsWay()
         {
             var player = game.Players[0];

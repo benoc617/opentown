@@ -242,7 +242,8 @@ namespace OpenTown
         /// The scene's own sun, or one made for a scene without.
         Light Sun()
         {
-            var found = FindObjectsByType<Light>().FirstOrDefault(light => light.type == LightType.Directional);
+            // Never the sun of the town this one replaces: that town, and its sun, are gone by the next frame.
+            var found = FindObjectsByType<Light>().FirstOrDefault(light => light.type == LightType.Directional && light.GetComponentInParent<Game>() == null);
             if (found != null) return found;
             var sun = Build.Group(transform, "Sun").gameObject.AddComponent<Light>();
             sun.type = LightType.Directional;

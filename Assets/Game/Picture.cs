@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -65,6 +66,7 @@ namespace OpenTown
         Material sky;
         VolumeProfile post;
         Cubemap surroundings;
+        readonly List<Material> ripples = new();
         (Detail, int, int)? applied;
 
         static readonly Color zenith = new(0.2f, 0.42f, 0.8f), horizon = new(0.70f, 0.80f, 0.90f), ground = new(0.34f, 0.32f, 0.28f);
@@ -76,6 +78,10 @@ namespace OpenTown
             var picture = new GameObject("Picture").AddComponent<Picture>();
             picture.transform.SetParent(game.transform, false);
             (picture.game, picture.sun) = (game, sun);
+            // This town's water becomes this picture's to move and, at the end, to destroy. Left in the shared
+            // list, it was destroyed by the picture of the town before, a frame after a join built this one.
+            picture.ripples.AddRange(Build.Ripples);
+            Build.Ripples.Clear();
             picture.Light();
             picture.Refresh();
             return picture;
@@ -180,8 +186,7 @@ namespace OpenTown
                 if (QualitySettings.renderPipeline == pipeline) QualitySettings.renderPipeline = own;
                 Destroy(pipeline);
             }
-            foreach (var water in Build.Ripples) Destroy(water);
-            Build.Ripples.Clear();
+            foreach (var water in ripples) Destroy(water);
             Destroy(sky);
             Destroy(post);
             Destroy(surroundings);
@@ -191,7 +196,7 @@ namespace OpenTown
         {
             Refresh();
             var drift = new Vector2(Time.time * 0.011f % 1, Time.time * 0.017f % 1);
-            foreach (var water in Build.Ripples) water.mainTextureOffset = drift;
+            foreach (var water in ripples) water.mainTextureOffset = drift;
         }
 
         void Refresh()
