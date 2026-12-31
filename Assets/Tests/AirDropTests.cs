@@ -67,7 +67,7 @@ namespace OpenTown.Tests
             }
             yield return null;
             Assert.That((given, places.Distinct().Count(), player.Cash - cash, game.Missions.Current(player), player.Pack.Count(Item.Parcel), game.Layout.Moving.GetComponentsInChildren<Scenery>().Length),
-                Is.EqualTo((5, 5, 1200, (Mission)null, 0, 0)));
+                Is.EqualTo((7, 5, 1200, (Mission)null, 0, 0)));
         }
 
         [UnityTest]
@@ -82,7 +82,7 @@ namespace OpenTown.Tests
 
             // Dropped wide: gone, and the same circle still waits.
             yield return DropsFrom(first + Vector3.right * 14);
-            Assert.That((player.Pack.Count(Item.Parcel), Circles().SequenceEqual(new[] { first }), player.Message), Is.EqualTo((4, true, "Missed! 4 parcels left")));
+            Assert.That((player.Pack.Count(Item.Parcel), Circles().SequenceEqual(new[] { first }), player.Message), Is.EqualTo((6, true, "Missed! 6 parcels left")));
 
             // A pad's trigger drops without flying the helicopter on.
             yield return HoversOver(first);
@@ -91,7 +91,7 @@ namespace OpenTown.Tests
             var (held, still) = (player.Pack.Count(Item.Parcel), Mathf.Abs(chopper.Speed) < 0.1f);
             Release(pad.rightTrigger, queueEventOnly: true);
             yield return new WaitForSeconds(2);
-            Assert.That((held, still, Circles().Length == 1 && Circles()[0] != first), Is.EqualTo((3, true, true)));
+            Assert.That((held, still, Circles().Length == 1 && Circles()[0] != first), Is.EqualTo((5, true, true)));
 
             // Let go on the move, a parcel carries the helicopter's speed.
             chopper.Place(openRoad + new Vector3(0, 40, -60), 0);
@@ -111,8 +111,8 @@ namespace OpenTown.Tests
             yield return new WaitForSeconds(3);
 
             var second = Circles()[0];
-            yield return DropsFrom(second + Vector3.right * 14);
-            yield return DropsFrom(second + Vector3.right * 14);
+            // Two to spare: with five gone and four circles still owed, the last parcels run out.
+            for (var wide = 0; wide < 4; wide++) yield return DropsFrom(second + Vector3.right * 14);
             yield return null;
             Assert.That((game.Missions.Current(player), player.Message, player.Cash - cash, player.Pack.Count(Item.Parcel), Circles().Length),
                 Is.EqualTo(((Mission)null, "Mission failed: out of parcels with drops still to make", 0, 0, 0)));

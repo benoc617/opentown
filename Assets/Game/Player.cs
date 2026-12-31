@@ -294,10 +294,11 @@ namespace OpenTown
             if (Panel != null || MapOpen || controls.Map) Interrupt();
             if (Panel != null)
             {
-                // In a vehicle the panel is the auto shop's: hold the brakes while it is open.
+                // In a vehicle the panel is the auto shop's: hold the brakes while it is open. For an aircraft
+                // that button climbs, so it is left to hover.
                 if (Riding)
                 {
-                    Vehicle.Input = new Controls { Jump = true };
+                    Vehicle.Input = new Controls { Jump = !Vehicle.Flies };
                     RideAlong();
                 }
                 RunPanel(controls);

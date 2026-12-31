@@ -426,7 +426,7 @@ namespace OpenTown
         }
 
         public const float DropRadius = 8;
-        public const int Parcels = 5;
+        public const int Parcels = 7;
 
         /// The second run of board missions, which lean on the subway, the roofs, the three waters and the traffic.
         List<Mission> More()
@@ -697,8 +697,8 @@ namespace OpenTown
                 },
                 new()
                 {
-                    Id = "airmail", Title = "Air mail", Reward = 1200, Limit = 360, Pitch = "Five parcels won't go through any door. Collect them from a roof and drop each on its mark from a helicopter.",
-                    Refuse = player => RoomFor(player, Parcels, "five parcels"),
+                    Id = "airmail", Title = "Air mail", Reward = 1200, Limit = 360, Pitch = "Some parcels won't go through any door. Collect seven from a roof and drop one on each of five marks from a helicopter.",
+                    Refuse = player => RoomFor(player, Parcels, "seven parcels"),
                     Steps = (town, _) =>
                     {
                         var pad = Town.ParkCenter + new Vector3(12, 0, -16);
@@ -710,7 +710,7 @@ namespace OpenTown
                         var (left, falling) = (0, false);
                         string Wrecked(Player _) => chopper != null && !chopper.Operable ? "the helicopter is wrecked" : null;
 
-                        Step Drop(string where, Vector3 at)
+                        Step Drop(string where, Vector3 at, bool last = false)
                         {
                             GameObject zone = null;
                             var made = false;
@@ -739,6 +739,8 @@ namespace OpenTown
                             {
                                 step.Text = Words(player);
                                 if (made) Destroy(zone);
+                                // The spares go back with the job done.
+                                while (made && last && left > 0 && player.Pack.Spend(Item.Parcel)) left--;
                                 return made;
                             };
                             step.Failed = player => Wrecked(player) ?? (!made && !falling && (left == 0 || !player.Pack.Has(Item.Parcel)) ? "out of parcels with drops still to make" : null);
@@ -759,13 +761,13 @@ namespace OpenTown
                             },
                             new()
                             {
-                                Text = "Fly to the roof marked and set down on it to collect the five parcels.", Marker = tower.Center, Failed = Wrecked,
+                                Text = "Fly to the roof marked and set down on it to collect the seven parcels: five to deliver and two to spare.", Marker = tower.Center, Failed = Wrecked,
                                 Done = player =>
                                 {
                                     if (player.Vehicle != chopper || chopper.Airborne || Mathf.Abs(chopper.Speed) >= 1 || Vector3.Distance(chopper.transform.position, roof) >= 9) return false;
                                     if (!player.Pack.Add(Item.Parcel, Parcels))
                                     {
-                                        player.Say("Make room in your backpack for five parcels");
+                                        player.Say("Make room in your backpack for seven parcels");
                                         return false;
                                     }
                                     left = Parcels;
@@ -777,7 +779,7 @@ namespace OpenTown
                             // Clear of the fountain in the middle.
                             Drop("in the park", Town.ParkCenter + new Vector3(10, 0, 10)),
                             Drop("on the west bank", new Vector3(-262, 0, 60)),
-                            Drop("north of Old Town", new Vector3(0, 0, 400)),
+                            Drop("north of Old Town", new Vector3(0, 0, 400), last: true),
                         };
                     },
                 },
