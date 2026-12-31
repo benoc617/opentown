@@ -529,6 +529,12 @@ namespace OpenTown
 
         void Ride(Controls controls)
         {
+            // While there is something to let go, a pad's triggers drop it and stop being the throttle.
+            if (game.Missions.Release(this) is { } release)
+            {
+                if (controls.UseLeft || controls.UseRight) release();
+                controls.Throttle = 0;
+            }
             Vehicle.Input = controls;
             PromptActs = true;
             RideAlong();
