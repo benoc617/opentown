@@ -19,7 +19,7 @@ photograph, not quoted.
 | Post Office | photo (many) | text | photo (sliver), text | text | aerial | high front, medium elsewhere |
 | Central Square Building | partial (ground floor) | photo | none | photo | aerial | medium-high |
 | Central Plaza | photo | photo (this is the left face, see section) | photo | photo, distant; which face is uncertain | aerial | high for the tower |
-| Saint Mary | photo, clear (owner's) | photo, clear (owner's), one side | assumed to match | none | aerial | medium-high for front and one side |
+| Saint Mary | photo, clear (owner's) | photo, clear (owner's) | photo, soft (owner's) | none | aerial | medium-high |
 | Saint Paul AME | photo, clear (owner's) | none | photo, clear (owner's) | none | aerial | medium for the street fronts |
 | Margaret Fuller House | photo, text | photo | none | text | aerial, photo | high front |
 
@@ -235,8 +235,8 @@ first to show the building whole, and settles most of what was missing):
   centre, each with two or three set-offs; the corner ones rise almost to the eaves.
 - **Entrance:** as described above: a gabled porch standing forward with a carved panel and a small cross on
   its apex, a deep pointed doorway, and a **broad flight of pale granite steps with iron handrails** across the
-  front. In this picture the **doors are varnished wood, golden brown**, not blue-green: the two pictures
-  differ, so the doors have been refinished or repainted at some time. Either is defensible; wood is the later.
+  front. In this picture the **doors are varnished wood, golden brown**, not blue-green: the pictures
+  differ. **The owner has said green**: see below.
 - **The long side (to the cross street):** the nave is **two-tiered**. A lower aisle wall in brick, with
   buttresses dividing it into bays and a pointed window in each; a **lean-to aisle roof** of slate above it;
   and above that a **clerestory clad in green copper**, a band of about **seven pointed-arched panels**, each
@@ -249,10 +249,29 @@ first to show the building whole, and settles most of what was missing):
 - **Colours:** deep red brick, brown stone trim, grey slate, **verdigris green copper** on every edge, flashing
   and the whole clerestory, pale grey granite steps.
 
-**Would be missed (revised):** the green copper clerestory along the side, the three tall lancets in the front
-gable, the stepped buttresses, the gilded cross.
+**From the owner's second picture** (the other long side, toward the church's parking area; smaller and softer
+than the first, taken at a wide angle, but it shows the side that was missing):
+- **It does not simply mirror the street side.** The copper **clerestory is there** on this side too, as a
+  band of pointed panels under the main roof, so the two-tiered nave is the same on both sides.
+- Near the front a **flight of pale steps with a solid parapet** climbs sideways along the wall to a **side
+  door with a green pointed head**, set at the height of the main floor. The first picture's side has a
+  gabled porch at ground level instead.
+- Further back a **low lean-to or gabled porch roofed in slate with green copper** stands against the aisle
+  wall, with a ramp or fenced walk in front of it.
+- The **rear wing** is plain from here: a cross gable in brick with one tall pointed window, a lower block
+  beyond it with its own slate roof, and a **tall square brick chimney** rising behind.
+- The **front gable** reads the same as in the first picture: three tall lancets, a small trio high up, the
+  cross on the apex, stepped buttresses with stone caps. **Here the doors look green**, which agrees with the
+  earlier web picture and not with the first of the owner's.
+- The ground on this side is **open paving** up to the wall: no planting, a railing along the steps.
 
-**Not found:** the other long side (assume it matches), and the rear.
+**Doors: model them GREEN** (the pale blue-green of the earlier pictures), on the owner's word, for the main
+doorway and the side doors alike. The varnished wood in the first of the owner's pictures is not to be used.
+
+**Would be missed (revised again):** the copper clerestory on both sides, the three tall lancets, the stepped
+buttresses, the gilded cross, the side stair on the parking side and the tall chimney behind.
+
+**Not found:** only the rear wall itself. Both long sides and the front are now covered.
 
 Sources:
 - https://cambridgeusa.org/listings/catholic-saint-mary-of-the-annunciation/ (entrance photograph)
@@ -353,7 +372,7 @@ Sources:
 ## Photographs worth taking
 
 In order of need:
-1. **Saint Mary:** the rear and the far long side; the front and the street side are covered by the owner's view.
+1. **Saint Mary:** only the rear wall; the front and both long sides are covered by the owner's two views.
 2. **Saint Paul:** the left side and rear; the street fronts are covered by the owner's corner view.
 3. **Central Square Building:** the avenue front to the parapet, and the crown.
 4. **Margaret Fuller House:** north side, rear, current colour.
