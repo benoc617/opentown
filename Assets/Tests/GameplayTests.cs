@@ -832,6 +832,29 @@ namespace OpenTown.Tests
                 Is.EqualTo((true, true, true, true, 180f, player)));
         }
 
+        [UnityTest, Category("Slow")]
+        public IEnumerator ReplacingTheTownLeavesNothingBehind()
+        {
+            static (int meshes, long megabytes) Held()
+            {
+                var meshes = Resources.FindObjectsOfTypeAll<Mesh>();
+                return (meshes.Length, meshes.Sum(mesh => UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(mesh)) >> 20);
+            }
+            var held = new List<(int meshes, long megabytes)>();
+            for (var town = 0; town < 3; town++)
+            {
+                // As a join does it: the old town is told to go, and the new one is built before it has gone.
+                Object.Destroy(game.gameObject);
+                game = new GameObject("Game").AddComponent<Game>();
+                for (var frame = 0; frame < 600 && !game.Tidied; frame++) yield return null;
+                yield return null;
+                held.Add(Held());
+            }
+            // The third town holds no more than the first did: the meshes a town is built from are freed, as is the town before.
+            Assert.That((game.Tidied, held[2].meshes <= held[0].meshes + 20, held[2].megabytes <= held[0].megabytes + 10, held[0].megabytes < 300), Is.EqualTo((true, true, true, true)),
+                string.Join("  ", held.Select(one => $"{one.meshes} meshes, {one.megabytes} MB")));
+        }
+
         [UnityTest]
         public IEnumerator ABalloonBurstsOnAVehicleInItsWay()
         {

@@ -270,6 +270,21 @@ namespace OpenTown
         /// Whether the player at a keyboard or controller has asked to stop joining.
         static bool Leaving() => UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame == true || UnityEngine.InputSystem.Gamepad.current?.buttonEast.wasPressedThisFrame == true;
 
+        /// Lets go of what building the town left behind. Thousands of meshes are made and then merged, and
+        /// nothing frees the originals without a change of scene, which this game never has: each new town,
+        /// and so each join, would otherwise leave a quarter of a gigabyte behind for good.
+        System.Collections.IEnumerator Start()
+        {
+            // By now the town this one replaced has gone too.
+            yield return null;
+            yield return null;
+            yield return Resources.UnloadUnusedAssets();
+            Tidied = true;
+        }
+
+        /// True once the leftovers of building this town have been freed.
+        public bool Tidied { get; private set; }
+
         void OnDestroy() => Net?.Close();
 
         /// Leaves this town to play in the one at that address, taking the first player's character along.
