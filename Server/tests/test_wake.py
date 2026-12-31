@@ -378,6 +378,38 @@ class Template(unittest.TestCase):
         self.assertLessEqual(len(template.encode()), 51200)
         self.assertIn("Command: [CMD, vworld, health, --ready]", template)
 
+    def test_the_edge_filter_passes_what_the_function_serves_and_nothing_else(self):
+        import re
+        import shutil
+        import subprocess
+
+        with open(os.path.join(ECS_FILES, "stack.yaml"), encoding="utf-8") as file:
+            template = file.read()
+        code = re.search(r"^      FunctionCode: '(.*)'$", template, re.M).group(1)
+        # The filter and the function must agree on the paths, and the pattern must reach CloudFront unescaped.
+        self.assertIn(f'u=="{wake.ASSOCIATION}"', code)
+        self.assertIn(r"/^\/j\/[\w%-]{12,40}$/", code)
+        self.assertIn("FunctionARN: !GetAtt Filter.FunctionMetadata.FunctionARN", template)
+        if not shutil.which("node"):
+            self.skipTest("node is not installed: the filter's code was not run")
+        cases = [
+            ("POST", "/w", True), ("GET", wake.ASSOCIATION, True), ("HEAD", wake.ASSOCIATION, True),
+            ("GET", "/j/ABCD-EFGH-JKLM", True), ("HEAD", "/j/ABCD-EFGH-JKLM", True), ("GET", "/j/abcd%2Defgh%2Djklm", True),
+            ("GET", "/w", False), ("POST", "/w/", False), ("PUT", "/w", False), ("POST", "/j/ABCD-EFGH-JKLM", False),
+            ("GET", "/", False), ("GET", "/.env", False), ("GET", "/wp-login.php", False), ("GET", "/j/", False),
+            ("GET", "/j/SHORT", False), ("GET", "/j/ABCD-EFGH-JKLM/more", False), ("GET", "/j/" + "A" * 41, False),
+            ("GET", "/.well-known/security.txt", False), ("DELETE", wake.ASSOCIATION, False),
+        ]
+        script = code + ";console.log(JSON.stringify(" + json.dumps([[m, u] for m, u, _ in cases]) + \
+            ".map(function(c){var r={method:c[0],uri:c[1]};var out=handler({request:r});return out===r?true:out.statusCode})))"
+        said = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout)
+        self.assertEqual(said, [True if passes else 404 for _, _, passes in cases])
+        # And every one it passes is something the function itself answers by the domain.
+        waker = wake.Waker(None, None, None, {"DOMAIN": "play.example.com", "APPLE_APP_IDS": "TEAM.app"})
+        for method, path, passes in cases:
+            if passes and method != "POST":
+                self.assertEqual(waker.web(method, path)["statusCode"], 200, path)
+
     def part(self, start, end):
         with open(os.path.join(ECS_FILES, "stack.yaml"), encoding="utf-8") as file:
             return file.read().split(start)[1].split(end)[0]

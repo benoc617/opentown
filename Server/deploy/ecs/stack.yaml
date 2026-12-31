@@ -1,10 +1,10 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: One OpenTown world on Fargate, its data on EFS; always on behind a load balancer, or woken on demand.
-# W1030: the empty defaults of the admin parameters are only read when the pages' load balancer is asked for.
+# W1030: the admin parameters' empty defaults are only read with the pages' load balancer.
 Metadata: { cfn-lint: { config: { ignore_checks: [W1030] } } }
 
 Parameters:
-  Architecture: { Type: String, Default: X86_64, AllowedValues: [X86_64, ARM64], Description: "Must match the image: ARM64 for one built with PLATFORM=linux/arm64 (cheaper on Fargate)" }
+  Architecture: { Type: String, Default: X86_64, AllowedValues: [X86_64, ARM64], Description: "Must match the image (ARM64 is cheaper)" }
   Mode:
     Type: String
     Default: always-on
@@ -17,9 +17,9 @@ Parameters:
     Type: Number
     Default: 2
     MinValue: 0
-    Description: "Wake function's reserved concurrency. 0 removes the only cap on a flood: only if the account's Lambda limit is tiny"
-  MaxAwakeHours: { Type: Number, Default: 12, MinValue: 0, Description: "On demand: stop after this long even with players, in case of a hang; 0 never. Whole hours" }
-  ExistingFileSystemId: { Type: String, Default: "", AllowedPattern: "^$|^fs-[0-9a-f]+$", Description: "Use this EFS file system (a kept world) instead of making one; runbook section 9" }
+    Description: "Wake function's reserved concurrency; 0 removes the cap on a flood"
+  MaxAwakeHours: { Type: Number, Default: 12, MinValue: 0, Description: "On demand: stop after this many hours even with players; 0 never" }
+  ExistingFileSystemId: { Type: String, Default: "", AllowedPattern: "^$|^fs-[0-9a-f]+$", Description: "Use this kept EFS file system, not a new one; runbook section 9" }
   DomainName:
     Type: String
     Default: ""
@@ -33,7 +33,7 @@ Parameters:
   Image: { Type: String, AllowedPattern: "^[a-z0-9.-]+/[a-z0-9._/-]+(:[A-Za-z0-9._-]+|@sha256:[0-9a-f]{64})$", Description: "ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/opentown-vworld:VERSION" }
   Repository: { Type: String, Default: opentown-vworld, Description: The ECR repository the image is in }
   WorldName: { Type: String, Default: My OpenTown world }
-  GameCenterBundleIds: { Type: String, Default: "", Description: "The game's bundle id (comma separated for several); empty turns Game Center sign-in off" }
+  GameCenterBundleIds: { Type: String, Default: "", Description: "The game's bundle ids, comma separated; empty turns Game Center off" }
   PlayerCidr: { Type: String, Default: 0.0.0.0/0, AllowedPattern: "^([0-9]{1,3}\\.){3}[0-9]{1,3}/([12]?[0-9]|3[0-2])$", Description: Who may reach the play port }
   DesiredCount: { Type: Number, Default: 1, AllowedValues: [0, 1], Description: One world is one task; 0 stops it }
   Cpu: { Type: String, Default: "2048", AllowedValues: ["512","1024","2048","4096"] }
@@ -52,8 +52,7 @@ Parameters:
     Description: Only while fetching a copy back; lets the copier read the bucket and write the world's disk
   S3BackupDays: { Type: Number, Default: 90, MinValue: 1, Description: How long copied backups are kept }
 
-  # The management pages behind a load balancer. Leave AdminCertificateArn empty to reach them
-  # only by port forwarding, which is recommended.
+  # The management pages' load balancer. Empty AdminCertificateArn: port forwarding only (recommended).
   AdminCertificateArn: { Type: String, Default: "", Description: ACM certificate for AdminDomain }
   AdminDomain: { Type: String, Default: "", Description: "For example admin.play.example.com" }
   AdminScheme: { Type: String, Default: internal, AllowedValues: [internal, internet-facing] }
@@ -75,16 +74,16 @@ Parameters:
 Rules:
   Memory512:
     RuleCondition: !Equals [!Ref Cpu, "512"]
-    Assertions: [{ Assert: !Contains [["1024","2048","3072","4096"], !Ref Memory], AssertDescription: "512 CPU takes 1024 to 4096 MB in steps of 1024" }]
+    Assertions: [{ Assert: !Contains [["1024","2048","3072","4096"], !Ref Memory], AssertDescription: "512 CPU: 1024 to 4096 MB by 1024" }]
   Memory1024:
     RuleCondition: !Equals [!Ref Cpu, "1024"]
-    Assertions: [{ Assert: !Contains [["2048","3072","4096","5120","6144","7168","8192"], !Ref Memory], AssertDescription: "1024 CPU takes 2048 to 8192 MB in steps of 1024" }]
+    Assertions: [{ Assert: !Contains [["2048","3072","4096","5120","6144","7168","8192"], !Ref Memory], AssertDescription: "1024 CPU: 2048 to 8192 MB by 1024" }]
   Memory2048:
     RuleCondition: !Equals [!Ref Cpu, "2048"]
-    Assertions: [{ Assert: !Contains [["4096","5120","6144","7168","8192","9216","10240","11264","12288","13312","14336","15360","16384"], !Ref Memory], AssertDescription: "2048 CPU takes 4096 to 16384 MB in steps of 1024" }]
+    Assertions: [{ Assert: !Contains [["4096","5120","6144","7168","8192","9216","10240","11264","12288","13312","14336","15360","16384"], !Ref Memory], AssertDescription: "2048 CPU: 4096 to 16384 MB by 1024" }]
   Memory4096:
     RuleCondition: !Equals [!Ref Cpu, "4096"]
-    Assertions: [{ Assert: !Contains [["8192","9216","10240","11264","12288","13312","14336","15360","16384","17408","18432","19456","20480","21504","22528","23552","24576","25600","26624","27648","28672","29696","30720"], !Ref Memory], AssertDescription: "4096 CPU takes 8192 to 30720 MB in steps of 1024" }]
+    Assertions: [{ Assert: !Contains [["8192","9216","10240","11264","12288","13312","14336","15360","16384","17408","18432","19456","20480","21504","22528","23552","24576","25600","26624","27648","28672","29696","30720"], !Ref Memory], AssertDescription: "4096 CPU: 8192 to 30720 MB by 1024" }]
   RestoreNeedsCopies:
     RuleCondition: !Equals [!Ref RestoreFromS3, "true"]
     Assertions: [{ Assert: !Equals [!Ref CopyBackupsToS3, "true"], AssertDescription: RestoreFromS3 needs CopyBackupsToS3 }]
@@ -144,7 +143,7 @@ Resources:
       Description: OpenTown world admin token
       GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
 
-  # ---- Network: internet -> NLB -> task -> EFS ----
+  # Network: internet -> NLB -> task -> EFS
 
   BalancerSecurity:
     Type: AWS::EC2::SecurityGroup
@@ -222,7 +221,7 @@ Resources:
       Port: 47600
       DefaultActions: [{ Type: forward, TargetGroupArn: !Ref Target }]
 
-  # ---- Management pages behind a load balancer with Cognito sign-in (optional) ----
+  # Management pages behind a load balancer with Cognito sign-in (optional)
 
   AdminSecurity:
     Type: AWS::EC2::SecurityGroup
@@ -287,7 +286,7 @@ Resources:
             SessionTimeout: "3600"
         - { Type: forward, Order: 2, TargetGroupArn: !Ref AdminTarget }
 
-  # ---- Storage. Kept when the stack is deleted: it is the world. ----
+  # Storage. Kept when the stack is deleted: it is the world
 
   Storage:
     Type: AWS::EFS::FileSystem
@@ -364,7 +363,7 @@ Resources:
             Resource: [!GetAtt Copies.Arn, !Sub "${Copies.Arn}/*"]
             Condition: { Bool: { "aws:SecureTransport": "false" } }
 
-  # ---- Roles ----
+  # Roles
 
   ExecutionRole:
     Type: AWS::IAM::Role
@@ -403,7 +402,7 @@ Resources:
             Action: "sts:AssumeRole"
             Condition: { StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId } }
 
-  # Apart from the role, because the file system's policy names the role and this names the file system.
+  # Apart from the role: the file system's policy names the role, and this names the file system.
   TaskPolicy:
     Type: AWS::IAM::Policy
     Properties:
@@ -432,7 +431,7 @@ Resources:
             - { Effect: Allow, Action: "s3:GetObject", Resource: !Sub "${Copies.Arn}/backups/*" }
             - !Ref AWS::NoValue
 
-  # ---- The world ----
+  # The world
 
   Cluster:
     Type: AWS::ECS::Cluster
@@ -454,7 +453,7 @@ Resources:
             FilesystemId: !If [NewStorage, !Ref Storage, !Ref ExistingFileSystemId]
             TransitEncryption: ENABLED
             AuthorizationConfig: { AccessPointId: !Ref AccessPoint, IAM: ENABLED }
-        # Scratch space on the task's own disk. The last two are what ECS Exec writes to.
+        # Scratch on the task's own disk; the last two are ECS Exec's.
         - Name: run
         - Name: tmp
         - Name: ssm-lib
@@ -498,7 +497,7 @@ Resources:
             - { SourceVolume: tmp, ContainerPath: /tmp }
             - { SourceVolume: ssm-lib, ContainerPath: /var/lib/amazon }
             - { SourceVolume: ssm-log, ContainerPath: /var/log/amazon }
-          # On demand the wake function reads this as "a join will be taken", so it asks for ready, and often.
+          # On demand the wake function takes this to mean a join will be accepted, and asks often.
           HealthCheck: !If
             - OnDemand
             - { Command: [CMD, vworld, health, --ready], Interval: 5, Timeout: 5, Retries: 1, StartPeriod: 180 }
@@ -563,7 +562,7 @@ Resources:
         DeploymentCircuitBreaker: { Enable: true, Rollback: true }
       NetworkConfiguration:
         AwsvpcConfiguration:
-          # A public address so the image can be pulled without a NAT gateway; inbound is still closed.
+          # A public address pulls the image without a NAT gateway; inbound stays closed.
           AssignPublicIp: ENABLED
           Subnets: [!Ref PublicSubnetA, !Ref PublicSubnetB]
           SecurityGroups: [!Ref TaskSecurity]
@@ -574,7 +573,7 @@ Resources:
       Tags:
         - !If [HasAdmin, { Key: admin-listener, Value: !Ref AdminListener }, !Ref AWS::NoValue]
 
-  # ---- On demand: the wake URL, which starts one standalone task when none is running ----
+  # On demand: the wake URL
 
   WakeKey:
     Type: AWS::SecretsManager::Secret
@@ -920,7 +919,7 @@ Resources:
     Condition: OnDemand
     Properties: { TargetFunctionArn: !GetAtt WakeFunction.Arn, AuthType: NONE }
 
-  # Public on purpose: the function checks the key itself. Not callable until the task can be run.
+  # Public on purpose: the function checks the key itself.
   WakeUrlPermission:
     Type: AWS::Lambda::Permission
     Condition: OnDemand
@@ -933,7 +932,7 @@ Resources:
     DependsOn: [Task, MountA, MountB, TaskPolicy, TaskToStorage]
     Properties: { FunctionName: !Ref WakeFunction, Action: "lambda:InvokeFunction", Principal: "*", InvokedViaFunctionUrl: true }
 
-  # ---- The domain: CloudFront in front of the wake function's URL, which stays public for long links ----
+  # The domain: CloudFront before the wake URL
 
   Certificate:
     Type: AWS::CertificateManager::Certificate
@@ -943,7 +942,7 @@ Resources:
       ValidationMethod: DNS
       DomainValidationOptions: [{ DomainName: !Ref DomainName, HostedZoneId: !Ref HostedZoneId }]
 
-  # No origin access control: it would sign over the Authorization header, and long links call the URL itself.
+  # No origin access control: it would sign over Authorization, and long links call the URL itself.
   Distribution:
     Type: AWS::CloudFront::Distribution
     Condition: HasDomain
@@ -965,11 +964,22 @@ Resources:
           TargetOriginId: wake
           ViewerProtocolPolicy: https-only
           AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
-          # AWS's managed policies: CachingDisabled, and AllViewerExceptHostHeader (Authorization, query and body go on).
+          # AWS managed: CachingDisabled, AllViewerExceptHostHeader (Authorization, query, body go on).
           CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
           OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+          FunctionAssociations: [{ EventType: viewer-request, FunctionARN: !GetAtt Filter.FunctionMetadata.FunctionARN }]
 
-  # Z2FDTNDATAQYW2 is the zone AWS gives every CloudFront alias.
+  # Junk is answered at the edge. Single quotes keep the backslashes.
+  Filter:
+    Type: AWS::CloudFront::Function
+    Condition: HasDomain
+    Properties:
+      Name: !Sub "${AWS::StackName}-filter"
+      AutoPublish: true
+      FunctionConfig: { Comment: "Only wake, join and Apple's file go on", Runtime: cloudfront-js-2.0 }
+      FunctionCode: 'function handler(e){var r=e.request,m=r.method,u=r.uri;return m=="POST"&&u=="/w"||(m=="GET"||m=="HEAD")&&(u=="/.well-known/apple-app-site-association"||/^\/j\/[\w%-]{12,40}$/.test(u))?r:{statusCode:404}}'
+
+  # Z2FDTNDATAQYW2: the zone of every CloudFront alias.
   DomainA:
     Type: AWS::Route53::RecordSet
     Condition: HasDomain

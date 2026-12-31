@@ -341,7 +341,7 @@ You need:
   template refuses elsewhere, so a stack in another region has to be rebuilt there, world and all);
 - a Route 53 hosted zone for the name, with the domain's registrar pointing at its name servers, and no
   `A` or `AAAA` record already at the name;
-- rights to make ACM certificates, CloudFront distributions and records in that zone;
+- rights to make ACM certificates, CloudFront distributions, CloudFront functions and records in that zone;
 - an image built from a version of the server that knows short links (sections 2 and 3). An older one
   goes on writing long links.
 
@@ -362,6 +362,13 @@ The stack waits while ACM validates the certificate: CloudFormation puts a `CNAM
 looks it up in public DNS. That usually takes minutes, sometimes half an hour or more. It never finishes if
 the registrar does not point at the zone, or a `CAA` record bars Amazon. CloudFront then takes several
 minutes more.
+
+A public domain is crawled and scanned from the day its certificate is issued. A small function at
+CloudFront's edge (`Filter` in the template) lets through only what the wake function serves (`POST /w`,
+`/j/<code>` and Apple's association file) and answers everything else 404 there, so junk never runs the wake
+function or uses up its concurrency. A request shaped like a real one still goes on and is refused by the
+function itself; its log has one `request` line for each. A new path served by the domain must be added to
+both `wake.py` and the filter: a server test runs the filter's code against both lists.
 
 3. If a task is running, stop it (below), so the next one gets the new settings. Get the outputs:
 
