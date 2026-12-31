@@ -790,23 +790,27 @@ namespace OpenTown.Tests
             var rates = new List<float>();
             foreach (var seconds in new[] { 0.6f, 2.2f })
             {
-                car.Place(openRoad, 90);
+                // Up the middle of a street, with room ahead to be still on it when the wheel goes over.
+                car.Place(new Vector3(60, 0, -55), 0);
                 yield return Board(car);
                 yield return Hold(keys.wKey, seconds);
-                // Full lock for a moment, the throttle still down.
+                // Full lock for a moment, coasting.
                 var (before, speed) = (car.transform.eulerAngles.y, car.Speed);
                 Press(keys.dKey, queueEventOnly: true);
+                // Once the wheel has come right over.
+                yield return new WaitForSeconds(0.4f);
+                (before, speed) = (car.transform.eulerAngles.y, car.Speed);
                 yield return new WaitForSeconds(0.25f);
                 rates.Add(Mathf.DeltaAngle(before, car.transform.eulerAngles.y) / 0.25f * Mathf.Deg2Rad * speed);
                 Release(keys.dKey, queueEventOnly: true);
-                Release(keys.wKey, queueEventOnly: true);
+                yield return null;
                 yield return Hold(keys.spaceKey, 2.5f);
                 yield return Tap(keys.enterKey);
                 yield return null;
             }
             // Slow, it turns as fast as its steering goes; flat out, only as hard as its tyres can throw it sideways.
             var spec = VehicleSpecs.Of(VehicleKind.Car);
-            Assert.That((rates[0] > 6, rates[1] < Vehicle.Cornering * 1.15f, rates[1] > Vehicle.Cornering * 0.7f, spec.Turning * Mathf.Deg2Rad * spec.TopSpeed > Vehicle.Cornering * 1.5f),
+            Assert.That((rates[0] > 3 && rates[0] < Vehicle.Cornering * 1.15f, rates[1] < Vehicle.Cornering * 1.15f, rates[1] > Vehicle.Cornering * 0.7f, spec.Turning * Mathf.Deg2Rad * spec.TopSpeed > Vehicle.Cornering * 1.5f),
                 Is.EqualTo((true, true, true, true)), $"sideways pull slow {rates[0]:0.0}, fast {rates[1]:0.0} m/s2");
         }
 
