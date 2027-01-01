@@ -1865,7 +1865,7 @@ namespace OpenTown.Tests
         public IEnumerator LandmarksWearTheirOwnModelsOverTheSameBlocks()
         {
             yield return new WaitForFixedUpdate();
-            var shown = new[] { "CityHall", "FireStation", "SaintMary", "SaintPaul", "MainStreetHotel", "PostOffice", "CentralSquareBuilding", "FullerHouse", "MarketCentral", "CentralPlaza" }.Select(name => game.GetComponentsInChildren<LODGroup>().Count(model => model.name == name));
+            var shown = new[] { "CityHall", "FireStation", "SaintMary", "SaintPaul", "MainStreetHotel", "PostOffice", "CentralSquareBuilding", "FullerHouse", "MarketCentral", "CentralPlaza", "AvenueOddFellows", "AvenueEast515", "AvenueStoneFront", "AvenueCharcoalStore", "AvenueRedFront", "AvenueGlassRoof", "AvenueArchedBlock" }.Select(name => game.GetComponentsInChildren<LODGroup>().Count(model => model.name == name));
             Assert.That(shown, Is.All.EqualTo(1));
             // The map's blocks are still what is run into: City Hall's face east of the avenue, the station's west.
             float Wall(Vector3 from, Vector3 toward) => Physics.Raycast(from, toward, out var hit, 40, ~(1 << Build.ActorLayer)) ? hit.point.x : float.NaN;
