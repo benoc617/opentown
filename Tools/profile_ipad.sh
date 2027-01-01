@@ -37,13 +37,23 @@ if grep -qa "ERROR" "$log"; then
     echo "The game did not start. Is the iPad awake and unlocked?"
     exit 1
 fi
-xcrun xctrace record --device "$name" --template "$template" --attach OpenTown --time-limit "${seconds}s" --output "$trace" 2>&1 | tail -2
+# The recorder has hung on a device newer than this Xcode: give it a minute past its time, then stop it.
+xcrun xctrace record --device "$name" --template "$template" --attach OpenTown --time-limit "${seconds}s" --output "$trace" > "${trace%.trace}.record" 2>&1 &
+recorder=$!
+for tick in $(seq 1 $((seconds + 60))); do kill -0 "$recorder" 2>/dev/null || break; sleep 1; done
+if kill -0 "$recorder" 2>/dev/null; then
+    kill -9 "$recorder"
+    echo "The recorder did not finish and was stopped: there is no trace, only the game's own readout."
+fi
+tail -2 "${trace%.trace}.record"
 # One more of the game's own lines after the profiler has let go: attached, it slows the game.
 sleep 65
 kill "$game" 2>/dev/null
+# Leave the iPad playing normally, not driving itself.
+xcrun devicectl device process launch --device "$name" --terminate-existing "$bundle" > /dev/null 2>&1
 echo "The game's own readout (the last line is without the profiler attached):"
 grep -a "^VITALS" "$log" | tail -3
 echo
-python3 Tools/profile_summary.py "$trace"
+[ -d "$trace" ] && python3 Tools/profile_summary.py "$trace"
 echo
 echo "Trace: $trace (open it in Instruments for the timeline)"
