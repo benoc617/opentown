@@ -91,6 +91,14 @@ namespace OpenTown
                 var known = Landmarks.Key(building.name, building.id);
                 var drawnByHand = known != null;
                 var before = town.childCount;
+                // A shop on the avenue stands on paving that runs out to the sidewalk, not behind a strip of grass.
+                float avenue = Town.RoadLines[0], front = at.x + (at.x > avenue ? corners.Min(corner => corner.x) : corners.Max(corner => corner.x));
+                float walk = avenue + Mathf.Sign(at.x - avenue) * RoadGraph.Kerb, gap = Mathf.Abs(front - walk);
+                if (shop && gap > 0.3f && gap < 12)
+                {
+                    float south = corners.Min(corner => corner.y), north = corners.Max(corner => corner.y);
+                    Build.Surface(Build.Part(town, PrimitiveType.Cube, new Vector3((front + walk) / 2, Town.PavingHeight - 0.006f, at.z + (south + north) / 2), new Vector3(gap + 0.6f, 0.04f, north - south), paving), Walls.Surface.Paving, paving);
+                }
                 // A whole number of storeys, and a parapet's worth of plain wall above the top windows.
                 var storeys = Mathf.Max(1, Mathf.RoundToInt(building.height / Walls.Storey));
                 var top = storeys * Walls.Storey + 0.45f;
