@@ -113,7 +113,7 @@ namespace OpenTown
             ["#29680232"] = ("AvenueStonePiers", new()
             {
                 [ArtSlot.Brick] = new(0.5f, 0.28f, 0.2f), [ArtSlot.Brownstone] = new(0.6f, 0.52f, 0.41f), [ArtSlot.Trim] = new(0.1f, 0.11f, 0.11f),
-                [ArtSlot.Accent] = new(0.17f, 0.18f, 0.18f), [ArtSlot.White] = new(0.74f, 0.74f, 0.72f), [ArtSlot.Metal] = new(0.46f, 0.48f, 0.48f),
+                [ArtSlot.White] = new(0.68f, 0.65f, 0.58f), [ArtSlot.Metal] = new(0.46f, 0.48f, 0.48f),
             }),
             // Pale limestone on grey granite, brass doors and dark window frames.
             ["Savings Bank Building"] = ("AvenueSavingsBank", new()
@@ -123,8 +123,8 @@ namespace OpenTown
             }),
             ["#1164511134"] = ("AvenueWest684", new()
             {
-                [ArtSlot.Brick] = new(0.54f, 0.22f, 0.16f), [ArtSlot.Brownstone] = new(0.6f, 0.52f, 0.41f), [ArtSlot.Slate] = new(0.24f, 0.3f, 0.3f),
-                [ArtSlot.Trim] = new(0.09f, 0.1f, 0.1f), [ArtSlot.Sash] = new(0.16f, 0.16f, 0.15f), [ArtSlot.Accent] = new(0.17f, 0.18f, 0.18f),
+                [ArtSlot.Brick] = new(0.54f, 0.22f, 0.16f), [ArtSlot.Brownstone] = new(0.6f, 0.52f, 0.41f), [ArtSlot.Slate] = new(0.2f, 0.25f, 0.28f),
+                [ArtSlot.Trim] = new(0.08f, 0.15f, 0.13f), [ArtSlot.Sash] = new(0.16f, 0.16f, 0.15f),
                 [ArtSlot.Metal] = new(0.42f, 0.44f, 0.44f),
             }),
             // Grey-beige clapboard, red brick, cream stone and black shopfronts.

@@ -29,8 +29,8 @@ namespace OpenTown.Art
             Group1Cornice(m, face, Paint, High - 0.5f, 0.5f, 0.4f, 0.3f);
             foreach (var along in new[] { 0.08f, face.Length - 0.08f }) m.Block(face, Metal, along, (Fascia + High) / 2, 0.14f, High - Fascia, 0.08f);
 
-            Group1Window(m, face, face.Length * 0.28f, 4.15f, face.Length * 0.34f, 1.65f, Metal, 2, Metal);
-            Group1Window(m, face, face.Length * 0.72f, 4.15f, face.Length * 0.34f, 1.65f, Metal, 2, Metal);
+            foreach (var at in new[] { 0.16f, 0.41f }) Group1Window(m, face, face.Length * at, 4.15f, face.Length * 0.16f, 1.65f, Metal, 1, Metal);
+            Group1Window(m, face, face.Length * 0.76f, 4.15f, face.Length * 0.4f, 1.65f, Metal, 3, Metal);
             for (var i = 0; i < 4; i++)
                 foreach (var sill in new[] { 6.85f, 9.35f }) Group1Window(m, face, face.Length * (i + 0.5f) / 4, sill, face.Length * 0.16f, 1.35f, Metal, 1, Metal);
 

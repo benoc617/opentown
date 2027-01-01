@@ -5,7 +5,7 @@ using static OpenTown.ArtSlot;
 namespace OpenTown.Art
 {
     /// The five-storey apartment block at Douglass Street: red brick dressed in buff (Brownstone), paired
-    /// windows in framed bays, a top floor of twin arches and a deep bracketed cornice (Metal).
+    /// windows in framed bays (single in the middle of the side), a top floor of arches and a deep bracketed cornice (Metal).
     public static partial class LandmarkArt
     {
         const float ArchedShops = 4.3f, ArchedTop = 18.4f;
@@ -23,7 +23,7 @@ namespace OpenTown.Art
             ArchedStreet(m, front);
             ArchedBays(m, front, 3);
             // Douglass Street: shops at the corner, then the flats' plainer windows.
-            ArchedBays(m, south, 5);
+            ArchedBays(m, south, 7, 3);
             ArchedSide(m, south);
             foreach (var wall in new[] { front, south }) ArchedCornice(m, wall);
             // The north wall shows only above the low roof next door.
@@ -33,7 +33,7 @@ namespace OpenTown.Art
             m.Block(north, Brownstone, north.Length / 2, ArchedTop - 0.55f, north.Length, 0.2f, 0.12f);
         }
 
-        static void ArchedBays(Maker m, Wall wall, int bays)
+        static void ArchedBays(Maker m, Wall wall, int bays, int single = -1)
         {
             var pitch = (wall.Length - 0.5f) / bays;
             var wide = Mathf.Min(2.0f, pitch - 0.35f);
@@ -44,8 +44,14 @@ namespace OpenTown.Art
                 foreach (var side in new[] { -1f, 1f })
                 {
                     Group4Quad(m, wall, Brownstone, at + side * (wide / 2 - 0.08f), 4.7f, 0.16f, 9.5f, 0.04f);
+                    if (i == single) continue;
                     foreach (var sill in ArchedSills) Group4Window(m, wall, at + side * (each / 2 + 0.07f), sill, each, 2, Stone, Trim);
                     Group4Arch(m, wall, at + side * 0.52f, 15.1f, 16.3f, 0.4f, 0.16f, Brownstone, Trim);
+                }
+                if (i == single)
+                {
+                    foreach (var sill in ArchedSills) Group4Window(m, wall, at, sill, each, 2, Stone, Trim);
+                    Group4Arch(m, wall, at, 15.1f, 16.3f, 0.4f, 0.16f, Brownstone, Trim);
                 }
                 Group4Quad(m, wall, Brownstone, at, 14.04f, wide, 0.16f, 0.045f);
                 if (m.Far) continue;
