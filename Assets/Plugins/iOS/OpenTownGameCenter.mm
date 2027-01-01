@@ -1,5 +1,6 @@
 // Game Center sign-in for OpenTown, shared by iOS, tvOS and macOS. The macOS bundle is built from this
 // file by Tools/build_gamecenter_plugin.sh.
+#include <sys/resource.h>
 #import <GameKit/GameKit.h>
 #import <TargetConditionals.h>
 
@@ -77,6 +78,13 @@ extern "C" long long OTMemoryLeft(void) {
 #else
     return (long long)os_proc_available_memory();
 #endif
+}
+
+// Processor seconds this app has used since it started, over all its threads.
+extern "C" double OTCpuSeconds(void) {
+    struct rusage used;
+    if (getrusage(RUSAGE_SELF, &used) != 0) return 0;
+    return used.ru_utime.tv_sec + used.ru_stime.tv_sec + (used.ru_utime.tv_usec + used.ru_stime.tv_usec) / 1e6;
 }
 
 // 0 nominal, 1 fair, 2 serious, 3 critical: at serious the device is already slowing itself down.

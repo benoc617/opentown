@@ -105,6 +105,8 @@ namespace OpenTown
 
         static AudioClip Make(string name, float seconds, Func<float, float> wave)
         {
+            // A world server has no sound device, and filling a clip there only logs a failure.
+            if (Props.Unseen) return AudioClip.Create(name, 1, 1, Rate, false);
             var samples = new float[(int)(Rate * seconds)];
             for (var i = 0; i < samples.Length; i++) samples[i] = Mathf.Clamp(wave(i / (float)Rate), -1, 1);
             var clip = AudioClip.Create(name, samples.Length, 1, Rate, false);
