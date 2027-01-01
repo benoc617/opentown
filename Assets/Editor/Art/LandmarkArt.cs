@@ -18,6 +18,9 @@ namespace OpenTown.Art
             ("Saint Mary of the Annunciation", "SaintMary", SaintMary),
             ("Saint Paul African Methodist Episcopal Church", "SaintPaul", SaintPaul),
             ("907 Main", "MainStreetHotel", MainStreetHotel),
+            ("Cambridge Post Office", "PostOffice", PostOffice),
+            ("Central Square Building", "CentralSquareBuilding", CentralSquareBuilding),
+            ("Margaret Fuller House", "FullerHouse", FullerHouse),
         };
 
         public static void All()
