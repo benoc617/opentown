@@ -90,6 +90,13 @@ namespace OpenTown.Art
             ("First Reformed Presbyterian Church", "NamedReformedChurch", NamedReformedChurch),
             ("Massachusetts Avenue Baptist Church", "NamedBaptistChurch", NamedBaptistChurch),
             ("Whole Foods Market", "NamedGrocery", NamedGrocery),
+            ("First Baptist Church", "NamedCentralSquareChurch", NamedCentralSquareChurch),
+            ("Frank J. Manning Apartments", "NamedManningTower", NamedManningTower),
+            ("Church Corner Apartments", "NamedCornerApartments", NamedCornerApartments),
+            ("Alice K. Wolf Center", "NamedGreenStreetOffices", NamedGreenStreetOffices),
+            ("Green Street Garage", "NamedGreenStreetGarage", NamedGreenStreetGarage),
+            ("Kennedy Biscuit Lofts", "NamedBiscuitWorks", NamedBiscuitWorks),
+            ("Loft23", "NamedGreenTileLofts", NamedGreenTileLofts),
         };
 
         public static void All()
