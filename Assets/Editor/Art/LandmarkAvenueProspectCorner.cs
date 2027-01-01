@@ -40,7 +40,6 @@ namespace OpenTown.Art
                 for (var i = 0; i < 8; i++) Group2Window(m, north, flank * (i + 0.5f), sill, 0.9f, 1.3f, Sash, Sash);
             }
 
-            // The brick block: tall windows under white hoods and a bracketed cornice.
             m.Face(front, Brick, split, front.Length, ProspectShop, ProspectBrickTop);
             var bay = (front.Length - split - 0.2f) / 5;
             for (var i = 0; i < 5; i++)
@@ -55,7 +54,6 @@ namespace OpenTown.Art
             if (!m.Far)
                 for (var along = 0.2f; along < cornice.Length; along += 0.38f) m.Block(cornice, Sash, along, 8.25f, 0.14f, 0.32f, 0.4f);
 
-            // One run of shopfronts under both.
             m.Face(front, Stone, 0, front.Length, 0, ProspectShop);
             var scale = front.Length / 12.9f;
             foreach (var (from, to, lights, door) in new[] { (0.35f, 4.3f, 5, 2), (5.1f, 7.8f, 3, 1), (8.35f, 9.35f, 1, 0), (9.9f, 12.55f, 3, -1) })
@@ -70,7 +68,6 @@ namespace OpenTown.Art
             foreach (var along in new[] { 0.17f, 4.7f, 8.1f, 9.6f, 12.73f }) m.Block(front, Stone, along * scale, 1.6f, 0.34f, 3.2f, 0.18f);
             Group2Band(m, front, Stone, 4.2f, 4.5f, 0.32f);
 
-            // The corner shop carries on round into Prospect Street.
             m.Face(north, Stone, 0, north.Length, 0, ProspectShop);
             var corner = Vector3.Distance(north.Start, front.Start) < 1;
             for (var i = 0; i < 4; i++)
@@ -81,7 +78,6 @@ namespace OpenTown.Art
             }
             Group2Band(m, north, Stone, 4.2f, 4.5f, 0.32f);
 
-            // A low hip over the house; a flat roof behind the brick parapet.
             float x0 = outline[0].x, x1 = outline[2].x - 0.1f, z1 = outline[1].y, z0 = z1 - split;
             m.Hip(x0, x1, z0, z1 - 0.3f, ProspectEave, 1.2f, 0.3f);
             Group2Roof(m, Metal, ProspectBrickTop - 0.4f, outline[0], new Vector2(outline[0].x, z0), new Vector2(x1, z0), outline[3]);

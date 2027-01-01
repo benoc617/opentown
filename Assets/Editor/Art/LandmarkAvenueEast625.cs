@@ -34,7 +34,6 @@ namespace OpenTown.Art
                 foreach (var sill in new[] { 7.4f, 11.2f }) Group2Window(m, front, along, sill, 0.7f, 1.9f, Stone, Sash);
                 if (!m.Far) m.Block(front, Stone, along, 10.15f, 0.75f, 0.5f, 0.07f);
             }
-            // Quoins either side of the two end bays.
             foreach (var at in new[] { 0.22f, 0.155f * length, 0.825f * length, length - 0.22f })
             {
                 if (m.Far) m.Block(front, Stone, at, (East625Fascia + East625Cornice) / 2, 0.38f, East625Cornice - East625Fascia, 0.08f);
@@ -51,7 +50,6 @@ namespace OpenTown.Art
                 for (var i = 0; i < 9; i++) m.Block(front, Stone, length * (i + 0.5f) / 9, East625Top - 0.55f, 0.6f, 0.36f, 0.06f);
             }
 
-            // Three raked flagpoles on carved brackets.
             foreach (var at in new[] { 0.315f, 0.473f, 0.632f })
             {
                 m.Shape.Tube(0.05f, Sash, m.Far ? 3 : 6, front.P(at * length, 10.4f, 0.15f), front.P(at * length, 13.6f, 1.5f));

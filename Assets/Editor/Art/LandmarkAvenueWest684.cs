@@ -23,7 +23,6 @@ namespace OpenTown.Art
                 foreach (var sill in new[] { 5.6f, 8.4f, 11.3f })
                     Group2Segmental(m, north, 0.4f + bay * (i + 0.5f), sill, sill + 1.5f, 0.45f, 0.18f, Brick, 0.22f, Sash);
 
-            // Street storey: the same stone piers and grey canopy as its neighbour.
             m.Face(front, Brownstone, 0, front.Length, 0, 4.7f);
             var half = front.Length / 2;
             Group2Shop(m, front, 0.6f, half - 0.3f, 3.6f, Trim, 3, 2);
@@ -47,7 +46,6 @@ namespace OpenTown.Art
             if (!m.Far)
                 for (var along = 0.3f; along < front.Length; along += 0.42f) m.Block(front, Trim, along, West684Cornice - 0.45f, 0.14f, 0.24f, 0.3f);
 
-            // The mansard leans back from the cornice, with a run of dormers standing out of it.
             const float foot = West684Cornice + 0.4f, head = 13.7f, back = -0.9f;
             m.Panel(Slate, front.Out + Vector3.up * 0.35f, front.P(0, foot, 0.1f), front.P(front.Length, foot, 0.1f), front.P(front.Length, head, back), front.P(0, head, back));
             Group2Band(m, new Wall(front.P(0, 0, back), front.P(front.Length, 0, back), front.Out), Metal, head - 0.05f, head + 0.2f, 0.24f);
@@ -64,7 +62,6 @@ namespace OpenTown.Art
             }
 
             foreach (var at in new[] { 0.3f, 0.7f }) m.Shape.Box(V(-2.5f, West684Top + 0.4f, Mathf.Lerp(outline[3].y, outline[2].y, at)), V(0.7f, 1.2f, 0.6f), 0, Brick, 0);
-            // The roof runs from the head of the mansard to the back wall.
             var x = outline[0].x + back;
             Group2Roof(m, Metal, head, new Vector2(x, outline[0].y), new Vector2(x, outline[1].y), outline[2], outline[3]);
         }

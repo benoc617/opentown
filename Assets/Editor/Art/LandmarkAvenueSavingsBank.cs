@@ -33,7 +33,6 @@ namespace OpenTown.Art
                 Group2Band(m, wall, Stone, SavingsCap + 0.4f, SavingsCap + 0.55f, 0.52f);
                 Group2Band(m, wall, Stone, SavingsCornice, SavingsCornice + 0.25f, 0.55f);
                 Group2Band(m, wall, Stone, SavingsCornice + 0.25f, SavingsCornice + 0.55f, 0.95f);
-                // The parapet stands on the cornice.
                 m.Face(wall, Stone, 0, wall.Length, SavingsCornice + 0.55f, SavingsTop, 0.04f);
                 Group2Band(m, wall, Stone, SavingsTop - 0.2f, SavingsTop, 0.28f);
                 if (!m.Far)
@@ -42,7 +41,6 @@ namespace OpenTown.Art
 
             var middle = front.Length / 2;
             var end = middle - 4.8f;
-            // The end pavilions: on the front, then at both ends of the side street face.
             foreach (var (wall, from, to) in new[] { (front, 0f, end), (front, front.Length - end, front.Length), (north, 0f, 3.2f), (north, north.Length - 3.2f, north.Length) })
                 SavingsPavilion(m, wall, from, to);
 
@@ -56,7 +54,6 @@ namespace OpenTown.Art
             foreach (var at in new[] { -4.05f, -1.35f, 1.35f, 4.05f }) SavingsColumn(m, front, middle + at);
             SavingsDoor(m, front, middle);
 
-            // Flat pilasters between five bays of windows on the side street.
             var bay = (north.Length - 6.4f) / 5;
             for (var i = 0; i <= 5; i++)
             {
@@ -97,7 +94,6 @@ namespace OpenTown.Art
             SavingsWindow(m, wall, along, 3.1f, 1.05f, 3.4f);
             SavingsWindow(m, wall, along, 8.1f, 1.05f, 1.8f);
             SavingsWindow(m, wall, along, 11.1f, 1.05f, 1.8f);
-            // A carved shield between the lower windows.
             if (!m.Far) m.Shape.Box(wall.P(along, 7.3f, 0.12f), V(0.55f, 0.6f, 0.2f), 0.12f, Stone, 1, wall.Turn);
         }
 
@@ -110,7 +106,6 @@ namespace OpenTown.Art
             m.Shape.Lathe(foot, Vector3.up, new[] { (0f, 0.55f), (0.3f, 0.55f), (0.5f, 0.46f), (high * 0.4f, 0.46f), (high - 0.6f, 0.38f), (high - 0.45f, 0.43f) }, m.Far ? 5 : 14, Stone);
             m.Block(wall, Stone, along, SavingsCap - 0.12f, 1.15f, 0.24f, 0.72f);
             if (m.Far) return;
-            // The Ionic capital's pair of scrolls.
             foreach (var side in new[] { -0.43f, 0.43f })
             {
                 m.Shape.Tube(0.22f, Stone, 10, wall.P(along + side, SavingsCap - 0.42f, 0.3f), wall.P(along + side, SavingsCap - 0.42f, 0.74f));
@@ -122,7 +117,6 @@ namespace OpenTown.Art
         {
             const float half = 1.05f, head = 6.4f;
             m.Face(wall, Glass, along - half, along + half, 0.1f, head, 0.04f);
-            // The stone balcony over the door.
             m.Block(wall, Stone, along, head + 0.35f, 2.5f, 0.3f, 0.65f);
             m.Block(wall, Stone, along, head + 0.95f, 2.3f, 0.9f, 0.3f);
             m.Block(wall, Stone, along, head + 1.47f, 2.45f, 0.16f, 0.4f);

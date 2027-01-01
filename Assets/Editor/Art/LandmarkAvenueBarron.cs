@@ -45,7 +45,6 @@ namespace OpenTown.Art
                 }
                 if (!m.Far) m.Face(front, Glass, middle - half * 0.6f, middle + half * 0.6f, BarronSpring - 0.35f, BarronSpring + half * 0.6f, 0.04f);
             }
-            // The mouldings up the piers, knotted like rope on the outer two.
             foreach (var along in new[] { edge / 2, edge + bay + pier / 2, length - edge - bay - pier / 2, length - edge / 2 })
             {
                 var outer = along < edge || along > length - edge;
@@ -75,11 +74,9 @@ namespace OpenTown.Art
             m.Block(wall, White, 0.25f, BarronShop / 2, 0.5f, BarronShop, 0.16f);
             m.Block(wall, White, length - 0.12f, BarronShop / 2, 0.24f, BarronShop, 0.16f);
             Group2Band(m, wall, White, BarronShop + 0.1f, BarronShop + 0.45f, 0.36f);
-            // A blank sign board, and the shop window under its small panes on the left.
             m.Block(wall, Dark, 1.9f, 4.5f, 1.7f, 0.7f, 0.08f, 0.03f);
             float left = 0.65f, right = length * 0.54f;
             m.Face(wall, Glass, left, right, 0.6f, 3.8f, 0.05f);
-            // The arched doorway to the right.
             float middle = length * 0.75f, half = length * 0.19f;
             m.ArchWindow(wall, middle, 0.05f, 3.9f, half, Accent, 0.18f);
             m.Face(wall, Dark, middle - half + 0.1f, middle + half - 0.1f, 0.05f, 2.9f, 0.07f);
