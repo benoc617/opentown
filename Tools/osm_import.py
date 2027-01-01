@@ -257,7 +257,7 @@ for way in ways:
     city = assessed(points, (uc, vc))
     storeys = city.get("storeys") or (float(levels) if levels and levels.replace(".", "").isdigit() else None)
     height = min(storeys, 14) * 3.6 if storeys else (10.8 if home else (7.2, 10.8, 14.4)[seed % 3])
-    choice = special.get(tags.get("name"), {})
+    choice = special.get(tags.get("name")) or special.get("#" + str(way["id"]), {})
     height = choice.get("height", height)
     use = "home" if home else "shop" if abs(lc) < 45 else "work"
     style = "stone" if "color" in choice or "kind" in choice else city.get("wall") or ("siding" if home and seed % 4 else "brick" if seed // 3 % len(PALETTE) in (0, 1, 2, 5, 6) or home else "stone")

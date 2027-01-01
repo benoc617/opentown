@@ -2127,8 +2127,90 @@
    },
    "Central Square Building": {
     "height": 38
+   },
+   "Cambridge Senior Center": {
+    "height": 15
+   },
+   "#29680218": {
+    "height": 5.2
+   },
+   "Gas-Light Company Building": {
+    "height": 16.5
+   },
+   "#1164511132": {
+    "height": 11.9
+   },
+   "#1164511133": {
+    "height": 9
+   },
+   "#29680231": {
+    "height": 15.2
+   },
+   "#29680232": {
+    "height": 5.5
+   },
+   "Savings Bank Building": {
+    "height": 17.4
+   },
+   "#1164511134": {
+    "height": 13.9
+   },
+   "#29589984": {
+    "height": 9.3
+   },
+   "#29825391": {
+    "height": 15.8
+   },
+   "#824959626": {
+    "height": 9.6
+   },
+   "Barron Building": {
+    "height": 19
+   },
+   "#1110799060": {
+    "height": 16.3
+   },
+   "#1110799061": {
+    "height": 16
+   },
+   "#29790307": {
+    "height": 19.6
+   },
+   "H Mart": {
+    "height": 8.7
+   },
+   "#32608039": {
+    "height": 9.1
+   },
+   "#29907521": {
+    "height": 10.3
+   },
+   "#29628937": {
+    "height": 6.4
+   },
+   "Odd Fellows Hall": {
+    "height": 19.4
+   },
+   "#1159718852": {
+    "height": 16.6
+   },
+   "#1159718848": {
+    "height": 5.4
+   },
+   "#1159718846": {
+    "height": 5.4
+   },
+   "#1159718849": {
+    "height": 4.4
+   },
+   "#29590190": {
+    "height": 5.2
+   },
+   "#1159718845": {
+    "height": 18.4
    }
-  }
+  },
+  "about": "Hand choices for single buildings, by name, or by \"#\" and the way's number for one with no name."
  },
  "bus_stops": [
   {
