@@ -17,6 +17,7 @@ namespace OpenTown.Art
             ("Lafayette Square Fire Station", "FireStation", FireStation),
             ("Saint Mary of the Annunciation", "SaintMary", SaintMary),
             ("Saint Paul African Methodist Episcopal Church", "SaintPaul", SaintPaul),
+            ("907 Main", "MainStreetHotel", MainStreetHotel),
         };
 
         public static void All()
