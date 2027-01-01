@@ -2590,6 +2590,27 @@
    },
    "Whole Foods Market": {
     "height": 6.5
+   },
+   "First Baptist Church": {
+    "height": 12.3
+   },
+   "Frank J. Manning Apartments": {
+    "height": 50.4
+   },
+   "Church Corner Apartments": {
+    "height": 31.5
+   },
+   "Alice K. Wolf Center": {
+    "height": 20.4
+   },
+   "Green Street Garage": {
+    "height": 6.9
+   },
+   "Kennedy Biscuit Lofts": {
+    "height": 22.5
+   },
+   "Loft23": {
+    "height": 15.4
    }
   },
   "about": "Hand choices for single buildings, by name, or by \"#\" and the way's number for one with no name."
