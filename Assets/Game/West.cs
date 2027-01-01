@@ -14,9 +14,10 @@ namespace OpenTown
         public static readonly float[] SouthBridges = { -322, -372 };
         static IEnumerable<float> Crossings => Bridges.Concat(SouthBridges);
 
-        /// South of Lafayette Square the river steps aside to the west, to leave ground for the blocks between
-        /// the avenue and Cross Street. Between the two lines it is as wide as both reaches together.
-        public const float JogNorth = -690, JogSouth = -730, Jog = 62;
+        /// South of the grid the river steps aside to the west, to leave ground for the blocks between the
+        /// avenue and Franklin Street, and on down to Cross Street. Between the two lines it is as wide as both
+        /// reaches together.
+        public const float JogNorth = -215, JogSouth = -250, Jog = 62;
 
         /// The river's west and east banks at a point along it.
         public static (float west, float east) Reach(float z) =>
@@ -28,7 +29,7 @@ namespace OpenTown
 
         /// True on a bridge or the ramp up to one, where the road is not a flat slab on the ground.
         public static bool OnApproach(Vector3 point) =>
-            point.x > RiverWest + Setback - Approach && point.x < RiverEast - Setback + Approach && Crossings.Any(z => Mathf.Abs(point.z - z) <= RoadGraph.Kerb);
+            point.x > Reach(point.z).west + Setback - Approach && point.x < Reach(point.z).east - Setback + Approach && Crossings.Any(z => Mathf.Abs(point.z - z) <= RoadGraph.Kerb);
 
         /// Adds the district's junctions after everything already in the network, and joins them to the
         /// grid's west column over the bridges.
@@ -93,7 +94,10 @@ namespace OpenTown
         public static float RampFoot => Approach * Buried / (DeckHeight + Buried) + 1;
 
         /// True for a stretch of road that crosses the river, which is carried by a bridge and not laid on the ground.
-        public static bool Crosses(Vector3 a, Vector3 b) => Mathf.Min(a.x, b.x) < RiverWest && Mathf.Max(a.x, b.x) > RiverEast;
+        public static bool Crosses(Vector3 a, Vector3 b) => Mathf.Min(a.x, b.x) < Reach((a.z + b.z) / 2).west && Mathf.Max(a.x, b.x) > Reach((a.z + b.z) / 2).east;
+
+        /// Where the level road stops either side of the bridge at that point along the river: east, then west.
+        public static (float east, float west) Feet(float z) => (Reach(z).east - Setback + Approach - RampFoot, Reach(z).west + Setback - Approach + RampFoot);
 
         /// A closed solid with the given outline in X and Y, running from one Z to another. The outline must be convex.
         static GameObject Extrude(Transform town, Vector2[] outline, float near, float far, Color color)
@@ -137,7 +141,7 @@ namespace OpenTown
         {
             const float Half = 9.5f;
             Color asphalt = Palette.Asphalt, paving = Palette.Paving;
-            float east = RiverEast - Setback, west = RiverWest + Setback, top = DeckHeight;
+            float east = Reach(z).east - Setback, west = Reach(z).west + Setback, top = DeckHeight;
             // Where an approach meets the deck, each one's end slopes down inside the other. Square ends would
             // put an edge at road level at the very place vehicles cross from one to the other.
             const float Tuck = 4, Under = 0.5f;

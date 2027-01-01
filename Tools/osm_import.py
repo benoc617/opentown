@@ -95,7 +95,7 @@ alley = patch["alley"]
 alley_ends = [(nodes[index[alley[k]]]["x"], nodes[index[alley[k]]]["z"]) for k in ("from", "to")]
 segments.append((alley_ends[0], alley_ends[1], 2.6))
 # Streets the rest of the town lays for itself, which buildings here must stand clear of all the same.
-segments += [(tuple(a), tuple(b), CLEAR) for a, b in patch.get("clear", [])]
+segments += [(tuple(a), tuple(b), rest[0] if rest else CLEAR) for a, b, *rest in patch.get("clear", [])]
 
 stations = []
 for station in patch.get("stations", []):

@@ -2649,13 +2649,13 @@ namespace OpenTown.Tests
             yield return null;
             // Every junction can be reached and left, so traffic never meets a dead end.
             var stuck = district.Node.Where(node => roads.Links[node].Count == 0 || !roads.Links.Any(links => links.Contains(node)));
-            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 1126, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
+            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 1163, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
 
-            // Western Avenue runs out to the river and River Street runs back: the way between them goes round, not against the flow.
-            Vector3 fork = roads.Nodes[district.Node[9]], bank = roads.Nodes[district.Node[10]], back = roads.Nodes[district.Node[11]];
+            // Western Avenue runs out to the river and River Street runs back: the way between them goes round by
+            // Franklin Street, not against the flow.
+            Vector3 fork = roads.Nodes[district.Node[9]], bank = roads.Nodes[district.Node[10]], back = new Vector3(-224, 0, -372);
             var way = Routing.Route(roads, (fork + bank) / 2, fork);
-            Assert.That(way.Any(point => Vector3.Distance(point, back) < 1), "the way from halfway along Western Avenue back to the square goes on round by River Street");
-            Assert.That(way.Min(point => point.x), Is.LessThan(West.RiverWest), "which means crossing to the far bank and back");
+            Assert.That(way.Any(point => Vector3.Distance(point, back) < 1), "the way from halfway along Western Avenue back to the square goes on to Franklin Street and in by River Street");
             Assert.That((roads.Links[district.Node[10]].Count, roads.Links[district.Node[10]].Contains(district.Node[9])), Is.EqualTo((1, false)));
 
             // Harvard Street and Broadway run on north into the grid, so the district is joined to it at three places.

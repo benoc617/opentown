@@ -136,7 +136,7 @@
   },
   "river_bank": {
    "xz": [
-    -282,
+    -344,
     -372
    ]
   },
@@ -294,7 +294,7 @@
   },
   "western_far": {
    "xz": [
-    -282,
+    -344,
     -322
    ]
   },
@@ -873,16 +873,92 @@
     455,
     -60
    ]
+  },
+  "franklin_pleasant": {
+   "ul": [
+    -196,
+    -152
+   ]
+  },
+  "franklin_western": {
+   "xz": [
+    -224,
+    -322
+   ]
+  },
+  "franklin_river": {
+   "xz": [
+    -224,
+    -372
+   ]
+  },
+  "franklin_pearl": {
+   "ul": [
+    111,
+    -153
+   ]
+  },
+  "franklin_brookline": {
+   "ul": [
+    249,
+    -154
+   ]
+  },
+  "franklin_sidney": {
+   "ul": [
+    425,
+    -153
+   ]
+  },
+  "franklin_end": {
+   "ul": [
+    582,
+    -154
+   ]
+  },
+  "green_pleasant": {
+   "ul": [
+    -192,
+    -80
+   ]
+  },
+  "green_sellers": {
+   "ul": [
+    -326,
+    -84
+   ]
+  },
+  "sellers": {
+   "ul": [
+    -322,
+    0
+   ]
+  },
+  "pleasant": {
+   "ul": [
+    -187,
+    0
+   ]
   }
  },
  "roads": [
   [
    "grid",
+   "sellers",
+   "Massachusetts Avenue"
+  ],
+  [
+   "sellers",
    "inman",
    "Massachusetts Avenue"
   ],
   [
    "inman",
+   "pleasant",
+   "Massachusetts Avenue"
+  ],
+  [
+   "pleasant",
    "temple",
    "Massachusetts Avenue"
   ],
@@ -1134,6 +1210,12 @@
   ],
   [
    "western_bank",
+   "franklin_western",
+   "Western Avenue",
+   "oneway"
+  ],
+  [
+   "franklin_western",
    "western_far",
    "Western Avenue",
    "oneway"
@@ -1146,6 +1228,12 @@
   ],
   [
    "river_bank",
+   "franklin_river",
+   "River Street",
+   "oneway"
+  ],
+  [
+   "franklin_river",
    "fork",
    "River Street",
    "oneway"
@@ -1297,8 +1385,15 @@
    "narrow"
   ],
   [
-   "inman",
-   "western_bank",
+   "pleasant",
+   "green_pleasant",
+   "Pleasant Street",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "green_pleasant",
+   "franklin_pleasant",
    "Pleasant Street",
    "oneway",
    "narrow"
@@ -2145,6 +2240,81 @@
    "link_hampshire_cambridge",
    "hampshire_inman_springfield",
    "Hampshire Street"
+  ],
+  [
+   "franklin_pleasant",
+   "franklin_western",
+   "Franklin Street"
+  ],
+  [
+   "franklin_western",
+   "franklin_river",
+   "Franklin Street"
+  ],
+  [
+   "franklin_river",
+   "franklin_pearl",
+   "Franklin Street"
+  ],
+  [
+   "franklin_pearl",
+   "franklin_brookline",
+   "Franklin Street"
+  ],
+  [
+   "franklin_brookline",
+   "franklin_sidney",
+   "Franklin Street"
+  ],
+  [
+   "franklin_sidney",
+   "franklin_end",
+   "Franklin Street"
+  ],
+  [
+   "franklin_end",
+   "cross_landsdowne",
+   "Franklin Street"
+  ],
+  [
+   "pearl_green",
+   "franklin_pearl",
+   "Pearl Street",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "franklin_brookline",
+   "brookline_green",
+   "Brookline Street",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "green_sidney",
+   "franklin_sidney",
+   "Sidney Street"
+  ],
+  [
+   "fork",
+   "green_pleasant",
+   "Green Street",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "green_pleasant",
+   "green_sellers",
+   "Green Street",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "green_sellers",
+   "sellers",
+   "Sellers Street",
+   "oneway",
+   "narrow"
   ]
  ],
  "alley": {
@@ -2322,26 +2492,26 @@
    [
     [
      -345,
-     -78
-    ],
-    [
-     470,
-     -78
-    ],
-    [
-     470,
-     -160
-    ],
-    [
-     840,
-     -160
-    ],
-    [
-     840,
      104
     ],
     [
      -345,
+     -78
+    ],
+    [
+     -330,
+     -90
+    ],
+    [
+     -200,
+     -164
+    ],
+    [
+     840,
+     -164
+    ],
+    [
+     840,
      104
     ]
    ],
@@ -2454,6 +2624,18 @@
     130,
     -120
    ]
+  ],
+  [
+   [
+    -120,
+    -253.94
+   ],
+   [
+    -160,
+    -322
+   ],
+   6.6
   ]
- ]
+ ],
+ "clear_about": "Ground buildings must stand clear of though no street of the map runs there: the grid's own south street, and the line Pleasant Street was first drawn on, which the buildings modelled by hand beside it were fitted to. Each is two points in game coordinates and, optionally, the distance to keep."
 }

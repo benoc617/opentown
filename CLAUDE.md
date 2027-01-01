@@ -106,7 +106,7 @@ The first capture after entering play mode can be flat cyan while shaders compil
 - After changing anything in `Editor/Art`, regenerate (menu OpenTown/Regenerate art, or `unity run . -- -executeMethod OpenTown.Art.ArtAssets.All -logFile "$PWD/Logs/art.log"`) and commit the assets with it.
 - A shader keyword must be on in a material asset under `Resources`, or a player build lacks the variant. The quality levels only turn pipeline settings down, on a copy: never write to the pipeline asset or `QualitySettings` without putting it back.
 - The town under `Town` is merged once built (`Build.Merge`), and its own renderers are destroyed: a part can't be hidden, recoloured or moved afterwards. Keep what changes, and big authored models, under `layout.Moving`, as landmarks are.
-- South of Lafayette Square the river runs 62 m further west (`West.Reach(z)`): ask it, not `RiverEast` and `RiverWest`, for anything south of the grid.
+- South of the grid the river runs 62 m further west, and its two southern bridges with it (`West.Reach(z)`, `West.Feet(z)`): ask those, not `RiverEast` and `RiverWest`, for anything south of the grid. The patch file's `clear` keeps buildings off ground where no street of the map runs.
 - A town is built before its `Session` exists, so `Game.Dedicated` can't be asked there; use `Props.Unseen`.
 - A box with no bevel still needs face normals, and stones lying flush need UVs taken from their position (`Sculpt.Box` with a `unit`), or they flicker.
 - Any colour with alpha below 1 uses `Resources/Glass.mat` (transparent URP Lit). Both material assets were made in the editor; `Shader.Find` can't be relied on in a build.
@@ -185,7 +185,7 @@ Design and wire format: `docs/vworld.md`. Running a server: `docs/vworld-runbook
 **Where things are.** `Net.cs` (`Session`: hosting, following, joining a world), `Wire.cs` (`Link` framing, `Peer`), `PlayerNet.cs` (what a player describes and mirrors), `Worlds.cs` (remembered worlds, link parsing), `Waker.cs` (waking a sleeping world), `GameCenter.cs` and its plugin, `Panels.cs` (`Network`, `World`, `Member`, `Waking`, `Asking`, `Elsewhere`).
 
 **Protocol rules.**
-- `Session.Version` (22) goes up whenever what is sent changes, including the map. The server's stand-in and a server test read it from `Net.cs`.
+- `Session.Version` (23) goes up whenever what is sent changes, including the map. The server's stand-in and a server test read it from `Net.cs`.
 - Anything a player sees that the host decides is written in a `Describe` and read in the matching `Mirror`, in the same order. `Mirror` throws if a state has bytes left over, so a field added on one side fails the join test. New HUD state goes in `Player.DescribeHud`.
 - Everything read from the network is hostile: `ReadInput` rejects numbers that aren't and clamps the rest; `Link.Limit` and a per-call budget bound what is buffered; each peer's `Describe` is isolated in `Late`; text a server sends to be shown goes through `Session.Short` and is drawn as plain text.
 - Three refusal texts are matched by the game and must not change on the server without a version bump: the two that mean a spent invite, and the one that begins "This world doesn't know this device".

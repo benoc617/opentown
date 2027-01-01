@@ -262,7 +262,7 @@ namespace OpenTown
                 }
                 Tree(town, new Vector3(WestEdge + 20, 0, along));
                 // A tree line along the river's east side, broken where a bridge road runs through it.
-                if (West.Bridges.Concat(West.SouthBridges).All(z => Mathf.Abs(along - z) > 12)) Tree(town, new Vector3(-170, 0, along));
+                if (along > West.JogNorth && West.Bridges.All(z => Mathf.Abs(along - z) > 12)) Tree(town, new Vector3(-170, 0, along));
             }
 
             // Invisible walls round the edge of the world.

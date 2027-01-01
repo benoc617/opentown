@@ -92,8 +92,9 @@ namespace OpenTown
                 // Over the river the road is the bridge's own; the level part stops where each approach rises out of the ground.
                 var (eastEnd, westEnd) = a.x > b.x ? (a, b) : (b, a);
                 var gap = roads.OneWayEdges.Contains(edge) ? float.MaxValue : Town.CenterLineGap;
-                Lay(eastEnd, new Vector3(West.RiverEast - West.Setback + West.Approach - West.RampFoot, 0, eastEnd.z), gap, 0, edge);
-                Lay(new Vector3(West.RiverWest + West.Setback - West.Approach + West.RampFoot, 0, westEnd.z), westEnd, 0, gap, edge);
+                var feet = West.Feet((eastEnd.z + westEnd.z) / 2);
+                Lay(eastEnd, new Vector3(feet.east, 0, eastEnd.z), gap, 0, edge);
+                Lay(new Vector3(feet.west, 0, westEnd.z), westEnd, 0, gap, edge);
             }
             // Asphalt lies over paving, so a sidewalk never shows on top of a street it meets. At each junction
             // a disc of paving rounds off the sidewalk corners and a disc of asphalt fills the middle.
