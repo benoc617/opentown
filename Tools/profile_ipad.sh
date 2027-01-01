@@ -3,6 +3,8 @@
 #
 #   Tools/profile_ipad.sh "<device name>" [seconds, default 30] [template, default "Game Performance"]
 #
+# OPENTOWN_BATCHED=1 in this script's own environment is passed on, to profile the town batched as it used to be.
+#
 # The game must be installed on the iPad, which must be awake and unlocked. Xcode must have been opened
 # once with the iPad attached, or `xcrun xctrace list devices` shows it as offline. The trace is kept in
 # Builds/traces and opens in Instruments. See docs/runbook.md, "Profiling".
@@ -18,7 +20,7 @@ log="${trace%.trace}.log"
 
 # The demo plays by itself, so every recording is of the same busy minute.
 xcrun devicectl device process launch --device "$name" --terminate-existing --console \
-    --environment-variables '{"OPENTOWN_DEMO":"1","OPENTOWN_STATS":"1"}' "$bundle" > "$log" 2>&1 &
+    --environment-variables "{\"OPENTOWN_DEMO\":\"1\",\"OPENTOWN_STATS\":\"1\",\"OPENTOWN_BATCHED\":\"${OPENTOWN_BATCHED:-0}\"}" "$bundle" > "$log" 2>&1 &
 game=$!
 sleep 40
 xcrun xctrace record --device "$name" --template "$template" --attach OpenTown --time-limit "${seconds}s" --output "$trace" 2>&1 | tail -2

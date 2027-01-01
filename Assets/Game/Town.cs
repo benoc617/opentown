@@ -33,6 +33,8 @@ namespace OpenTown
 
         public const float ShopHalf = Tower.Half, DoorWidth = 3;
         /// Heights of the thin slabs on the ground: paving lowest, asphalt over it, painted markings on top.
+        static bool Batched => System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-batched") >= 0 || System.Environment.GetEnvironmentVariable("OPENTOWN_BATCHED") == "1";
+
         public const float PavingHeight = 0.02f, RoadHeight = 0.03f, MarkingHeight = 0.04f;
         /// How far short of a junction's middle the centre line stops, leaving the crossing clear.
         public const float CenterLineGap = 9;
@@ -286,7 +288,9 @@ namespace OpenTown
             // After the paving is known: a bay has to be on it.
             Parking.Sift(town, layout);
             // A world server draws nothing, and its town is left as it was built.
-            if (!Props.Unseen) Build.Merge(town);
+            // "-batched" (OPENTOWN_BATCHED=1 on a device) keeps the old way, to measure one against the other.
+            if (Batched) StaticBatchingUtility.Combine(town.gameObject);
+            else if (!Props.Unseen) Build.Merge(town);
             return layout;
         }
 
