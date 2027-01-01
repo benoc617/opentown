@@ -213,6 +213,26 @@ namespace OpenTown
             {
                 [ArtSlot.Trim] = new(0.055f, 0.055f, 0.062f), [ArtSlot.Paint] = new(0.74f, 0.71f, 0.62f), [ArtSlot.Metal] = new(0.2f, 0.21f, 0.23f), [ArtSlot.Accent] = new(0.16f, 0.46f, 0.5f), [ArtSlot.Red] = new(0.65f, 0.28f, 0.2f), [ArtSlot.Leaf] = new(0.14f, 0.27f, 0.3f), [ArtSlot.White] = new(0.8f, 0.8f, 0.77f), [ArtSlot.Brick] = new(0.42f, 0.22f, 0.17f), [ArtSlot.Bark] = new(0.3f, 0.3f, 0.31f),
             }),
+            // Red brick, brownstone, banded slate and a grey-green spire with verdigris hips.
+            ["First Baptist Church"] = ("NamedCentralSquareChurch", new()
+            {
+                [ArtSlot.Brick] = new(0.55f, 0.2f, 0.14f), [ArtSlot.Brownstone] = new(0.43f, 0.2f, 0.15f), [ArtSlot.Stone] = new(0.6f, 0.53f, 0.47f),
+                [ArtSlot.Slate] = new(0.37f, 0.4f, 0.41f), [ArtSlot.Accent] = new(0.46f, 0.3f, 0.28f), [ArtSlot.Paint] = new(0.36f, 0.45f, 0.4f),
+                [ArtSlot.Metal] = new(0.36f, 0.6f, 0.48f), [ArtSlot.Trim] = new(0.17f, 0.12f, 0.1f), [ArtSlot.Door] = new(0.32f, 0.22f, 0.13f),
+                [ArtSlot.Sash] = new(0.42f, 0.38f, 0.33f), [ArtSlot.Glass] = new(0.11f, 0.13f, 0.17f), [ArtSlot.Leaf] = new(0.16f, 0.28f, 0.12f),
+            }),
+            // Grey panels on a tan base, red under the windows.
+            ["Frank J. Manning Apartments"] = ("NamedManningTower", new() { [ArtSlot.Siding] = new(0.72f, 0.62f, 0.48f), [ArtSlot.Trim] = new(0.44f, 0.35f, 0.28f), [ArtSlot.Paint] = new(0.64f, 0.62f, 0.6f), [ArtSlot.Accent] = new(0.47f, 0.44f, 0.43f), [ArtSlot.White] = new(0.76f, 0.75f, 0.73f), [ArtSlot.Metal] = new(0.21f, 0.22f, 0.24f), [ArtSlot.Red] = new(0.56f, 0.16f, 0.13f), [ArtSlot.Glass] = new(0.2f, 0.3f, 0.36f) }),
+            // Red brick and grey block, dark window frames.
+            ["Church Corner Apartments"] = ("NamedCornerApartments", new() { [ArtSlot.Brick] = new(0.62f, 0.29f, 0.2f), [ArtSlot.Stone] = new(0.66f, 0.65f, 0.63f), [ArtSlot.Trim] = new(0.24f, 0.23f, 0.23f), [ArtSlot.Accent] = new(0.5f, 0.2f, 0.14f), [ArtSlot.Dark] = new(0.08f, 0.09f, 0.1f), [ArtSlot.Slate] = new(0.35f, 0.35f, 0.36f) }),
+            // Buff brick, limestone, grey granite and black iron.
+            ["Alice K. Wolf Center"] = ("NamedGreenStreetOffices", new() { [ArtSlot.Brick] = new(0.76f, 0.68f, 0.53f), [ArtSlot.Stone] = new(0.76f, 0.73f, 0.66f), [ArtSlot.Brownstone] = new(0.48f, 0.47f, 0.46f), [ArtSlot.White] = new(0.84f, 0.83f, 0.79f), [ArtSlot.Slate] = new(0.35f, 0.35f, 0.36f) }),
+            // Concrete, painted grey, violet, red and orange.
+            ["Green Street Garage"] = ("NamedGreenStreetGarage", new() { [ArtSlot.Paint] = new(0.62f, 0.61f, 0.58f), [ArtSlot.Trim] = new(0.42f, 0.44f, 0.47f), [ArtSlot.Accent] = new(0.33f, 0.2f, 0.52f), [ArtSlot.Red] = new(0.8f, 0.25f, 0.18f), [ArtSlot.Leaf] = new(0.93f, 0.56f, 0.14f), [ArtSlot.Metal] = new(0.24f, 0.25f, 0.27f), [ArtSlot.White] = new(0.82f, 0.82f, 0.82f), [ArtSlot.Slate] = new(0.3f, 0.3f, 0.31f) }),
+            // Dark red mill brick, stone sills and green-black sashes.
+            ["Kennedy Biscuit Lofts"] = ("NamedBiscuitWorks", new() { [ArtSlot.Brick] = new(0.52f, 0.24f, 0.18f), [ArtSlot.Accent] = new(0.4f, 0.17f, 0.13f), [ArtSlot.Stone] = new(0.66f, 0.62f, 0.56f), [ArtSlot.Sash] = new(0.17f, 0.21f, 0.19f), [ArtSlot.Trim] = new(0.24f, 0.2f, 0.19f), [ArtSlot.Slate] = new(0.3f, 0.3f, 0.31f) }),
+            // Two greens of tile, pale metal frames and blue glass.
+            ["Loft23"] = ("NamedGreenTileLofts", new() { [ArtSlot.Paint] = new(0.33f, 0.46f, 0.4f), [ArtSlot.Accent] = new(0.25f, 0.38f, 0.34f), [ArtSlot.Metal] = new(0.62f, 0.66f, 0.66f), [ArtSlot.Trim] = new(0.2f, 0.27f, 0.25f), [ArtSlot.Glass] = new(0.24f, 0.36f, 0.44f), [ArtSlot.Door] = new(0.33f, 0.2f, 0.16f), [ArtSlot.Slate] = new(0.33f, 0.33f, 0.34f) }),
         };
 
         /// How a building is listed here, if it is: by its name on the map, or, having none, by "#" and its
