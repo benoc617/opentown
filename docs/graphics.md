@@ -78,7 +78,7 @@ next start.
   `Walls.Of(…)` or `Build.Lay(…)` for a floor that leaves its ceiling plain.
 - A box that should not read as a box: `Build.Soften(part, radius)`. The collider is unchanged.
 - A new prop: add a method to `PropArt`, list it in `All`, regenerate, and call `Props.Place`.
-- A new landmark: add it to `LandmarkArt.All` and `Landmarks.Asset` by its name on the map.
+- A new landmark: a file of its own (`Editor/Art/Landmark<Name>.cs`), one line in `LandmarkArt.Drawn` and one entry in `Landmarks.Known`, by its name on the map. `docs/landmarks.md` describes the ten there are.
 - A measurement run: `-stats -uncapped -view px,py,pz,tx,ty,tz -quality high -shot /path/to.png`.
 
 ## Measured costs

@@ -4,9 +4,8 @@ using static OpenTown.ArtSlot;
 
 namespace OpenTown.Art
 {
-    /// Real buildings drawn by hand: Cambridge City Hall and the Lafayette Square fire station, each on its
-    /// outline from the map. Proportions and features follow the city's own photographs, seen as reference
-    /// only (docs/graphics.md lists them); nothing from them is in the project.
+    /// Real buildings drawn by hand, each on its outline from the map. Proportions and features follow
+    /// photographs seen as reference only (docs/landmarks.md); nothing from them is in the project.
     public static partial class LandmarkArt
     {
         /// The map's name for each building, its asset, and what draws it. One line each; a building's own
