@@ -50,6 +50,16 @@ namespace OpenTown.Art
             ("#32608039", "AvenueYellowBlock", AvenueYellowBlock),
             ("#29907521", "AvenuePearlCorner", AvenuePearlCorner),
             ("#29628937", "AvenueEast541", AvenueEast541),
+            ("Kennedy Building", "NamedKennedy", NamedKennedy),
+            ("Salvation Army Cambridge Corps", "NamedCorpsHall", NamedCorpsHall),
+            ("Takeda", "NamedLabBlock", NamedLabBlock),
+            ("Union Baptist Church", "NamedUnionBaptist", NamedUnionBaptist),
+            ("Rush Memorial African Methodist Episcopal Zion Church", "NamedRushMemorial", NamedRushMemorial),
+            ("Zion Pentecostal Tabernacle Church", "NamedZionPentecostal", NamedZionPentecostal),
+            ("Pentecostal Tabernacle", "NamedPentecostal", NamedPentecostal),
+            ("Squirrel Brand Building", "NamedSquirrel", NamedSquirrel),
+            ("Aletheia Church", "NamedAletheia", NamedAletheia),
+            ("Cambridge Brands", "NamedCandyWorks", NamedCandyWorks),
         };
 
         public static void All()
