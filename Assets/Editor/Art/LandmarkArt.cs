@@ -111,6 +111,10 @@ namespace OpenTown.Art
             ("#29564146", "CornerClapboardShopColumbia", CornerClapboardShopColumbia),
             ("#1007901730", "CornerTurretApartmentsHarvard", CornerTurretApartmentsHarvard),
             ("#29639643", "CornerMansardHouseInman", CornerMansardHouseInman),
+            ("500", "KendallMill500", KendallMill500),
+            ("600", "KendallMill600", KendallMill600),
+            ("700", "KendallMill700", KendallMill700),
+            ("1400", "KendallMill1400", KendallMill1400),
         };
 
         public static void All()
