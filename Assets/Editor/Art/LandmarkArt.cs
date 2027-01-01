@@ -43,6 +43,13 @@ namespace OpenTown.Art
             ("#1159718849", "AvenueRedFront", AvenueRedFront),
             ("#29590190", "AvenueGlassRoof", AvenueGlassRoof),
             ("#1159718845", "AvenueArchedBlock", AvenueArchedBlock),
+            ("#1110799060", "AvenueEast599", AvenueEast599),
+            ("#1110799061", "AvenueEast589", AvenueEast589),
+            ("#29790307", "AvenueBlueBlock", AvenueBlueBlock),
+            ("H Mart", "AvenueEast581", AvenueEast581),
+            ("#32608039", "AvenueYellowBlock", AvenueYellowBlock),
+            ("#29907521", "AvenuePearlCorner", AvenuePearlCorner),
+            ("#29628937", "AvenueEast541", AvenueEast541),
         };
 
         public static void All()
