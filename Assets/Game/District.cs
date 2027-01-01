@@ -102,7 +102,9 @@ namespace OpenTown
                 // A whole number of storeys, and a parapet's worth of plain wall above the top windows.
                 var storeys = Mathf.Max(1, Mathf.RoundToInt(building.height / Walls.Storey));
                 var top = storeys * Walls.Storey + 0.45f;
-                if (shop && storeys > 1)
+                var parlour = building.name == IceCream.Building;
+                if (parlour) IceCream.Shell(town, at, corners, top, Walls.Of(paint, style, windows));
+                else if (shop && storeys > 1)
                 {
                     Build.Block(town, at, corners, Walls.Storey, Walls.Of(paint, style, Walls.Face.Shop), solid: true, roof: false);
                     Build.Block(town, at + Vector3.up * Walls.Storey, corners, top - Walls.Storey, Walls.Of(paint, style, windows), solid: true);
@@ -128,6 +130,7 @@ namespace OpenTown
                     if (part.name is "Block" or "Roof" || part.position.y > 0.1f) foreach (var seen in part.GetComponentsInChildren<Renderer>()) seen.enabled = false;
                 }
                 Landmarks.Show(layout.Moving, at, known);
+                if (parlour) IceCream.Fit(town, layout, at, corners);
             }
             foreach (var site in Map.towers)
             {

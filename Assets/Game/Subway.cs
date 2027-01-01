@@ -4,11 +4,13 @@ using UnityEngine;
 
 namespace OpenTown
 {
-    /// The subway: a station at Central Square, one in Old Town and one on the west bank. A ride is paid for at
+    /// The subway: a station at Central Square, one in Old Town, one in the park and one on the west bank. A ride is paid for at
     /// any station and sets the rider down at another. There is no train to see yet.
     public class Subway
     {
         public const int Fare = 2;
+        /// The park's north-west quarter, clear of its trees, benches and the missions that use its grass.
+        public static readonly Vector3 Park = Town.ParkCenter + new Vector3(-14, 0, 14);
 
         public readonly List<(string name, Vector3 at)> Stations = new();
 
@@ -17,9 +19,12 @@ namespace OpenTown
             var subway = new Subway();
             var roads = layout.Roads;
             foreach (var station in layout.District.Map.stations) subway.Stations.Add((station.name, new Vector3(station.x, 0, station.z)));
-            // The other two stand at the nearest stretch of sidewalk to a likely corner.
-            foreach (var (name, near) in new[] { ("Old Town", OldTown.Plaza + new Vector3(34, 0, 34)), ("West Bank", new Vector3(West.Columns[0] + 12, 0, 12)) })
-                subway.Stations.Add((name, roads.Walk[roads.NearestWalk(near)].At));
+            // Old Town's and the west bank's stand at the nearest stretch of sidewalk to a likely corner; the park's
+            // is on its grass. The west bank stays last: a mission sends its player to the far end of the line.
+            Vector3 Kerb(Vector3 near) => roads.Walk[roads.NearestWalk(near)].At;
+            subway.Stations.Add(("Old Town", Kerb(OldTown.Plaza + new Vector3(34, 0, 34))));
+            subway.Stations.Add(("Park", Park));
+            subway.Stations.Add(("West Bank", Kerb(new Vector3(West.Columns[0] + 12, 0, 12))));
 
             Color glass = new(0.6f, 0.8f, 0.95f, 0.4f), sign = new(0.85f, 0.15f, 0.15f), pit = new(0.1f, 0.1f, 0.12f);
             foreach (var (name, at) in subway.Stations)

@@ -88,8 +88,79 @@ namespace OpenTown
         Item[] goods;
         Seat[] seats;
         Vector3 center;
-        float endsAt;
+        float endsAt, facing = 180;
         int orders;
+        string task = "Take an order at the counter, fetch what was asked for and hand it over with the button for the hand holding it.";
+
+        /// The ice cream shop's shift: a cone is scooped at a flavour's tub, and again for each scoop more.
+        /// Points are given in the room's own frame, customers on its +Z side.
+        public static ServiceJob Parlour(Transform room, TownLayout layout, Vector3 middle)
+        {
+            var job = Build.Group(layout.Moving, "Job").gameObject.AddComponent<ServiceJob>();
+            job.game = layout.Moving.GetComponentInParent<Game>();
+            (job.center, job.facing) = (room.TransformPoint(middle), room.eulerAngles.y + 180);
+            job.task = "Take an order at the counter, scoop the flavour asked for at its tub, once for each scoop, and hand the cone over with the button for the hand holding it.";
+            // Every customer in nine wants something different from the one before.
+            job.goods = Enumerable.Range(0, 9).Select(order => (Item)((int)Item.Vanilla1 + order * 4 % 9)).ToArray();
+            Vector3 At(float x, float z) => room.TransformPoint(new Vector3(x, 0, z));
+
+            job.Stations = new Vector3[Items.Flavours.Length];
+            for (var i = 0; i < job.Stations.Length; i++)
+            {
+                var (flavour, x) = (i, IceCream.Tubs + i * 2);
+                Furniture.Station(room, new Vector3(x, 0, IceCream.Back + 0.65f));
+                var sample = Items.Model(room, Items.Cone(flavour, 1));
+                sample.localPosition = new Vector3(x, 1.1f, IceCream.Back + 0.65f);
+                sample.localScale = Vector3.one * 2;
+                job.Stations[i] = At(x, IceCream.Back + 1.7f);
+                Item? Held(Player player) => new[] { player.Pack.Right, player.Pack.Left }.FirstOrDefault(held => held is { } cone && Items.IsCone(cone) && Items.Flavour(cone) == flavour);
+                layout.Spots.Add(new Spot
+                {
+                    Position = job.Stations[i],
+                    Label = player => player != job.Worker ? null
+                        : Held(player) is { } cone ? Items.Scoops(cone) < Items.MostScoops ? $"Add a scoop of {Items.Flavours[flavour].ToLower()}" : "Three scoops is the most"
+                        : player.Pack.HandFree ? $"Scoop {Items.Flavours[flavour].ToLower()}" : "Hands full",
+                    Use = player =>
+                    {
+                        if (Held(player) is not { } cone) player.Pack.Give(Items.Cone(flavour, 1));
+                        else if (Items.Scoops(cone) < Items.MostScoops) player.Pack.Swap(cone, cone + 1);
+                    },
+                });
+            }
+            job.Staff(layout, new[] { At(IceCream.Queue, IceCream.Bar + 0.9f), At(IceCream.Queue + 2, IceCream.Bar + 0.9f) }, room.TransformDirection(Vector3.back),
+                At(IceCream.Far - 0.8f, IceCream.Back + 2.5f), At(IceCream.Near + 0.7f, IceCream.Bar - 1.5f));
+            Build.Part(room, PrimitiveType.Cylinder, new Vector3(IceCream.Far - 0.55f, 0.45f, IceCream.Back + 1.7f), new Vector3(0.7f, 0.45f, 0.7f), new Color(0.15f, 0.15f, 0.17f), solid: true);
+            return job;
+        }
+
+        /// The spots every counter job has: one behind the counter for each customer, a bin, and where a shift starts.
+        void Staff(TownLayout layout, Vector3[] stands, Vector3 behind, Vector3 bin, Vector3 start)
+        {
+            seats = stands.Select(stand => new Seat { Stand = stand }).ToArray();
+            Counter = new Vector3[seats.Length];
+            for (var i = 0; i < seats.Length; i++)
+            {
+                var seat = seats[i];
+                Counter[i] = seat.Stand + behind * 1.8f;
+                layout.Spots.Add(new Spot
+                {
+                    Position = Counter[i],
+                    Label = player => Offer(seat, player),
+                    Use = _ => TakeOrder(seat),
+                    Receive = (player, item) => HandOver(seat, player, item),
+                });
+            }
+            // A bin, for anything picked up by mistake.
+            Bin = bin;
+            layout.Spots.Add(new Spot
+            {
+                Position = Bin,
+                Label = player => player == Worker && System.Array.Exists(goods, player.Pack.Holding) ? "Bin" : null,
+                Receive = (player, item) => player == Worker && System.Array.IndexOf(goods, item) >= 0,
+            });
+            StartSpot = start;
+            layout.Spots.Add(new Spot { Position = StartSpot, Label = _ => Worker == null ? "Start shift" : null, Use = Begin });
+        }
 
         public static ServiceJob Fit(Tower tower, TownLayout layout, params Item[] goods)
         {
@@ -128,33 +199,8 @@ namespace OpenTown
                 });
             }
 
-            job.seats = new[] { new Seat { Stand = At(0.5f, -2.1f) }, new Seat { Stand = At(3.5f, -2.1f) } };
-            job.Counter = new Vector3[job.seats.Length];
-            for (var i = 0; i < job.seats.Length; i++)
-            {
-                var seat = job.seats[i];
-                job.Counter[i] = seat.Stand + Vector3.back * 1.8f;
-                layout.Spots.Add(new Spot
-                {
-                    Position = job.Counter[i],
-                    Label = player => job.Offer(seat, player),
-                    Use = _ => job.TakeOrder(seat),
-                    Receive = (player, item) => job.HandOver(seat, player, item),
-                });
-            }
-
-            // A bin, for anything picked up by mistake.
-            job.Bin = At(-1.3f, -5);
+            job.Staff(layout, new[] { At(0.5f, -2.1f), At(3.5f, -2.1f) }, Vector3.back, At(-1.3f, -5), At(6.6f, -4.6f));
             Build.Part(tower.Root, PrimitiveType.Cylinder, new Vector3(-1.3f, 0.45f, -5.9f), new Vector3(0.7f, 0.45f, 0.7f), dark, solid: true);
-            layout.Spots.Add(new Spot
-            {
-                Position = job.Bin,
-                Label = player => player == job.Worker && System.Array.Exists(goods, player.Pack.Holding) ? "Bin" : null,
-                Receive = (player, item) => player == job.Worker && System.Array.IndexOf(goods, item) >= 0,
-            });
-
-            job.StartSpot = At(6.6f, -4.6f);
-            layout.Spots.Add(new Spot { Position = job.StartSpot, Label = _ => job.Worker == null ? "Start shift" : null, Use = job.Begin });
             return job;
         }
 
@@ -229,7 +275,7 @@ namespace OpenTown
                 Finish();
                 return;
             }
-            Worker.Instruct(this, "Shift", $"Take an order at the counter, fetch what was asked for and hand it over with the button for the hand holding it. ${Pay} an order, paid at the end.",
+            Worker.Instruct(this, "Shift", $"{task} ${Pay} an order, paid at the end.",
                 "Walk out of the building at any time to end the shift.", $"{Served} orders", endsAt);
             foreach (var seat in seats)
             {
@@ -255,7 +301,7 @@ namespace OpenTown
         {
             seat.Number = number;
             seat.Customer = Figure.Create(transform, Looks.RandomLook(number * 13), Looks.RandomOutfit(number * 13)).Root.gameObject;
-            seat.Customer.transform.SetPositionAndRotation(seat.Stand, Quaternion.Euler(0, 180, 0));
+            seat.Customer.transform.SetPositionAndRotation(seat.Stand, Quaternion.Euler(0, facing, 0));
             seat.Paintwork = Build.Paintwork(seat.Customer.transform);
         }
 

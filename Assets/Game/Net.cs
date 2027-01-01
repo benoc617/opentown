@@ -20,7 +20,7 @@ namespace OpenTown
         public static int Port = DefaultPort;
         static int BeaconPort => Port + 1;
         /// Goes up whenever what is sent changes, so two builds that would misread each other don't try.
-        public const int Version = 24;
+        public const int Version = 25;
         public const byte Hello = 1, Welcome = 2, Refuse = 3, Input = 4, State = 5, Save = 6, SoundMessage = 7;
         /// A world server's messages: a device asks to come in, the server tells the town to admit them, and
         /// the device is told who it is there. See docs/vworld.md.

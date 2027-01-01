@@ -1179,6 +1179,59 @@ namespace OpenTown.Tests
         }
 
         [UnityTest, Category("Slow")]
+        public IEnumerator TheIceCreamShopIsARoomInItsBuildingThatSellsAConeAndPaysForScoopsServed()
+        {
+            game.ShiftLength = 9;
+            var (player, layout) = (game.Players[0], game.Layout);
+            var job = layout.IceCream;
+            var hotel = layout.District.Map.buildings.First(building => building.name == IceCream.Building);
+            Vector2 first = new(hotel.outline[0], hotel.outline[1]), along = (new Vector2(hotel.outline[2], hotel.outline[3]) - first).normalized, inward = new(along.y, -along.x);
+            Vector3 Point(float s, float t) => new(hotel.x + first.x + along.x * s + inward.x * t, 0, hotel.z + first.y + along.y * s + inward.y * t);
+            float Depth() => Vector2.Dot(new Vector2(player.transform.position.x - hotel.x, player.transform.position.z - hotel.z) - first, inward);
+            var yaw = Mathf.Atan2(inward.x, inward.y) * Mathf.Rad2Deg;
+
+            // The doorway is the only way in from the street: a walk at the window beside it stops at the glass.
+            foreach (var (s, inside) in new[] { (3f, true), (6f, false) })
+            {
+                player.Teleport(Point(s, -1.5f), yaw);
+                yield return Hold(keys.wKey, 0.7f);
+                Assert.That(Depth() > 0.3f, Is.EqualTo(inside), $"walking at the front {s} m along");
+            }
+            player.Hit(60, Vector3.zero);
+            foreach (var spot in job.Stations.Concat(job.Counter).Append(job.StartSpot).Append(job.Bin).Append(layout.IceCreamTill))
+                Assert.That(Vector3.Distance(spot, Point(4.75f, 4.5f)), Is.LessThan(5.5f), "everything is in the room behind the building's own front");
+
+            var paid = player.Cash;
+            yield return new WaitForSeconds(1.8f);
+            yield return At(layout.IceCreamTill, "Buy an ice cream $5", keys.enterKey);
+            Assert.That((player.Health, player.Cash), Is.EqualTo((Character.MaxHealth, paid - IceCream.Price)));
+
+            paid = player.Cash;
+            yield return At(job.StartSpot, "Start shift", keys.enterKey);
+            yield return new WaitForSeconds(1.8f);
+            // The first customer wants one scoop of vanilla, the second two of chocolate: a scoop at a time, at its own tub.
+            yield return At(job.Counter[0], "Take order", keys.enterKey);
+            yield return At(job.Stations[0], "Scoop vanilla", keys.enterKey);
+            yield return At(job.Counter[0], null, keys.rKey);
+            yield return At(job.Counter[1], "Take order", keys.enterKey);
+            yield return At(job.Stations[1], "Scoop chocolate", keys.enterKey);
+            yield return At(job.Stations[1], "Add a scoop of chocolate", keys.enterKey);
+            Assert.That(player.Pack.Right, Is.EqualTo((Item?)Item.Chocolate2));
+            yield return At(job.Counter[1], null, keys.rKey);
+            Assert.That((job.Served, job.Failed, player.Pack.Right), Is.EqualTo((2, 0, (Item?)null)));
+
+            // One scoop where three were asked for is the wrong order.
+            yield return new WaitForSeconds(1.8f);
+            yield return At(job.Counter[0], "Take order", keys.enterKey);
+            yield return At(job.Stations[2], "Scoop strawberry", keys.enterKey);
+            yield return At(job.Counter[0], null, keys.rKey);
+            Assert.That((job.Failed, player.Message), Is.EqualTo((1, "Wrong order! Shift cut short")));
+
+            yield return new WaitForSeconds(5);
+            Assert.That((job.Worker, player.Cash, player.Message), Is.EqualTo(((Player)null, paid + 2 * ServiceJob.Pay, "Shift over: 2 orders, $30")));
+        }
+
+        [UnityTest, Category("Slow")]
         public IEnumerator LettingCustomersDownHalvesTheShift()
         {
             game.ShiftLength = 40;
@@ -2883,16 +2936,17 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
-        public IEnumerator TheSubwayCarriesARiderBetweenItsThreeStations()
+        public IEnumerator TheSubwayCarriesARiderBetweenItsFourStations()
         {
             var player = game.Players[0];
             var subway = game.Layout.Subway;
-            Assert.That(subway.Stations.Select(station => station.name), Is.EqualTo(new[] { "Central", "Old Town", "West Bank" }));
+            Assert.That(subway.Stations.Select(station => station.name), Is.EqualTo(new[] { "Central", "Old Town", "Park", "West Bank" }));
+            Assert.That(Vector3.Distance(subway.Stations[2].at, Town.ParkCenter), Is.LessThan(25), "the park's is on its grass");
             player.Teleport(subway.Stations[0].at, 0);
             yield return null;
             Assert.That(player.Prompt, Is.EqualTo("Subway"));
             yield return Tap(keys.enterKey);
-            Assert.That(player.Panel.Rows().Select(row => row.Label), Is.EqualTo(new[] { "Ride to Old Town", "Ride to West Bank", "Close" }));
+            Assert.That(player.Panel.Rows().Select(row => row.Label), Is.EqualTo(new[] { "Ride to Old Town", "Ride to Park", "Ride to West Bank", "Close" }));
             yield return Tap(keys.enterKey);
             yield return null;
             Assert.That((player.Panel, player.Cash, Vector3.Distance(player.transform.position, subway.Stations[1].at) < 4, player.Message),

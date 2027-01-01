@@ -126,12 +126,13 @@ namespace OpenTown.Art
         static void HotelGround(Maker m, Wall main, Wall columbia, Vector3[] corner)
         {
             // Main Street: ten bays, the hotel door second from the corner, the ice cream shop the last four.
+            // The shop's doorway is open: IceCream.cs fits the room behind it and must agree on where it is.
             var bay = main.Length / 10;
             for (var i = 0; i < 10; i++)
             {
                 var slot = i >= 6 ? Accent : Trim;
                 if (i == 1) HotelEntrance(m, main, bay * i, bay * (i + 1));
-                else HotelShop(m, main, bay * i, bay * (i + 1), slot, door: i == 9);
+                else HotelShop(m, main, bay * i, bay * (i + 1), slot, door: i == 8, open: i == 8);
             }
             for (var i = 1; i <= 10; i++) HotelPier(m, main, Mathf.Min(bay * i, main.Length - 0.16f), i > 6 ? Accent : Trim);
 
@@ -170,10 +171,23 @@ namespace OpenTown.Art
                 m.Shape.Tube(0.07f, White, 6, columbia.P(at, 2.6f, 0), columbia.P(at, 3.1f, 0.28f), columbia.P(at + 0.18f, 3.25f, 0.28f));
         }
 
-        static void HotelShop(Maker m, Wall wall, float from, float to, ArtSlot frame, bool door)
+        static void HotelShop(Maker m, Wall wall, float from, float to, ArtSlot frame, bool door, bool open = false)
         {
-            m.Face(wall, frame, from, to, 0, HotelFascia, 0.02f);
             float left = from + 0.22f, right = to - 0.22f, foot = door ? 0.1f : 1;
+            if (open && !m.Far)
+            {
+                // A doorway to walk through, with a fanlight over it.
+                const float Head = 2.6f;
+                m.Face(wall, frame, from, left, 0, HotelFascia, 0.02f);
+                m.Face(wall, frame, right, to, 0, HotelFascia, 0.02f);
+                m.Face(wall, frame, left, right, Head, HotelFascia, 0.02f);
+                m.Face(wall, Glass, left, right, Head + 0.1f, 3.4f, 0.04f);
+                m.Block(wall, Accent, (from + to) / 2, 3.9f, to - from, 0.5f, 0.06f, 0.18f);
+                foreach (var at in new[] { left, right }) m.Block(wall, frame, at, Head / 2, 0.09f, Head, 0.04f, 0.04f);
+                foreach (var up in new[] { Head + 0.05f, 3.4f }) m.Block(wall, frame, (left + right) / 2, up, right - left, 0.09f, 0.04f, 0.04f);
+                return;
+            }
+            m.Face(wall, frame, from, to, 0, HotelFascia, 0.02f);
             m.Face(wall, door ? Dark : Glass, left, right, foot, 3.4f, 0.04f);
             // A little wide, to close the wedges round the bow.
             if (!door) m.Block(wall, Stone, (from + to) / 2, 0.24f, to - from + 0.08f, 0.48f, 0.1f);

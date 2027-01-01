@@ -5,14 +5,26 @@ using UnityEngine;
 namespace OpenTown
 {
     /// Saved as numbers: add at the end.
-    public enum Item { FishingPole, Fish, Burger, Fries, Drink, Apple, Bread, Milk, Coffee, Cake, Sandwich, Trout, Bass, Tuna, Pike, Catfish, Parcel, Pizza, FoamBat, Zapper, Balloon, Screwdriver, Diamond, Suitcase }
+    public enum Item { FishingPole, Fish, Burger, Fries, Drink, Apple, Bread, Milk, Coffee, Cake, Sandwich, Trout, Bass, Tuna, Pike, Catfish, Parcel, Pizza, FoamBat, Zapper, Balloon, Screwdriver, Diamond, Suitcase,
+        Vanilla1, Vanilla2, Vanilla3, Chocolate1, Chocolate2, Chocolate3, Strawberry1, Strawberry2, Strawberry3 }
 
     public static class Items
     {
         public static string Name(Item item) => item switch
         {
-            Item.FishingPole => "Fishing pole", Item.FoamBat => "Foam bat", Item.Balloon => "Water balloon", _ => item.ToString(),
+            Item.FishingPole => "Fishing pole", Item.FoamBat => "Foam bat", Item.Balloon => "Water balloon",
+            _ when IsCone(item) => $"{Flavours[Flavour(item)]} cone, {Scoops(item)} scoop{(Scoops(item) > 1 ? "s" : "")}", _ => item.ToString(),
         };
+
+        public const int MostScoops = 3;
+        public static readonly string[] Flavours = { "Vanilla", "Chocolate", "Strawberry" };
+        static readonly Color[] scoop = { new(0.97f, 0.93f, 0.8f), new(0.4f, 0.24f, 0.15f), new(0.95f, 0.55f, 0.65f) };
+
+        /// An ice cream cone is one item for each flavour and number of scoops.
+        public static bool IsCone(Item item) => item >= Item.Vanilla1 && item <= Item.Strawberry3;
+        public static int Flavour(Item cone) => (cone - Item.Vanilla1) / MostScoops;
+        public static int Scoops(Item cone) => (cone - Item.Vanilla1) % MostScoops + 1;
+        public static Item Cone(int flavour, int scoops) => Item.Vanilla1 + flavour * MostScoops + scoops - 1;
 
         /// What the fish market pays for each kind of fish; zero for anything that isn't one.
         public static int FishPrice(Item item) => item switch
@@ -42,6 +54,13 @@ namespace OpenTown
                 };
                 Part(PrimitiveType.Sphere, 0, 0.12f * size, 0.2f * size, 0.42f * size, skin);
                 Build.Part(model, PrimitiveType.Cube, new Vector3(0, 0, -0.26f * size), new Vector3(0.03f, 0.2f * size, 0.12f * size), Color.Lerp(skin, Color.black, 0.3f));
+                return model;
+            }
+            if (IsCone(item))
+            {
+                Build.Part(model, PrimitiveType.Cylinder, Vector3.up * 0.02f, new Vector3(0.09f, 0.1f, 0.09f), new Color(0.82f, 0.6f, 0.32f));
+                Part(PrimitiveType.Cylinder, 0.13f, 0.15f, 0.02f, 0.15f, new Color(0.82f, 0.6f, 0.32f));
+                for (var ball = 0; ball < Scoops(item); ball++) Part(PrimitiveType.Sphere, 0.21f + ball * 0.13f, 0.17f, 0.17f, 0.17f, scoop[Flavour(item)]);
                 return model;
             }
             switch (item)
@@ -185,6 +204,15 @@ namespace OpenTown
         {
             if (Right == null) Right = item;
             else if (Left == null) Left = item;
+            else return false;
+            return true;
+        }
+
+        /// Changes what a hand holds for something else, in the same hand.
+        public bool Swap(Item held, Item with)
+        {
+            if (Right == held) Right = with;
+            else if (Left == held) Left = with;
             else return false;
             return true;
         }

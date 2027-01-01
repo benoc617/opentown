@@ -132,9 +132,11 @@ namespace OpenTown
         public Heist Heist;
         public readonly List<Bounds> SafeZones = new();
         public FishMarket FishMarket;
-        public ServiceJob Diner, Grocery, Cafe;
+        public ServiceJob Diner, Grocery, Cafe, IceCream;
         /// The counter jobs in the order they are sent to a joined device.
-        public ServiceJob[] Counters => new[] { Diner, Grocery, Cafe };
+        /// Where a customer buys a cone at the ice cream shop.
+        public Vector3 IceCreamTill;
+        public ServiceJob[] Counters => new[] { Diner, Grocery, Cafe, IceCream };
         public Sea Sea;
         public Vector3 ClothesCounter;
         public AutoShop AutoShop;
