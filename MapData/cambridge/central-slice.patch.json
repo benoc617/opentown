@@ -515,12 +515,6 @@
     247
    ]
   },
-  "clark_webster": {
-   "ul": [
-    550,
-    768
-   ]
-  },
   "clark_hampshire": {
    "ul": [
     529,
@@ -975,16 +969,81 @@
     862
    ],
    "signal": true
+  },
+  "bigelow": {
+   "ul": [
+    -287,
+    0
+   ]
+  },
+  "bigelow_harvard": {
+   "ul": [
+    -300,
+    296
+   ]
+  },
+  "clinton": {
+   "ul": [
+    -360,
+    0
+   ]
+  },
+  "clinton_harvard": {
+   "ul": [
+    -371,
+    277
+   ]
+  },
+  "medeiros_end": {
+   "ul": [
+    614,
+    1015
+   ]
+  },
+  "medeiros_turn_a": {
+   "ul": [
+    606,
+    1050
+   ]
+  },
+  "medeiros_turn_b": {
+   "ul": [
+    640,
+    1040
+   ]
+  },
+  "technology": {
+   "ul": [
+    875,
+    522
+   ]
+  },
+  "main_technology": {
+   "ul": [
+    972,
+    418
+   ],
+   "signal": true
   }
  },
  "roads": [
   [
    "grid",
+   "clinton",
+   "Massachusetts Avenue"
+  ],
+  [
+   "clinton",
    "sellers",
    "Massachusetts Avenue"
   ],
   [
    "sellers",
+   "bigelow",
+   "Massachusetts Avenue"
+  ],
+  [
+   "bigelow",
    "inman",
    "Massachusetts Avenue"
   ],
@@ -1361,6 +1420,16 @@
   ],
   [
    "grid_harvard",
+   "clinton_harvard",
+   "Harvard Street"
+  ],
+  [
+   "clinton_harvard",
+   "bigelow_harvard",
+   "Harvard Street"
+  ],
+  [
+   "bigelow_harvard",
    "harvard_inman",
    "Harvard Street"
   ],
@@ -1586,13 +1655,6 @@
    "cherry_eaton",
    "cherry_washington",
    "Cherry Street",
-   "oneway",
-   "narrow"
-  ],
-  [
-   "clark_webster",
-   "clark_hampshire",
-   "Clark Street",
    "oneway",
    "narrow"
   ],
@@ -2151,13 +2213,6 @@
    "narrow"
   ],
   [
-   "hampshire_webster",
-   "clark_webster",
-   "Webster Avenue",
-   "oneway",
-   "narrow"
-  ],
-  [
    "massachusetts_windsor",
    "front_windsor",
    "Windsor Street"
@@ -2356,6 +2411,11 @@
   ],
   [
    "albany_main",
+   "main_technology",
+   "Main Street"
+  ],
+  [
+   "main_technology",
    "main_vassar",
    "Main Street"
   ],
@@ -2393,6 +2453,56 @@
    "albany_osborn",
    "albany_portland",
    "Albany Street"
+  ],
+  [
+   "bigelow",
+   "bigelow_harvard",
+   "Bigelow Street",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "clinton_harvard",
+   "clinton",
+   "Clinton Street",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "binney_medeiros",
+   "medeiros_end",
+   "Cardinal Medeiros Avenue"
+  ],
+  [
+   "medeiros_end",
+   "medeiros_turn_a",
+   "Cardinal Medeiros Avenue",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "medeiros_turn_a",
+   "medeiros_turn_b",
+   "Cardinal Medeiros Avenue",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "medeiros_turn_b",
+   "medeiros_end",
+   "Cardinal Medeiros Avenue",
+   "oneway",
+   "narrow"
+  ],
+  [
+   "broadway_hampshire",
+   "technology",
+   "Technology Square"
+  ],
+  [
+   "technology",
+   "main_technology",
+   "Technology Square"
   ]
  ],
  "alley": {
@@ -2782,6 +2892,9 @@
    },
    "400": {
     "height": 6.4
+   },
+   "The Charles Stark Draper Laboratory, Inc": {
+    "height": 32
    }
   },
   "about": "Hand choices for single buildings, by name, or by \"#\" and the way's number for one with no name."

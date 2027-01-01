@@ -284,7 +284,8 @@ SIDING = [(0.9, 0.88, 0.8), (0.72, 0.78, 0.82), (0.74, 0.8, 0.7), (0.92, 0.86, 0
 found = []
 for way in ways:
     tags = way["tags"]
-    if "building" not in tags or tags["building"] in ("garage", "garages", "shed", "roof", "carport"):
+    # A domestic garage or a shed is left out; a car park tagged as a garage is a building like any other.
+    if "building" not in tags or (tags["building"] in ("garage", "garages", "shed", "roof", "carport") and tags.get("parking") != "multi-storey"):
         continue
     points = [along_across(g["lat"], g["lon"]) for g in way["geometry"][:-1]]
     if len(points) < 3:
