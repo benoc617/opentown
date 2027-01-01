@@ -24,6 +24,13 @@ namespace OpenTown
         {
             ["Cambridge City Hall"] = ("CityHall", new() { [ArtSlot.Stone] = new(0.76f, 0.7f, 0.59f), [ArtSlot.Trim] = new(0.17f, 0.27f, 0.12f) }),
             ["Lafayette Square Fire Station"] = ("FireStation", new() { [ArtSlot.Door] = new(0.12f, 0.36f, 0.34f) }),
+            ["907 Main"] = ("MainStreetHotel", new()
+            {
+                [ArtSlot.Brick] = new(0.63f, 0.3f, 0.19f), [ArtSlot.Trim] = new(0.17f, 0.23f, 0.19f), [ArtSlot.Slate] = new(0.22f, 0.26f, 0.23f),
+                [ArtSlot.Stone] = new(0.72f, 0.7f, 0.66f), [ArtSlot.Brownstone] = new(0.7f, 0.54f, 0.4f), [ArtSlot.Sash] = new(0.33f, 0.41f, 0.35f), [ArtSlot.Glass] = new(0.2f, 0.27f, 0.32f),
+                [ArtSlot.Accent] = new(0.31f, 0.41f, 0.35f), [ArtSlot.Metal] = new(0.7f, 0.72f, 0.72f), [ArtSlot.Paint] = new(0.69f, 0.63f, 0.52f),
+                [ArtSlot.Leaf] = new(0.2f, 0.3f, 0.13f),
+            }),
         };
 
         public static bool Has(string name) => Known.ContainsKey(name);
