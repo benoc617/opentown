@@ -80,6 +80,16 @@ namespace OpenTown.Art
             ("NW61 Random Hall", "NamedRandomHall", NamedRandomHall),
             ("NW12 Nuclear Reactor Lab", "NamedReactorLab", NamedReactorLab),
             ("700 Technology Square", "NamedLimestoneOffices", NamedLimestoneOffices),
+            ("JFK Apartments", "NamedJfkApartments", NamedJfkApartments),
+            ("Clinton Apartments", "NamedClintonApartments", NamedClintonApartments),
+            ("Propect Apartments", "NamedPropectApartments", NamedPropectApartments),
+            ("Maria Baldwin House", "NamedBaldwinHouse", NamedBaldwinHouse),
+            ("Islamic Society of Boston", "NamedIslamicSociety", NamedIslamicSociety),
+            ("Temple Beth Shalom", "NamedTempleBethShalom", NamedTempleBethShalom),
+            ("Cambridge Fire Department", "NamedFireStation", NamedFireStation),
+            ("First Reformed Presbyterian Church", "NamedReformedChurch", NamedReformedChurch),
+            ("Massachusetts Avenue Baptist Church", "NamedBaptistChurch", NamedBaptistChurch),
+            ("Whole Foods Market", "NamedGrocery", NamedGrocery),
         };
 
         public static void All()
