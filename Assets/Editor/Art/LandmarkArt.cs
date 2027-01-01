@@ -97,6 +97,13 @@ namespace OpenTown.Art
             ("Green Street Garage", "NamedGreenStreetGarage", NamedGreenStreetGarage),
             ("Kennedy Biscuit Lofts", "NamedBiscuitWorks", NamedBiscuitWorks),
             ("Loft23", "NamedGreenTileLofts", NamedGreenTileLofts),
+            ("#1098003654", "CornerBrickApartments", CornerBrickApartments),
+            ("#29802646", "CornerClapboardHouse", CornerClapboardHouse),
+            ("#29681575", "CornerPatternedBrick", CornerPatternedBrick),
+            ("#29940501", "CornerArchedBrick", CornerArchedBrick),
+            ("#1007901724", "CornerWalkUpApartments", CornerWalkUpApartments),
+            ("#29640038", "CornerBrickOffices", CornerBrickOffices),
+            ("#29746763", "CornerFillingStation", CornerFillingStation),
         };
 
         public static void All()
