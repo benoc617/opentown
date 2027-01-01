@@ -42,8 +42,9 @@ namespace OpenTown
         {
             if (point.z < Town.South || point.z > Town.North) return 0;
             if (point.x > Town.Shore && point.x < Town.East) return Town.SeaDepth * Mathf.Clamp01(Town.Offshore(point) / Town.Beach);
-            if (point.x > West.RiverWest && point.x < West.RiverEast)
-                return West.RiverDepth * Mathf.Clamp01(Mathf.Min(point.x - West.RiverWest, West.RiverEast - point.x) / West.BankWidth);
+            var (west, east) = West.Reach(point.z);
+            if (point.x > west && point.x < east)
+                return West.RiverDepth * Mathf.Clamp01(Mathf.Min(point.x - west, east - point.x) / West.BankWidth);
             if (!Lake.Contains(new Vector2(point.x, point.z))) return 0;
             var inside = Mathf.Min(Mathf.Min(point.x - Lake.xMin, Lake.xMax - point.x), Mathf.Min(point.z - Lake.yMin, Lake.yMax - point.z));
             return LakeDepth * Mathf.Clamp01(inside / LakeBank);

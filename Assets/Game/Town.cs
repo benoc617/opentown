@@ -8,16 +8,16 @@ namespace OpenTown
     {
         public const float HalfSize = 190, RoadWidth = 10, RoadReach = 155;
         /// The town runs from South to North along Z: Central Square, the grid, then Old Town.
-        public const float North = 430, South = -860, Length = North - South, MapSpan = 1500;
+        public const float North = 430, South = -1010, Length = North - South, MapSpan = 1500;
         /// Which way real north lies, in degrees clockwise from +Z. The world is laid out so that the avenue
         /// from Central Square runs straight down the grid's west side, which turns the compass by this much.
         public const float NorthBearing = 52;
         /// The world's west edge, beyond the river, and its east edge, out at sea.
-        public const float WestEdge = -420, East = 480, Width = East - WestEdge;
+        public const float WestEdge = -420, East = 570, Width = East - WestEdge;
         public static readonly Vector3 Center = new((East + WestEdge) / 2, 0, (North + South) / 2);
         /// South of the marina the land runs on east as a headland, which The Port stands on. The sea lies north
         /// and east of it, shelving over the same distance as off the main shore.
-        public const float HeadEast = 430, HeadNorth = -140, Beach = HalfSize - Shore;
+        public const float HeadEast = 520, HeadNorth = -140, Beach = HalfSize - Shore;
 
         /// How far a point at sea is from the nearest land; zero or less on land.
         public static float Offshore(Vector3 point)
@@ -68,7 +68,8 @@ namespace OpenTown
             var lake = Water.Lake;
             foreach (var (west, east, south, north) in new[]
                      {
-                         (West.RiverEast, Shore, South, North), (Shore, HeadEast, South, HeadNorth), (WestEdge, West.RiverWest, South, lake.yMin), (WestEdge, West.RiverWest, lake.yMax, North),
+                         (West.RiverEast, Shore, West.JogSouth, North), (West.RiverEast - West.Jog, Shore, South, West.JogSouth), (Shore, HeadEast, South, HeadNorth),
+                         (WestEdge, West.RiverWest, West.JogNorth, lake.yMin), (WestEdge, West.RiverWest - West.Jog, South, West.JogNorth), (WestEdge, West.RiverWest, lake.yMax, North),
                          (WestEdge, lake.xMin, lake.yMin, lake.yMax), (lake.xMax, West.RiverWest, lake.yMin, lake.yMax),
                      })
                 Build.Surface(Build.Part(town, PrimitiveType.Plane, new Vector3((west + east) / 2, 0, (south + north) / 2), new Vector3((east - west) / 10, 1, (north - south) / 10), grass, solid: true), Walls.Surface.Grass, grass);

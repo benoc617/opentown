@@ -320,12 +320,12 @@ It prints what it kept and dropped and writes a preview to `MapData/cambridge/ce
 Then run the tests: `CentralSquareIsBuiltFromTheMapSouthOfTheGrid` pins the building count and the
 junction order.
 
-The extract itself (`central-slice.json`, fetched 28 December 2026, widened to take in The Port) came from the Overpass API at
+The extract itself (`central-slice.json`, fetched 31 December 2026, widened to take in Inman Square, Hampshire Street and Albany Street) came from the Overpass API at
 `https://overpass-api.de/api/interpreter` with this query; refreshing it means sending the same query
 again and saving the answer under the same name:
 
 ```
-[out:json][timeout:120][bbox:42.3575,-71.1100,42.3725,-71.0905];
+[out:json][timeout:120][bbox:42.3570,-71.1100,42.3760,-71.0880];
 (way[highway~"^(primary|secondary|tertiary|residential|unclassified|pedestrian|living_street)$"];
  way[building]; way[leisure~"^(park|pitch|playground)$"]; way[amenity=parking]; node[amenity][name]; node[shop][name];
  node[railway=station]; node[railway=subway_entrance];);
@@ -333,6 +333,16 @@ out body geom;
 ```
 
 Buildings mapped as relations are not fetched or read yet.
+
+To take in more streets, `Tools/osm_streets.py` works out the junctions and stretches inside an outline from
+the extract and adds them to the patch file, reusing the junctions already there:
+
+```bash
+python3 Tools/osm_streets.py MapData/cambridge/central-slice '[[470,-160],[840,-160],[840,104],[470,104]]'
+```
+
+It chooses by rule (main streets two-way, side streets one lane and one way, courts and estate roads left
+out), so look at the preview afterwards and put right by hand what it got wrong.
 
 Two more inputs sit beside the extract. Both are optional: without them the importer falls back on
 OpenStreetMap's tags and then on rules.

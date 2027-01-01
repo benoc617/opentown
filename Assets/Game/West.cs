@@ -14,6 +14,14 @@ namespace OpenTown
         public static readonly float[] SouthBridges = { -322, -372 };
         static IEnumerable<float> Crossings => Bridges.Concat(SouthBridges);
 
+        /// South of Lafayette Square the river steps aside to the west, to leave ground for the blocks between
+        /// the avenue and Cross Street. Between the two lines it is as wide as both reaches together.
+        public const float JogNorth = -690, JogSouth = -730, Jog = 62;
+
+        /// The river's west and east banks at a point along it.
+        public static (float west, float east) Reach(float z) =>
+            z >= JogNorth ? (RiverWest, RiverEast) : z <= JogSouth ? (RiverWest - Jog, RiverEast - Jog) : (RiverWest - Jog, RiverEast);
+
         static readonly Color mud = Palette.Mud, water = Palette.River, stone = new(0.72f, 0.71f, 0.68f),
             steel = new(0.32f, 0.36f, 0.42f), red = new(0.75f, 0.25f, 0.2f);
 
@@ -44,20 +52,28 @@ namespace OpenTown
         /// Digs the river, bridges it, and builds the far bank. Block puts up one city block at a centre.
         public static void Create(Transform town, TownLayout layout, System.Action<Vector3> block)
         {
-            var length = Town.Length;
-            var middle = Town.Center.z;
-            float flat = RiverEast - RiverWest - BankWidth * 2, across = (RiverEast + RiverWest) / 2;
-            Build.Part(town, PrimitiveType.Cube, new Vector3(across, -RiverDepth - 0.5f, middle), new Vector3(flat, 1, length), mud, solid: true);
-            // Each bank is a slab tilted so its top runs from the grass down to the bed, shallow enough to walk out on.
-            var slope = Mathf.Atan2(RiverDepth, BankWidth) * Mathf.Rad2Deg;
-            foreach (var side in new[] { -1f, 1f })
+            // One stretch of river between two banks: a bed, a bank either side sloping down to it shallowly
+            // enough to walk out on, and the water.
+            void Stretch(float west, float east, float south, float north)
             {
-                var bank = Build.Part(town, PrimitiveType.Cube, Vector3.zero, new Vector3(Mathf.Sqrt(BankWidth * BankWidth + RiverDepth * RiverDepth), 1, length), mud, solid: true).transform;
-                bank.localRotation = Quaternion.Euler(0, 0, side * slope);
-                // Set a little below the grass, so its top edge is never at road level where a bridge deck ends.
-                bank.localPosition = new Vector3(across + side * (flat + BankWidth) / 2, -RiverDepth / 2 - 0.06f, middle) - bank.up * 0.5f;
+                float length = north - south, middle = (north + south) / 2, flat = east - west - BankWidth * 2, across = (east + west) / 2;
+                Build.Part(town, PrimitiveType.Cube, new Vector3(across, -RiverDepth - 0.5f, middle), new Vector3(flat, 1, length), mud, solid: true);
+                var slope = Mathf.Atan2(RiverDepth, BankWidth) * Mathf.Rad2Deg;
+                foreach (var side in new[] { -1f, 1f })
+                {
+                    var bank = Build.Part(town, PrimitiveType.Cube, Vector3.zero, new Vector3(Mathf.Sqrt(BankWidth * BankWidth + RiverDepth * RiverDepth), 1, length), mud, solid: true).transform;
+                    bank.localRotation = Quaternion.Euler(0, 0, side * slope);
+                    // Set a little below the grass, so its top edge is never at road level where a bridge deck ends.
+                    bank.localPosition = new Vector3(across + side * (flat + BankWidth) / 2, -RiverDepth / 2 - 0.06f, middle) - bank.up * 0.5f;
+                }
+                Build.Water(Build.Part(town, PrimitiveType.Plane, new Vector3(across, Town.WaterLevel, middle), new Vector3((east - west) / 10, 1, length / 10), water));
             }
-            Build.Water(Build.Part(town, PrimitiveType.Plane, new Vector3(across, Town.WaterLevel, middle), new Vector3((RiverEast - RiverWest) / 10, 1, length / 10), water));
+            Stretch(RiverWest, RiverEast, JogNorth, Town.North);
+            Stretch(RiverWest - Jog, RiverEast, JogSouth, JogNorth);
+            Stretch(RiverWest - Jog, RiverEast - Jog, Town.South, JogSouth);
+            // Where the river steps aside, the two ends that face no bank are walled to the bed.
+            foreach (var (from, to, z) in new[] { (RiverWest - Jog, RiverWest, JogNorth + 0.5f), (RiverEast - Jog, RiverEast, JogSouth - 0.5f) })
+                Build.Part(town, PrimitiveType.Cube, new Vector3((from + to) / 2, -RiverDepth / 2 - 0.56f, z), new Vector3(to - from, RiverDepth + 1, 1), mud, solid: true);
 
             foreach (var z in Crossings) Bridge(town, z);
             foreach (var z in new[] { -90f, -30, 30, 90 }) block(new Vector3((Columns[0] + Columns[1]) / 2, 0, z));
