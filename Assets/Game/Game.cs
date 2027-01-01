@@ -111,6 +111,7 @@ namespace OpenTown
             // "-stats", or OPENTOWN_STATS=1 where arguments don't reach the game (iOS), logs frame rate and memory
             // every few seconds, for measuring on a device with no profiler.
             stats = System.Array.IndexOf(options, "-stats") >= 0 || System.Environment.GetEnvironmentVariable("OPENTOWN_STATS") == "1";
+            if (stats) Vitals.LogEvery = 20;
             Measure.Read(options);
             Demo.On = System.Array.IndexOf(options, "-demo") >= 0 || System.Environment.GetEnvironmentVariable("OPENTOWN_DEMO") == "1";
             if (Demo.On) Saves.Folder = null;

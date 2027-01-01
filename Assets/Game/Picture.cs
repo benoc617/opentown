@@ -34,7 +34,15 @@ namespace OpenTown
         {
             var at = System.Array.IndexOf(options, "-quality");
             if (at >= 0 && at + 1 < options.Length && System.Enum.TryParse(options[at + 1], true, out Detail level)) asked = level;
+            // For measuring on a device, where arguments don't reach the game: a level, and single settings of
+            // it put to other values, one run at a time. Nothing here is kept between runs.
+            string Said(string name) => System.Environment.GetEnvironmentVariable(name);
+            if (System.Enum.TryParse(Said("OPENTOWN_QUALITY"), true, out Detail told)) asked = told;
+            float Number(string name) => float.TryParse(Said(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : -1;
+            tried = (Number("OPENTOWN_SCALE"), Number("OPENTOWN_SMOOTHING"), Number("OPENTOWN_SHADOWS"), Number("OPENTOWN_SOFT"), Number("OPENTOWN_CLOUDS"));
         }
+
+        static (float scale, float smoothing, float shadows, float soft, float clouds) tried = (-1, -1, -1, -1, -1);
 
         static Detail Default => !Application.isMobilePlatform ? Detail.High
             : SystemInfo.deviceModel.StartsWith("iPad") || SystemInfo.deviceModel.StartsWith("AppleTV") ? Detail.Medium : Detail.Low;
@@ -231,9 +239,12 @@ namespace OpenTown
                 pipeline.msaaSampleCount = set.Smoothing;
                 pipeline.renderScale = set.Scale;
                 (pipeline.shadowDepthBias, pipeline.shadowNormalBias) = (0.6f, 0.5f);
+                if (tried.scale > 0) pipeline.renderScale = tried.scale;
+                if (tried.smoothing > 0) pipeline.msaaSampleCount = (int)tried.smoothing;
+                if (tried.shadows >= 0) (pipeline.shadowDistance, pipeline.mainLightShadowmapResolution) = (tried.shadows == 0 ? 0 : set.ShadowDistance, Mathf.Max(256, (int)tried.shadows));
             }
-            sun.shadows = set.Soft ? LightShadows.Soft : LightShadows.Hard;
-            sky.SetFloat("_Clouds", set.Clouds ? 1 : 0);
+            sun.shadows = (tried.soft >= 0 ? tried.soft > 0 : set.Soft) ? LightShadows.Soft : LightShadows.Hard;
+            sky.SetFloat("_Clouds", (tried.clouds >= 0 ? tried.clouds > 0 : set.Clouds) ? 1 : 0);
             post.TryGet(out Bloom bloom);
             bloom.active = set.Bloom;
             foreach (var player in game.Players)

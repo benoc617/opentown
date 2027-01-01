@@ -51,7 +51,9 @@ namespace OpenTown
 #endif
         static long Tracked => UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong() >> 20;
 
-        const float Window = 10, LogEvery = 60;
+        const float Window = 10;
+        /// Seconds between lines in the log; shorter while measuring.
+        public static float LogEvery = 60;
         static float since, frames, slowest, nextLog;
         static ProfilerRecorder triangles, batches;
         static readonly FrameTiming[] timing = new FrameTiming[1];
