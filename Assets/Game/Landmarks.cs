@@ -446,6 +446,13 @@ namespace OpenTown
                 [ArtSlot.Brick] = new(0.54f, 0.23f, 0.17f), [ArtSlot.Brownstone] = new(0.43f, 0.22f, 0.17f), [ArtSlot.Stone] = new(0.68f, 0.63f, 0.55f),
                 [ArtSlot.White] = new(0.52f, 0.6f, 0.68f), [ArtSlot.Gilt] = new(0.24f, 0.38f, 0.58f), [ArtSlot.Metal] = new(0.12f, 0.12f, 0.13f),
             }),
+            // Red mill brick, darker arch heads, stone sills, black sashes and green standing-seam caps.
+            ["100"] = ("KendallMill100", new() { [ArtSlot.Glass] = new(0.19f, 0.26f, 0.31f), [ArtSlot.Brick] = new(0.54f, 0.22f, 0.15f), [ArtSlot.Accent] = new(0.42f, 0.16f, 0.11f), [ArtSlot.Stone] = new(0.64f, 0.6f, 0.54f), [ArtSlot.Sash] = new(0.07f, 0.08f, 0.08f), [ArtSlot.Trim] = new(0.14f, 0.16f, 0.15f), [ArtSlot.Metal] = new(0.3f, 0.47f, 0.39f), [ArtSlot.Slate] = new(0.3f, 0.3f, 0.31f), [ArtSlot.White] = new(0.72f, 0.72f, 0.7f) }),
+            ["200"] = ("KendallMill200", new() { [ArtSlot.Glass] = new(0.19f, 0.26f, 0.31f), [ArtSlot.Brick] = new(0.52f, 0.21f, 0.15f), [ArtSlot.Accent] = new(0.4f, 0.15f, 0.11f), [ArtSlot.Stone] = new(0.64f, 0.6f, 0.54f), [ArtSlot.Sash] = new(0.06f, 0.07f, 0.07f), [ArtSlot.Trim] = new(0.14f, 0.2f, 0.17f), [ArtSlot.Metal] = new(0.34f, 0.52f, 0.43f), [ArtSlot.Slate] = new(0.3f, 0.3f, 0.31f), [ArtSlot.White] = new(0.72f, 0.72f, 0.7f) }),
+            // White-painted concrete with dark grey frames.
+            ["300"] = ("KendallMill300", new() { [ArtSlot.Paint] = new(0.76f, 0.77f, 0.76f), [ArtSlot.White] = new(0.85f, 0.85f, 0.84f), [ArtSlot.Sash] = new(0.18f, 0.2f, 0.21f), [ArtSlot.Glass] = new(0.2f, 0.27f, 0.31f), [ArtSlot.Trim] = new(0.16f, 0.17f, 0.18f), [ArtSlot.Metal] = new(0.5f, 0.52f, 0.54f), [ArtSlot.Slate] = new(0.42f, 0.42f, 0.42f) }),
+            // Black ribbed metal, pale dock walls, red steel and yellow rails.
+            ["400"] = ("KendallMill400", new() { [ArtSlot.Trim] = new(0.09f, 0.095f, 0.1f), [ArtSlot.Dark] = new(0.04f, 0.04f, 0.045f), [ArtSlot.Paint] = new(0.42f, 0.42f, 0.4f), [ArtSlot.Stone] = new(0.42f, 0.41f, 0.39f), [ArtSlot.Red] = new(0.4f, 0.13f, 0.09f), [ArtSlot.Accent] = new(0.9f, 0.7f, 0.08f), [ArtSlot.Metal] = new(0.36f, 0.37f, 0.38f), [ArtSlot.Slate] = new(0.25f, 0.25f, 0.26f) }),
         };
 
         /// How a building is listed here, if it is: by its name on the map, or, having none, by "#" and its
