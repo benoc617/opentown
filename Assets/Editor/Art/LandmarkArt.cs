@@ -118,6 +118,7 @@ namespace OpenTown.Art
             ("600", "KendallMill600", KendallMill600),
             ("700", "KendallMill700", KendallMill700),
             ("1400", "KendallMill1400", KendallMill1400),
+            ("W41 Metropolitan Storage Warehouse", "KendallStorageWarehouse", KendallStorageWarehouse),
         };
 
         public static void All()

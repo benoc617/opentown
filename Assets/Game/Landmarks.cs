@@ -440,6 +440,12 @@ namespace OpenTown
             ["600"] = ("KendallMill600", new() { [ArtSlot.Paint] = new(0.87f, 0.87f, 0.85f), [ArtSlot.White] = new(0.7f, 0.7f, 0.68f), [ArtSlot.Sash] = new(0.08f, 0.12f, 0.11f), [ArtSlot.Glass] = new(0.26f, 0.4f, 0.39f), [ArtSlot.Chrome] = new(0.34f, 0.34f, 0.34f), [ArtSlot.Metal] = new(0.6f, 0.62f, 0.64f), [ArtSlot.Trim] = new(0.74f, 0.75f, 0.75f), [ArtSlot.Accent] = new(0.08f, 0.085f, 0.09f), [ArtSlot.Gilt] = new(0.85f, 0.65f, 0.08f) }),
             ["700"] = ("KendallMill700", new() { [ArtSlot.Paint] = new(0.87f, 0.87f, 0.85f), [ArtSlot.White] = new(0.7f, 0.7f, 0.68f), [ArtSlot.Sash] = new(0.08f, 0.12f, 0.11f), [ArtSlot.Glass] = new(0.26f, 0.4f, 0.39f), [ArtSlot.Chrome] = new(0.34f, 0.34f, 0.34f), [ArtSlot.Metal] = new(0.6f, 0.62f, 0.64f), [ArtSlot.Accent] = new(0.08f, 0.085f, 0.09f), [ArtSlot.Gilt] = new(0.85f, 0.65f, 0.08f), [ArtSlot.Stone] = new(0.6f, 0.6f, 0.58f) }),
             ["1400"] = ("KendallMill1400", new() { [ArtSlot.Paint] = new(0.85f, 0.85f, 0.81f), [ArtSlot.White] = new(0.7f, 0.7f, 0.68f), [ArtSlot.Sash] = new(0.08f, 0.12f, 0.11f), [ArtSlot.Glass] = new(0.26f, 0.4f, 0.39f), [ArtSlot.Chrome] = new(0.34f, 0.34f, 0.34f), [ArtSlot.Metal] = new(0.6f, 0.62f, 0.64f), [ArtSlot.Door] = new(0.34f, 0.17f, 0.09f) }),
+            // Red brick, granite, pale new panes and blue glass by the railway.
+            ["W41 Metropolitan Storage Warehouse"] = ("KendallStorageWarehouse", new()
+            {
+                [ArtSlot.Brick] = new(0.54f, 0.23f, 0.17f), [ArtSlot.Brownstone] = new(0.43f, 0.22f, 0.17f), [ArtSlot.Stone] = new(0.68f, 0.63f, 0.55f),
+                [ArtSlot.White] = new(0.52f, 0.6f, 0.68f), [ArtSlot.Gilt] = new(0.24f, 0.38f, 0.58f), [ArtSlot.Metal] = new(0.12f, 0.12f, 0.13f),
+            }),
         };
 
         /// How a building is listed here, if it is: by its name on the map, or, having none, by "#" and its
