@@ -433,6 +433,58 @@ namespace OpenTown
             return mesh;
         }
 
+        /// How wide a neighbourhood's merged meshes are. Smaller, and less is drawn that is out of sight;
+        /// larger, and there are fewer things to sort and draw.
+        public const float Neighbourhood = 128;
+
+        /// Turns the town's separate parts into one mesh for each material in each neighbourhood, and takes
+        /// the parts' own renderers away. Batching them instead left forty thousand renderers for the engine
+        /// to sort every frame, which was most of what the processor did. What can be run into is untouched.
+        /// Glass is left alone: see-through things have to be drawn one by one, far to near.
+        public static int Merge(Transform town)
+        {
+            var groups = new Dictionary<(Material, int, int, UnityEngine.Rendering.ShadowCastingMode, bool, int), List<CombineInstance>>();
+            var spent = new List<MeshRenderer>();
+            var toTown = town.worldToLocalMatrix;
+            foreach (var seen in town.GetComponentsInChildren<MeshRenderer>())
+            {
+                var filter = seen.GetComponent<MeshFilter>();
+                var mesh = filter != null ? filter.sharedMesh : null;
+                if (!seen.enabled || mesh == null || !mesh.isReadable || seen.GetComponentInParent<LODGroup>() != null) continue;
+                var materials = seen.sharedMaterials;
+                if (materials.Length != mesh.subMeshCount || materials.Any(material => material == null || material.renderQueue >= 3000)) continue;
+                var matrix = toTown * seen.transform.localToWorldMatrix;
+                // A mirrored part would come out inside out.
+                if (matrix.determinant < 0) continue;
+                var middle = seen.bounds.center;
+                for (var sub = 0; sub < materials.Length; sub++)
+                {
+                    var key = (materials[sub], Mathf.FloorToInt(middle.x / Neighbourhood), Mathf.FloorToInt(middle.z / Neighbourhood), seen.shadowCastingMode, seen.receiveShadows, seen.gameObject.layer);
+                    if (!groups.TryGetValue(key, out var parts)) groups[key] = parts = new List<CombineInstance>();
+                    parts.Add(new CombineInstance { mesh = mesh, subMeshIndex = sub, transform = matrix });
+                }
+                spent.Add(seen);
+            }
+            var merged = Group(town, "Merged", town.gameObject.layer);
+            foreach (var (key, parts) in groups)
+            {
+                var mesh = new Mesh { name = "Merged", indexFormat = parts.Sum(part => (long)part.mesh.vertexCount) > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
+                mesh.CombineMeshes(parts.ToArray(), true, true);
+                // Nothing reads it again, so the copy in ordinary memory can go.
+                mesh.UploadMeshData(true);
+                var piece = Group(merged, "Merged", key.Item6).gameObject;
+                piece.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = piece.AddComponent<MeshRenderer>();
+                (renderer.sharedMaterial, renderer.shadowCastingMode, renderer.receiveShadows) = (key.Item1, key.Item4, key.Item5);
+            }
+            foreach (var seen in spent)
+            {
+                Object.Destroy(seen.GetComponent<MeshFilter>());
+                Object.Destroy(seen);
+            }
+            return groups.Count;
+        }
+
         /// The corners of a regular polygon round the origin, turned by the given angle.
         public static Vector2[] Polygon(int sides, float radius, float degrees)
         {

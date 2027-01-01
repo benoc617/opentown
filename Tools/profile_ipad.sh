@@ -10,7 +10,7 @@ set -u
 name="${1:?device name, as xcrun xctrace list devices gives it}"
 seconds="${2:-30}"
 template="${3:-Game Performance}"
-bundle="${OPENTOWN_BUNDLE_ID:?set OPENTOWN_BUNDLE_ID to the installed game's bundle id}"
+bundle="${OPENTOWN_BUNDLE_ID:?set OPENTOWN_BUNDLE_ID to the bundle id of the installed game}"
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p Builds/traces
 trace="Builds/traces/$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD).trace"

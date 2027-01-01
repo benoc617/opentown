@@ -285,8 +285,8 @@ namespace OpenTown
             }
             // After the paving is known: a bay has to be on it.
             Parking.Sift(town, layout);
-            // Thousands of small parts share a few materials; merging them keeps the draw count down.
-            StaticBatchingUtility.Combine(town.gameObject);
+            // A world server draws nothing, and its town is left as it was built.
+            if (!Props.Unseen) Build.Merge(town);
             return layout;
         }
 
