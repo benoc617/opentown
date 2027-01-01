@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace OpenTown
@@ -28,6 +29,9 @@ namespace OpenTown
         readonly List<Renderer>[] mainLamps = { new(), new(), new() }, sideLamps = { new(), new(), new() };
         readonly List<Renderer> crossMainSigns = new(), crossSideSigns = new();
 
+        /// Where every mast stands.
+        public readonly List<Vector3> Masts = new();
+
         public static Signals Create(Transform town, TownLayout layout)
         {
             var signals = Build.Group(layout.Moving, "Signals").gameObject.AddComponent<Signals>();
@@ -41,7 +45,18 @@ namespace OpenTown
                 foreach (var x in new[] { -1, 1 })
                 foreach (var z in new[] { -1, 1 })
                 {
-                    var foot = layout.Roads.Nodes[node] + turn * new Vector3(x * Curb, 0, z * Curb);
+                    // Where streets meet askew the corner is not where a square one would be: the mast goes to the
+                    // nearest ground off the asphalt, looking further out and then to either side.
+                    Vector3 corner = turn * new Vector3(x * Curb, 0, z * Curb), foot = layout.Roads.Nodes[node] + corner;
+                    var tries = from further in new[] { 0f, 1, 2, 3, 4.5f, 6, 8 } from swing in new[] { 0f, -15, 15, -30, 30, -45, 45 }
+                                select layout.Roads.Nodes[node] + Quaternion.Euler(0, swing, 0) * corner.normalized * (corner.magnitude + further);
+                    foreach (var spot in tries)
+                        if (!layout.Roads.OnRoad(spot, 0.3f))
+                        {
+                            foot = spot;
+                            break;
+                        }
+                    signals.Masts.Add(foot);
                     Build.Part(town, PrimitiveType.Cylinder, foot + Vector3.up * (MastHeight / 2), new Vector3(0.22f, MastHeight / 2, 0.22f), steel, solid: true);
 
                     // Drivers keep right, and their light hangs over their lane on the far side of the junction.

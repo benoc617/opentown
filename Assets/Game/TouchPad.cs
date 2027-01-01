@@ -43,6 +43,9 @@ namespace OpenTown
         /// Set while the map is open: the map is dragged and pinched, so a tap on it counts only when a finger
         /// comes up again without having moved.
         public static bool Mapping;
+        /// Where the small map is on screen while the map is shut. A tap there opens the map; a finger that
+        /// comes down there and slides is the stick, as anywhere on that side.
+        public static Rect Mini;
         /// Set while a fish is on the line: a finger away from the buttons winds, and does not walk or look.
         public static bool Reeling;
         /// Turns of the reel wound by circling this frame.
@@ -150,7 +153,9 @@ namespace OpenTown
             foreach (var id in new List<int>(roles.Keys))
             {
                 if (live.Contains(id)) continue;
-                if (Mapping && loose.TryGetValue(id, out var lifted) && !lifted.strayed && Time.unscaledTime - lifted.at < 0.6f) Tap = lifted.start;
+                var tapped = loose.TryGetValue(id, out var lifted) && !lifted.strayed && Time.unscaledTime - lifted.at < 0.6f;
+                if (tapped && Mapping) Tap = lifted.start;
+                else if (tapped && !Modal && Mini.Contains(lifted.start)) pressed[(int)Button.Map] = true;
                 roles.Remove(id);
                 circling.Remove(id);
                 loose.Remove(id);

@@ -225,6 +225,8 @@ namespace OpenTown
             if (Uses == Device.Touch || (Panel != null && !InventoryOpen)) return null;
             foreach (var button in BarButtons)
                 if (BarBox(button, view.width, true).Contains(new Vector2(screen.x - view.x, view.yMax - screen.y))) return button;
+            // The small map is a way to the big one.
+            if (!MapOpen && Panel == null && MapFrame.Contains(screen)) return TouchPad.Button.Map;
             return null;
         }
 

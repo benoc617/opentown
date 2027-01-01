@@ -108,7 +108,8 @@ namespace OpenTown
         /// Lamps, hydrants and bins along the kerbs of a stretch of street, between two points clear of its
         /// junctions. `kerb` is how far the edge of the asphalt lies from the middle. What can be bumped into is
         /// made even where nothing is drawn: a world server's town must be as solid as the one its players see.
-        public static void Dress(Transform town, Vector3 from, Vector3 to, float kerb, int seed)
+        /// Nothing is stood where it would be on the asphalt of another street of `roads`.
+        public static void Dress(Transform town, Vector3 from, Vector3 to, float kerb, int seed, RoadGraph roads)
         {
             var length = Vector3.Distance(from, to);
             if (length < 8) return;
@@ -118,21 +119,23 @@ namespace OpenTown
             {
                 var aside = turn * Vector3.right * side;
                 Vector3 At(float along, float out_) => from + turn * Vector3.forward * along + aside * out_;
+                bool Free(Vector3 at) => !roads.OnRoad(at, 0.3f);
 
                 Kerb(town, At(0, kerb + 0.09f), turn, length, side);
                 // Arms reach over the road, staggered from one side to the other.
                 for (var along = (side > 0 ? 6f : 18); along < length - 3; along += 24)
                 {
+                    if (!Free(At(along, kerb + 0.45f))) continue;
                     Place(town, "StreetLamp", At(along, kerb + 0.45f), yaw - 90 * side);
                     Post(town, "StreetLamp", At(along, kerb + 0.45f), 0.11f, 5.2f);
                 }
                 var pick = seed + (side > 0 ? 1 : 0);
-                if (pick % 3 == 0)
+                if (pick % 3 == 0 && Free(At(length * 0.7f, kerb + 0.5f)))
                 {
                     Place(town, "Hydrant", At(length * 0.7f, kerb + 0.5f), yaw);
                     Post(town, "Hydrant", At(length * 0.7f, kerb + 0.5f), 0.2f, 0.75f);
                 }
-                if (pick % 4 == 1)
+                if (pick % 4 == 1 && Free(At(length * 0.3f, kerb + 0.6f)))
                 {
                     Place(town, "Bin", At(length * 0.3f, kerb + 0.6f), yaw);
                     Post(town, "Bin", At(length * 0.3f, kerb + 0.6f), 0.31f, 1);

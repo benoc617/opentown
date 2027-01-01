@@ -143,7 +143,7 @@ namespace OpenTown
             foreach (var site in Map.towers)
             {
                 var at = new Vector3(site.x, 0, site.z);
-                Tower.Create(town, layout, at, site.floors, new Color(site.r, site.g, site.b), site.business == "clothes" ? Tower.Business.Clothes : Tower.Business.Shop);
+                Tower.Create(town, layout, at, site.floors, new Color(site.r, site.g, site.b), site.business == "clothes" ? Tower.Business.Clothes : site.business == "toys" ? Tower.Business.Toys : Tower.Business.Shop);
                 layout.Names.Add((at + new Vector3(Tower.Half + 0.5f, 3.2f, 0), site.name));
             }
             foreach (var garage in Map.garages) AutoShop.Create(town, layout, new Vector3(garage.x, 0, garage.z));

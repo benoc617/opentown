@@ -59,6 +59,19 @@ namespace OpenTown
         public (float half, float walk, float paving) Width(int edge) => NarrowEdges.Contains(edge) ? (NarrowHalf, NarrowWalk, NarrowPaving) : (HalfWidth, WalkOffset, Paving);
 
         /// The widest street meeting at a junction, which sets the size of its middle and its corners.
+        /// True where a point is on a street's asphalt, or within `margin` of it: along a stretch or at its ends.
+        public bool OnRoad(Vector3 point, float margin = 0)
+        {
+            for (var edge = 0; edge < Edges.Count; edge++)
+            {
+                Vector3 a = Nodes[Edges[edge].a], b = Nodes[Edges[edge].b];
+                var along = Mathf.Clamp01(Vector3.Dot(point - a, b - a) / (b - a).sqrMagnitude);
+                var off = point - (a + (b - a) * along);
+                if (new Vector2(off.x, off.z).magnitude < Width(edge).half + margin) return true;
+            }
+            return false;
+        }
+
         public (float half, float walk, float paving) Widest(int node)
         {
             var best = (half: 0f, walk: 0f, paving: 0f);

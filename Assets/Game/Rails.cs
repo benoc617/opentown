@@ -66,6 +66,7 @@ namespace OpenTown
                 var toward = -street * way;
                 var face = Quaternion.LookRotation(-toward);
                 var post = at - toward * 6.5f + Vector3.Cross(Vector3.up, toward) * (half + 1.3f);
+                if (roads.OnRoad(post, 0.3f)) continue;
                 Build.Part(town, PrimitiveType.Cube, at - toward * 5 + Vector3.Cross(Vector3.up, toward) * (half / 2) + Vector3.up * Town.MarkingHeight, new Vector3(half - 0.4f, 0.04f, 0.4f), Color.white).transform.localRotation = face;
                 Build.Part(town, PrimitiveType.Cylinder, post + Vector3.up * 2, new Vector3(0.16f, 2, 0.16f), Palette.Steel, solid: true);
                 foreach (var lean in new[] { -45f, 45f })

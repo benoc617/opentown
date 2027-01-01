@@ -713,7 +713,7 @@ namespace OpenTown
         {
             var pad = Gamepad.all.Count > 0 ? Gamepad.all[0] : null;
             Mine.Pad = pad;
-            if (Mine != null) (TouchPad.Modal, TouchPad.Mapping, TouchPad.Reeling, TouchPad.Driving) = (Mine.Panel != null, Mine.MapOpen, Mine.Reeling, Mine.Riding);
+            if (Mine != null) (TouchPad.Modal, TouchPad.Mapping, TouchPad.Reeling, TouchPad.Driving, TouchPad.Mini) = (Mine.Panel != null, Mine.MapOpen, Mine.Reeling, Mine.Riding, Mine.MapOpen ? default : Mine.MapFrame);
             var input = Controls.Read(pad, true, Mine.Winding);
             Mine.Notice();
             if (Mine.TapsPrompt(input)) input.Interact = true;

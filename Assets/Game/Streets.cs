@@ -29,7 +29,7 @@ namespace OpenTown
                 Strip(aside, Town.PavingHeight, wide, paving);
                 Strip(-aside, Town.PavingHeight, wide, paving);
                 var clear = (b - a).normalized * (Town.CenterLineGap - 1);
-                if (length > clear.magnitude * 2) Props.Dress(town, a + clear, b - clear, half, edge);
+                if (length > clear.magnitude * 2) Props.Dress(town, a + clear, b - clear, half, edge, roads);
             }
             for (var edge = firstEdge; edge < roads.Edges.Count; edge++)
             {

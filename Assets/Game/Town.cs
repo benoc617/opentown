@@ -120,15 +120,6 @@ namespace OpenTown
                 }
             }
 
-            var stretchSeed = 0;
-            foreach (var line in RoadLines)
-            for (var stretch = 0; stretch < stops.Count - 1; stretch++)
-            {
-                float from = stops[stretch] + CenterLineGap - 1, to = stops[stretch + 1] - CenterLineGap + 1;
-                Props.Dress(town, new Vector3(line, 0, from), new Vector3(line, 0, to), RoadWidth / 2, stretchSeed++);
-                Props.Dress(town, new Vector3(from, 0, line), new Vector3(to, 0, line), RoadWidth / 2, stretchSeed++);
-            }
-
             // Zebra crossings on all four arms of each grid intersection, in line with the sidewalks.
             foreach (var x in RoadLines)
             foreach (var z in RoadLines)
@@ -155,6 +146,15 @@ namespace OpenTown
             layout.District = District.Load();
             layout.District.Roads(roads);
             roads.Finish();
+            var stretchSeed = 0;
+            foreach (var line in RoadLines)
+            for (var stretch = 0; stretch < stops.Count - 1; stretch++)
+            {
+                float from = stops[stretch] + CenterLineGap - 1, to = stops[stretch + 1] - CenterLineGap + 1;
+                Props.Dress(town, new Vector3(line, 0, from), new Vector3(line, 0, to), RoadWidth / 2, stretchSeed++, roads);
+                Props.Dress(town, new Vector3(from, 0, line), new Vector3(to, 0, line), RoadWidth / 2, stretchSeed++, roads);
+            }
+
             Streets.Lay(town, layout, gridEdges);
             layout.District.Create(town, layout);
             layout.Subway = Subway.Create(town, layout);

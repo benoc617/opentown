@@ -2412,14 +2412,15 @@
    ]
   },
   {
-   "name": "Chipotle",
+   "name": "Toy shop",
    "u": 63,
    "floors": 3,
    "color": [
-    0.8,
-    0.72,
-    0.6
-   ]
+    0.82,
+    0.62,
+    0.3
+   ],
+   "business": "toys"
   },
   {
    "name": "Clothes store",

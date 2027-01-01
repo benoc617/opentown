@@ -2921,14 +2921,14 @@
    "b": 0.2
   },
   {
-   "name": "Chipotle",
-   "business": "",
+   "name": "Toy shop",
+   "business": "toys",
    "x": -138.4,
    "z": -444.53,
    "floors": 3,
-   "r": 0.8,
-   "g": 0.72,
-   "b": 0.6
+   "r": 0.82,
+   "g": 0.62,
+   "b": 0.3
   },
   {
    "name": "Clothes store",

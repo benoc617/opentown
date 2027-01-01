@@ -710,6 +710,14 @@ namespace OpenTown.Tests
             yield return Touch(8, TouchPad.Area(TouchPad.Button.Map).center);
             var shut = (player.MapOpen, player.MapZoom);
             Assert.That((first, second, zoomed, slid, third, shut), Is.EqualTo(((true, true), (true, true), (true, true), (true, true), true, (false, 1f))));
+
+            // A finger sliding off the small map is the stick and opens nothing; a tap on it opens the map.
+            var mini = player.MapFrame.center;
+            yield return Touch(9, mini, mini + Vector2.right * Screen.height * 0.1f);
+            var slidOff = player.MapOpen;
+            yield return Touch(10, mini);
+            yield return null;
+            Assert.That((slidOff, player.MapOpen), Is.EqualTo((false, true)));
         }
 
         [UnityTest]
@@ -2676,6 +2684,9 @@ namespace OpenTown.Tests
             yield return null;
             Assert.That((player.Prompt, game.Layout.Names.Any(name => name.text == "Cambridge City Hall"), game.Layout.Names.Any(name => name.text == "Massachusetts Avenue & Prospect Street")),
                 Is.EqualTo(("Notice board", true, true)));
+            // Central Square has a toy shop, a clothes store and a garage of its own besides the grid's.
+            int Marked(MapIcon icon) => game.Layout.Icons.Count(mark => mark.kind == icon);
+            Assert.That((Marked(MapIcon.Toys), Marked(MapIcon.Clothes), game.Layout.AutoShops.Count), Is.EqualTo((2, 2, 2)));
             Vector3 alley = (roads.Nodes[district.Node[3]] + roads.Nodes[district.Node[7]]) / 2;
             Assert.That(Vector3.Distance(roads.Walk[roads.NearestWalk(alley)].At, alley), Is.LessThan(32));
             Assert.That(Physics.CheckSphere(alley + Vector3.up * 1.5f, 1), Is.False, "nothing stands in the alley");

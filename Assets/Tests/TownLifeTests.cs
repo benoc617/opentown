@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -101,6 +102,17 @@ namespace OpenTown.Tests
             yield return null;
             yield return null;
             Assert.That(InLot(), Is.EqualTo(stocked));
+        }
+
+        [Test]
+        public void NoPoleStandsInARoadway()
+        {
+            var roads = game.Layout.Roads;
+            var posts = game.GetComponentsInChildren<CapsuleCollider>().Where(post => post.name.EndsWith(" post")).Select(post => (post.name, at: post.transform.position))
+                .Concat(game.Layout.Signals.Masts.Select(at => ("Signal mast", at))).ToList();
+            var inRoad = posts.Where(post => roads.OnRoad(post.at, 0.2f)).Select(post => $"{post.Item1} at {post.at.x:0},{post.at.z:0}").ToList();
+            Assert.That(posts.Count, Is.GreaterThan(1000));
+            Assert.That(inRoad, Is.Empty);
         }
     }
 }
