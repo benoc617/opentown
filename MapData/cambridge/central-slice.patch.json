@@ -882,7 +882,8 @@
      0.86,
      0.84,
      0.78
-    ]
+    ],
+    "height": 15
    },
    "Saint Peter's Episcopal Church": {
     "color": [
@@ -898,6 +899,21 @@
      0.16
     ],
     "label": "Lafayette Square Fire Station"
+   },
+   "907 Main": {
+    "height": 15
+   },
+   "Market Central": {
+    "height": 60
+   },
+   "Central Plaza": {
+    "height": 50
+   },
+   "Saint Paul African Methodist Episcopal Church": {
+    "height": 9
+   },
+   "Central Square Building": {
+    "height": 38
    }
   }
  },
