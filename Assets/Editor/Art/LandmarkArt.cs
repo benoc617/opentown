@@ -29,6 +29,13 @@ namespace OpenTown.Art
             ("#1164511132", "AvenueSidingPair", AvenueSidingPair),
             ("#1164511133", "AvenueWest704", AvenueWest704),
             ("#29680231", "AvenueWest698", AvenueWest698),
+            ("#29680232", "AvenueStonePiers", AvenueStonePiers),
+            ("Savings Bank Building", "AvenueSavingsBank", AvenueSavingsBank),
+            ("#1164511134", "AvenueWest684", AvenueWest684),
+            ("#29589984", "AvenueProspectCorner", AvenueProspectCorner),
+            ("#29825391", "AvenueEast625", AvenueEast625),
+            ("#824959626", "AvenueEssexCorner", AvenueEssexCorner),
+            ("Barron Building", "AvenueBarron", AvenueBarron),
         };
 
         public static void All()
