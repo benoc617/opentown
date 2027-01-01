@@ -213,6 +213,46 @@ namespace OpenTown
             {
                 [ArtSlot.Trim] = new(0.055f, 0.055f, 0.062f), [ArtSlot.Paint] = new(0.74f, 0.71f, 0.62f), [ArtSlot.Metal] = new(0.2f, 0.21f, 0.23f), [ArtSlot.Accent] = new(0.16f, 0.46f, 0.5f), [ArtSlot.Red] = new(0.65f, 0.28f, 0.2f), [ArtSlot.Leaf] = new(0.14f, 0.27f, 0.3f), [ArtSlot.White] = new(0.8f, 0.8f, 0.77f), [ArtSlot.Brick] = new(0.42f, 0.22f, 0.17f), [ArtSlot.Bark] = new(0.3f, 0.3f, 0.31f),
             }),
+            ["U.S. Trust Building"] = ("NamedTrustTower", new()
+            {
+                [ArtSlot.Brick] = new(0.55f, 0.28f, 0.2f), [ArtSlot.Stone] = new(0.7f, 0.64f, 0.53f), [ArtSlot.Glass] = new(0.34f, 0.48f, 0.6f), [ArtSlot.Sash] = new(0.62f, 0.66f, 0.68f), [ArtSlot.Metal] = new(0.4f, 0.66f, 0.56f), [ArtSlot.Accent] = new(0.2f, 0.36f, 0.28f), [ArtSlot.Slate] = new(0.35f, 0.35f, 0.36f), [ArtSlot.Paint] = new(0.62f, 0.5f, 0.44f),
+            }),
+            ["50 Hampshire"] = ("NamedHampshireBlock", new()
+            {
+                [ArtSlot.Brick] = new(0.5f, 0.2f, 0.15f), [ArtSlot.White] = new(0.86f, 0.84f, 0.77f), [ArtSlot.Stone] = new(0.72f, 0.68f, 0.6f), [ArtSlot.Glass] = new(0.28f, 0.4f, 0.5f), [ArtSlot.Sash] = new(0.78f, 0.8f, 0.8f), [ArtSlot.Paint] = new(0.6f, 0.68f, 0.66f), [ArtSlot.Accent] = new(0.22f, 0.28f, 0.4f), [ArtSlot.Trim] = new(0.16f, 0.16f, 0.17f), [ArtSlot.Slate] = new(0.38f, 0.38f, 0.38f),
+            }),
+            ["210 Broadway Offices"] = ("NamedBroadwayOffices", new()
+            {
+                [ArtSlot.Brick] = new(0.57f, 0.25f, 0.17f), [ArtSlot.Stone] = new(0.68f, 0.65f, 0.58f), [ArtSlot.White] = new(0.82f, 0.81f, 0.77f), [ArtSlot.Metal] = new(0.62f, 0.64f, 0.64f), [ArtSlot.Glass] = new(0.22f, 0.33f, 0.41f), [ArtSlot.Sash] = new(0.74f, 0.76f, 0.77f), [ArtSlot.Gilt] = new(0.75f, 0.6f, 0.12f), [ArtSlot.Slate] = new(0.35f, 0.35f, 0.36f),
+            }),
+            ["200 Broadway"] = ("NamedClapboardHouse", new()
+            {
+                [ArtSlot.Siding] = new(0.76f, 0.73f, 0.66f), [ArtSlot.Accent] = new(0.82f, 0.56f, 0.74f), [ArtSlot.Trim] = new(0.09f, 0.08f, 0.08f), [ArtSlot.Brick] = new(0.5f, 0.22f, 0.17f), [ArtSlot.Sash] = new(0.16f, 0.12f, 0.12f), [ArtSlot.Glass] = new(0.18f, 0.24f, 0.3f), [ArtSlot.Paint] = new(0.66f, 0.62f, 0.54f), [ArtSlot.White] = new(0.8f, 0.78f, 0.74f), [ArtSlot.Slate] = new(0.3f, 0.3f, 0.3f),
+            }),
+            ["Kendall Square Life Science Center"] = ("NamedGlassLab", new()
+            {
+                [ArtSlot.White] = new(0.87f, 0.87f, 0.85f), [ArtSlot.Paint] = new(0.74f, 0.74f, 0.72f), [ArtSlot.Glass] = new(0.4f, 0.57f, 0.63f), [ArtSlot.Sash] = new(0.6f, 0.7f, 0.72f), [ArtSlot.Accent] = new(0.08f, 0.16f, 0.22f), [ArtSlot.Trim] = new(0.4f, 0.4f, 0.41f), [ArtSlot.Metal] = new(0.5f, 0.52f, 0.54f), [ArtSlot.Slate] = new(0.4f, 0.4f, 0.4f),
+            }),
+            ["Novartis Amenities Building"] = ("NamedAmenitiesBlock", new()
+            {
+                [ArtSlot.Brick] = new(0.66f, 0.55f, 0.4f), [ArtSlot.Stone] = new(0.68f, 0.66f, 0.6f), [ArtSlot.Paint] = new(0.56f, 0.56f, 0.54f), [ArtSlot.Glass] = new(0.19f, 0.27f, 0.3f), [ArtSlot.Sash] = new(0.17f, 0.23f, 0.23f), [ArtSlot.Metal] = new(0.66f, 0.68f, 0.7f), [ArtSlot.Slate] = new(0.4f, 0.4f, 0.39f),
+            }),
+            ["Jackson Building"] = ("NamedJacksonBuilding", new()
+            {
+                [ArtSlot.Paint] = new(0.64f, 0.63f, 0.61f), [ArtSlot.White] = new(0.76f, 0.75f, 0.72f), [ArtSlot.Glass] = new(0.11f, 0.14f, 0.18f), [ArtSlot.Sash] = new(0.13f, 0.13f, 0.13f), [ArtSlot.Metal] = new(0.5f, 0.52f, 0.53f), [ArtSlot.Slate] = new(0.36f, 0.36f, 0.36f),
+            }),
+            ["NW61 Random Hall"] = ("NamedRandomHall", new()
+            {
+                [ArtSlot.Brick] = new(0.6f, 0.45f, 0.3f), [ArtSlot.Stone] = new(0.57f, 0.51f, 0.41f), [ArtSlot.Trim] = new(0.13f, 0.11f, 0.1f), [ArtSlot.White] = new(0.82f, 0.81f, 0.78f), [ArtSlot.Sash] = new(0.17f, 0.16f, 0.15f), [ArtSlot.Accent] = new(0.13f, 0.28f, 0.22f), [ArtSlot.Slate] = new(0.3f, 0.3f, 0.3f),
+            }),
+            ["NW12 Nuclear Reactor Lab"] = ("NamedReactorLab", new()
+            {
+                [ArtSlot.Brick] = new(0.67f, 0.54f, 0.34f), [ArtSlot.Brownstone] = new(0.66f, 0.32f, 0.2f), [ArtSlot.White] = new(0.86f, 0.88f, 0.88f), [ArtSlot.Stone] = new(0.56f, 0.53f, 0.47f), [ArtSlot.Trim] = new(0.22f, 0.18f, 0.13f), [ArtSlot.Accent] = new(0.24f, 0.19f, 0.13f), [ArtSlot.Door] = new(0.27f, 0.23f, 0.17f), [ArtSlot.Glass] = new(0.2f, 0.22f, 0.22f), [ArtSlot.Slate] = new(0.35f, 0.35f, 0.35f),
+            }),
+            ["700 Technology Square"] = ("NamedLimestoneOffices", new()
+            {
+                [ArtSlot.Stone] = new(0.76f, 0.73f, 0.66f), [ArtSlot.Glass] = new(0.25f, 0.42f, 0.43f), [ArtSlot.Sash] = new(0.52f, 0.56f, 0.56f), [ArtSlot.Metal] = new(0.58f, 0.6f, 0.62f), [ArtSlot.Slate] = new(0.4f, 0.4f, 0.4f),
+            }),
         };
 
         /// How a building is listed here, if it is: by its name on the map, or, having none, by "#" and its

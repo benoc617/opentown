@@ -50,6 +50,16 @@ namespace OpenTown.Art
             ("#32608039", "AvenueYellowBlock", AvenueYellowBlock),
             ("#29907521", "AvenuePearlCorner", AvenuePearlCorner),
             ("#29628937", "AvenueEast541", AvenueEast541),
+            ("U.S. Trust Building", "NamedTrustTower", NamedTrustTower),
+            ("50 Hampshire", "NamedHampshireBlock", NamedHampshireBlock),
+            ("210 Broadway Offices", "NamedBroadwayOffices", NamedBroadwayOffices),
+            ("200 Broadway", "NamedClapboardHouse", NamedClapboardHouse),
+            ("Kendall Square Life Science Center", "NamedGlassLab", NamedGlassLab),
+            ("Novartis Amenities Building", "NamedAmenitiesBlock", NamedAmenitiesBlock),
+            ("Jackson Building", "NamedJacksonBuilding", NamedJacksonBuilding),
+            ("NW61 Random Hall", "NamedRandomHall", NamedRandomHall),
+            ("NW12 Nuclear Reactor Lab", "NamedReactorLab", NamedReactorLab),
+            ("700 Technology Square", "NamedLimestoneOffices", NamedLimestoneOffices),
         };
 
         public static void All()
