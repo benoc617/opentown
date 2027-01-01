@@ -16,11 +16,11 @@ namespace OpenTown
         /// A lap's length, and when in it the driver gets out to finish on foot.
         public const float Lap = 60, OnFoot = 50;
 
-        /// Where each lap starts, and where it drives to: the grid, the avenue, Lafayette Square, Old Town.
+        /// Where each lap starts, and where it drives to: the grid, the avenue, Lafayette Square, the north shore.
         static readonly (Vector3 from, Vector3 to)[] Laps =
         {
             (new(0, 0, -45), new(-120, 0, -330)), (new(-120, 0, -300), new(-95, 0, -670)),
-            (new(-60, 0, -640), new(60, 0, 60)), (new(60, 0, 100), new(0, 0, 300)),
+            (new(-60, 0, -640), new(60, 0, 60)), (new(60, 0, 100), new(-120, 0, 120)),
         };
 
         public static int Done { get; private set; }

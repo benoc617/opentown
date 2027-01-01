@@ -320,15 +320,15 @@ It prints what it kept and dropped and writes a preview to `MapData/cambridge/ce
 Then run the tests: `CentralSquareIsBuiltFromTheMapSouthOfTheGrid` pins the building count and the
 junction order.
 
-The extract itself (`central-slice.json`, fetched 31 December 2026, widened to take in Inman Square, Hampshire Street and Albany Street) came from the Overpass API at
+The extract itself (`central-slice.json`, fetched 1 January 2027, widened to take in Kendall Square, Vassar Street and the railway) came from the Overpass API at
 `https://overpass-api.de/api/interpreter` with this query; refreshing it means sending the same query
 again and saving the answer under the same name:
 
 ```
-[out:json][timeout:120][bbox:42.3570,-71.1100,42.3760,-71.0880];
+[out:json][timeout:120][bbox:42.3560,-71.1100,42.3760,-71.0830];
 (way[highway~"^(primary|secondary|tertiary|residential|unclassified|pedestrian|living_street)$"];
  way[building]; way[leisure~"^(park|pitch|playground)$"]; way[amenity=parking]; node[amenity][name]; node[shop][name];
- node[railway=station]; node[railway=subway_entrance];);
+ node[railway=station]; node[railway=subway_entrance]; way[railway=rail]; node[railway=level_crossing];);
 out body geom;
 ```
 

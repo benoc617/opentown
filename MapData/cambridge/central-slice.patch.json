@@ -1,5 +1,5 @@
 {
- "about": "Hand choices for Central Square and The Port from Inman Square and Hampshire Street to Albany Street and the Cross Street blocks. Positions are (u, l): metres along Massachusetts Avenue heading south-east from the import origin, and metres to its north-east side. Building entries are keyed by name. A road marked narrow is a one-lane street with slimmer sidewalks.",
+ "about": "Hand choices for Central Square and The Port from Inman Square and Hampshire Street to Vassar Street, Galileo Way and Binney Street. Positions are (u, l): metres along Massachusetts Avenue heading south-east from the import origin, and metres to its north-east side. Building entries are keyed by name. A road marked narrow is a one-lane street with slimmer sidewalks.",
  "scale": 0.67,
  "origin": {
   "x": -120,
@@ -132,12 +132,6 @@
    "xz": [
     -160,
     -322
-   ]
-  },
-  "river_bank": {
-   "xz": [
-    -344,
-    -372
    ]
   },
   "sidney": {
@@ -290,18 +284,6 @@
    "ul": [
     387,
     638
-   ]
-  },
-  "western_far": {
-   "xz": [
-    -344,
-    -322
-   ]
-  },
-  "west_district": {
-   "near": [
-    -300,
-    -120
    ]
   },
   "grid_harvard": {
@@ -939,6 +921,60 @@
     -187,
     0
    ]
+  },
+  "albany_portland": {
+   "ul": [
+    870,
+    204
+   ],
+   "signal": true
+  },
+  "albany_main": {
+   "ul": [
+    926,
+    383
+   ],
+   "signal": true
+  },
+  "massachusetts_vassar": {
+   "ul": [
+    915,
+    0
+   ],
+   "signal": true
+  },
+  "main_vassar": {
+   "ul": [
+    1072,
+    501
+   ],
+   "signal": true
+  },
+  "broadway_galileo": {
+   "ul": [
+    963,
+    688
+   ],
+   "signal": true
+  },
+  "galileo": {
+   "ul": [
+    905,
+    800
+   ]
+  },
+  "binney_galileo": {
+   "ul": [
+    925,
+    897
+   ]
+  },
+  "binney_medeiros": {
+   "ul": [
+    655,
+    862
+   ],
+   "signal": true
   }
  },
  "roads": [
@@ -1215,33 +1251,10 @@
    "oneway"
   ],
   [
-   "franklin_western",
-   "western_far",
-   "Western Avenue",
-   "oneway"
-  ],
-  [
-   "western_far",
-   "river_bank",
-   "Soldiers Field Road",
-   "oneway"
-  ],
-  [
-   "river_bank",
-   "franklin_river",
-   "River Street",
-   "oneway"
-  ],
-  [
    "franklin_river",
    "fork",
    "River Street",
    "oneway"
-  ],
-  [
-   "western_far",
-   "west_district",
-   "North Harvard Street"
   ],
   [
    "broadway_inman",
@@ -2315,6 +2328,71 @@
    "Sellers Street",
    "oneway",
    "narrow"
+  ],
+  [
+   "albany_portland",
+   "albany_main",
+   "Albany Street"
+  ],
+  [
+   "albany_main",
+   "main_portland",
+   "Main Street"
+  ],
+  [
+   "albany_portland",
+   "main_portland",
+   "Portland Street"
+  ],
+  [
+   "albany_massachusetts",
+   "massachusetts_vassar",
+   "Massachusetts Avenue"
+  ],
+  [
+   "massachusetts_vassar",
+   "main_vassar",
+   "Vassar Street"
+  ],
+  [
+   "albany_main",
+   "main_vassar",
+   "Main Street"
+  ],
+  [
+   "main_vassar",
+   "broadway_galileo",
+   "Galileo Galilei Way"
+  ],
+  [
+   "broadway_galileo",
+   "galileo",
+   "Galileo Galilei Way"
+  ],
+  [
+   "galileo",
+   "binney_galileo",
+   "Galileo Galilei Way"
+  ],
+  [
+   "broadway_hampshire",
+   "broadway_galileo",
+   "Broadway"
+  ],
+  [
+   "binney_galileo",
+   "binney_medeiros",
+   "Binney Street"
+  ],
+  [
+   "hampshire_portland",
+   "binney_medeiros",
+   "Cardinal Medeiros Avenue"
+  ],
+  [
+   "albany_osborn",
+   "albany_portland",
+   "Albany Street"
   ]
  ],
  "alley": {
@@ -2342,6 +2420,20 @@
     0.72,
     0.6
    ]
+  },
+  {
+   "name": "Clothes store",
+   "xz": [
+    175.5,
+    -290
+   ],
+   "floors": 2,
+   "color": [
+    0.62,
+    0.5,
+    0.55
+   ],
+   "business": "clothes"
   }
  ],
  "buildings": {
@@ -2737,6 +2829,76 @@
      -408,
      905
     ]
+   ],
+   [
+    [
+     835,
+     -180
+    ],
+    [
+     880,
+     -180
+    ],
+    [
+     945,
+     0
+    ],
+    [
+     978,
+     100
+    ],
+    [
+     1040,
+     300
+    ],
+    [
+     1088,
+     480
+    ],
+    [
+     1100,
+     515
+    ],
+    [
+     1000,
+     700
+    ],
+    [
+     955,
+     790
+    ],
+    [
+     935,
+     860
+    ],
+    [
+     925,
+     905
+    ],
+    [
+     905,
+     1075
+    ],
+    [
+     570,
+     1075
+    ],
+    [
+     620,
+     870
+    ],
+    [
+     640,
+     752
+    ],
+    [
+     770,
+     720
+    ],
+    [
+     840,
+     700
+    ]
    ]
   ]
  },
@@ -2745,6 +2907,11 @@
    "name": "Central",
    "u": -8,
    "side": -1
+  },
+  {
+   "name": "Vassar",
+   "u": 893,
+   "side": 1
   }
  ],
  "parks": [
@@ -2773,13 +2940,6 @@
    "court": true
   }
  ],
- "bridges": {
-  "about": "Where Western Avenue and River Street cross the river. Must match West.SouthBridges in the game.",
-  "z": [
-   -322,
-   -372
-  ]
- },
  "labels": {
   "about": "What gets a name floating over it in the game. Everything else is left unlabelled: a name on every shop and corner is clutter.",
   "landmarks": [
@@ -2818,5 +2978,151 @@
    6.6
   ]
  ],
- "clear_about": "Ground buildings must stand clear of though no street of the map runs there: the grid's own south street, and the line Pleasant Street was first drawn on, which the buildings modelled by hand beside it were fitted to. Each is two points in game coordinates and, optionally, the distance to keep."
+ "clear_about": "Ground buildings must stand clear of though no street of the map runs there: the grid's own south street, and the line Pleasant Street was first drawn on, which the buildings modelled by hand beside it were fitted to. Each is two points in game coordinates and, optionally, the distance to keep.",
+ "coast": {
+  "about": "The headland's shore, clockwise from where it leaves the grid's own (east of the blocks that join the grid to Hampshire Street) round to the river's bank. It runs behind the buildings on Hampshire Street's far side, north of Cardinal Medeiros Avenue, round 325 Binney Street, and outside Galileo Way and Vassar Street. Buildings that would stand beyond it are dropped.",
+  "points": [
+   {
+    "xz": [
+     500,
+     -30
+    ]
+   },
+   {
+    "xz": [
+     500,
+     -150
+    ]
+   },
+   {
+    "ul": [
+     -300,
+     892
+    ]
+   },
+   {
+    "ul": [
+     -167,
+     874
+    ]
+   },
+   {
+    "ul": [
+     9,
+     846
+    ]
+   },
+   {
+    "ul": [
+     169,
+     820
+    ]
+   },
+   {
+    "ul": [
+     341,
+     793
+    ]
+   },
+   {
+    "ul": [
+     529,
+     762
+    ]
+   },
+   {
+    "ul": [
+     640,
+     746
+    ]
+   },
+   {
+    "ul": [
+     616,
+     848
+    ]
+   },
+   {
+    "ul": [
+     562,
+     1048
+    ]
+   },
+   {
+    "ul": [
+     575,
+     1075
+    ]
+   },
+   {
+    "ul": [
+     880,
+     1075
+    ]
+   },
+   {
+    "ul": [
+     968,
+     925
+    ]
+   },
+   {
+    "ul": [
+     947,
+     800
+    ]
+   },
+   {
+    "ul": [
+     1003,
+     710
+    ]
+   },
+   {
+    "ul": [
+     1100,
+     520
+    ]
+   },
+   {
+    "ul": [
+     1098,
+     475
+    ]
+   },
+   {
+    "ul": [
+     1041,
+     300
+    ]
+   },
+   {
+    "ul": [
+     977,
+     100
+    ]
+   },
+   {
+    "ul": [
+     945,
+     0
+    ]
+   },
+   {
+    "xz": [
+     -262,
+     -1000
+    ]
+   }
+  ]
+ },
+ "garages": [
+  {
+   "about": "The filling station at Broadway and Prospect Street, open toward Broadway.",
+   "xz": [
+    179,
+    -314
+   ]
+  }
+ ]
 }

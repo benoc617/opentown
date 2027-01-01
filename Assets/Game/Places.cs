@@ -79,15 +79,13 @@ namespace OpenTown
         /// Vehicles for sale: where each stands, which way it faces, and where a buyer stands.
         public readonly List<(VehicleKind kind, Vector3 position, float turn, Vector3 spot)> Displays = new();
         public readonly List<Dock> Docks = new();
-        /// Each home's own mooring at the marina, and moorings round the river and lake with a rowboat for anyone.
+        /// Each home's own mooring at the marina, and moorings on the river and the north shore with a rowboat for anyone.
         public readonly List<Vector3> Slips = new(), Moorings = new();
         public Dock Marina;
         /// Doors a delivery can be made to, the rounds on offer, and where the free taxi waits.
         public readonly List<Vector3> Addresses = new();
         public readonly List<DeliveryJob> Deliveries = new();
         public Vector3 TaxiRank, ToyCounter;
-        /// Old Town's open halls: the middle of each, a point just outside its doorway, and the way in from there.
-        public readonly List<(Vector3 center, Vector3 outside, Vector3 inward)> Halls = new();
         public readonly List<Tower> Towers = new();
         public readonly List<Door> Doors = new();
         public readonly List<Elevator> Elevators = new();
@@ -110,7 +108,7 @@ namespace OpenTown
         /// True on a paved surface or anything raised off the ground, false on grass and sand.
         public bool IsPaved(Vector3 point)
         {
-            if (point.y > 0.4f || West.OnApproach(point)) return true;
+            if (point.y > 0.4f) return true;
             var flat = new Vector2(point.x, point.z);
             foreach (var lot in Lots)
             {
@@ -139,7 +137,9 @@ namespace OpenTown
         public ServiceJob[] Counters => new[] { Diner, Grocery, Cafe, IceCream };
         public Sea Sea;
         public Vector3 ClothesCounter;
+        /// The grid's auto shop, which the tutorial visits, and every one in town.
         public AutoShop AutoShop;
+        public readonly List<AutoShop> AutoShops = new();
         public RoadGraph Roads;
         public Signals Signals;
         /// Places worth a symbol on the map.

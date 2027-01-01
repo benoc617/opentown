@@ -53,7 +53,8 @@ namespace OpenTown
 
         void LateUpdate()
         {
-            since += Time.unscaledDeltaTime;
+            // A long first frame, while the town is built, must not count as time the picture has had to settle.
+            since += Mathf.Min(Time.unscaledDeltaTime, 0.25f);
             var player = GetComponent<Game>().Mine;
             if (first && player != null)
             {

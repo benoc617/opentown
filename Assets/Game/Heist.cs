@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace OpenTown
 {
-    /// The spy heist: a den under a manhole by the park, a maze under the records annex on the west bank, and a
+    /// The spy heist: a den under a manhole by the park, a maze under the records annex by the north shore, and a
     /// museum beside it with a diamond sealed behind glass. The underground rooms lie far below the town and
     /// are reached by stepping through, not by digging: every way in or out sets the player down at the other end.
     public class Heist
@@ -14,7 +14,7 @@ namespace OpenTown
         public const string Chief = "The Chief";
 
         /// The manhole on the sidewalk, the den's floor beneath it, and the desk where missions are handed out.
-        public readonly Vector3 Manhole = new(-20, 0, -7), Annex = new(-345, 0, -290), Museum = new(-350, 0, -230);
+        public readonly Vector3 Manhole = new(-20, 0, -7), Annex = new(-90, 0, 160), Museum = new(90, 0, 160);
         public Vector3 Den => new(Manhole.x, Depth, Manhole.z - 20);
         public Vector3 Desk => Den + new Vector3(0, 0, -3);
         Vector3 MazeCorner => new(Annex.x - Cells * Cell / 2f, Depth, Annex.z - Cells * Cell / 2f);
@@ -185,10 +185,10 @@ namespace OpenTown
             yield return new Mission
             {
                 Id = "screwdriver", Giver = "spy", Needs = "manhole", Title = "The right tool", Reward = 300,
-                Pitch = "The records annex on the west bank keeps a screwdriver at the far end of its cellar. The cellar is a maze. Bring the screwdriver out.",
+                Pitch = "The records annex by the north shore keeps a screwdriver at the far end of its cellar. The cellar is a maze. Bring the screwdriver out.",
                 Steps = (_, _) => new List<Step>
                 {
-                    new() { Text = "Go to the records annex on the west bank and go down.", Marker = Annex, Done = player => InMaze(player.transform.position) },
+                    new() { Text = "Go to the records annex by the north shore and go down.", Marker = Annex, Done = player => InMaze(player.transform.position) },
                     new() { Text = "Find the screwdriver at the far end of the maze.", Done = player => player.Pack.Has(Item.Screwdriver) },
                     new() { Text = "There is a vent beside it. Undo it with the screwdriver and climb out.", Done = player => !InMaze(player.transform.position) && player.Pack.Has(Item.Screwdriver) },
                     new() { Text = "Report back to the Chief, down the manhole by the park.", Marker = Manhole, Done = AtDesk },
@@ -197,11 +197,11 @@ namespace OpenTown
             yield return new Mission
             {
                 Id = "diamond", Giver = "spy", Needs = "screwdriver", Title = "The diamond", Reward = 1500,
-                Pitch = "The museum on the west bank keeps a diamond sealed behind glass. There is a vent in the roof over it.",
+                Pitch = "The museum by the north shore keeps a diamond sealed behind glass. There is a vent in the roof over it.",
                 Refuse = player => player.Pack.Has(Item.Screwdriver) ? null : "You'll need the screwdriver. There is another in the records annex",
                 Steps = (_, _) => new List<Step>
                 {
-                    new() { Text = "Go to the museum on the west bank.", Marker = Museum + Vector3.right * 9, Done = player => Vector3.Distance(player.transform.position, Museum) < 14 },
+                    new() { Text = "Go to the museum by the north shore.", Marker = Museum + Vector3.right * 9, Done = player => Vector3.Distance(player.transform.position, Museum) < 14 },
                     new() { Text = "The diamond is sealed in glass. Climb the ladder at the back, undo the vent in the roof and climb down inside.", Done = player => InChamber(player.transform.position) },
                     new() { Text = "Take the diamond.", Done = player => player.Pack.Has(Item.Diamond) },
                     new()

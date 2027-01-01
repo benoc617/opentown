@@ -22,11 +22,11 @@ namespace OpenTown.Tests
         static readonly HashSet<string> Brisk = new()
         {
             nameof(TheDemoWalksToACarDrivesItAndStartsAgain),
-            nameof(CarsCrossEveryBridgeAtSpeedBothWays), nameof(BridgesCarryTheRoadsOverTheRiver), nameof(TheSportModelsOutrunTheRegularOnes),
+            nameof(TheSportModelsOutrunTheRegularOnes),
             nameof(TrafficWaitsAtRedLights), nameof(TrafficKeepsToTheRoads), nameof(PedestriansCrossOnlyOnAWalkSign),
             nameof(AShiftPaysForOrdersServedAtTheDinerTheGroceryAndTheCafe), nameof(BoatsKeepToTheWaterAndAreBoardedFromDocks),
-            nameof(TrafficGoesRoundThePlazaNotAcrossIt), nameof(FlyingAHelicopterAndBailingOutMidAir), nameof(ElevatorsGoToTheChosenFloorAndCanBeCalled),
-            nameof(TownspeopleRestOnBenchesThenMoveOn), nameof(ToysFromTheToyShopKnockPeopleAbout), nameof(OldTownsHallsCanBeWalkedInto),
+            nameof(FlyingAHelicopterAndBailingOutMidAir), nameof(ElevatorsGoToTheChosenFloorAndCanBeCalled),
+            nameof(TownspeopleRestOnBenchesThenMoveOn), nameof(ToysFromTheToyShopKnockPeopleAbout),
             nameof(HomesHaveStairsAndAMattressAndBoughtFridgeThatHeal), nameof(KnockedOutPlayersWakeAtHomeAndPayAHospitalFee),
             nameof(LaddersClimbToTheRoofAndBackDown), nameof(BailingOutAtSpeedTumblesThePlayerAndLetsTheCarRollOn),
         };
@@ -360,42 +360,22 @@ namespace OpenTown.Tests
         }
 
         [Test]
-        public void OldTownHasCurvedAndDiagonalStreetsOnTheNetwork()
+        public void TheNetworkHasNoDeadEndsOnLandBoundedByOneCoast()
         {
             var roads = game.Layout.Roads;
             Assert.That(Enumerable.Range(0, roads.Nodes.Count).Select(node => roads.Links[node].Concat(Enumerable.Range(0, roads.Nodes.Count).Where(other => roads.Links[other].Contains(node))).Distinct().Count()),
                 Has.All.GreaterThan(1), "no dead ends for traffic to get stuck in");
 
-            var route = Routing.Route(roads, Town.ParkCenter, OldTown.Plaza);
-            var legs = route.Zip(route.Skip(1), (a, b) => b - a).ToList();
-            Assert.That(route[^1], Is.EqualTo(OldTown.Plaza));
-            Assert.That(legs.Any(leg => Mathf.Abs(leg.x) > 5 && Mathf.Abs(leg.z) > 5), Is.True, "the way in runs along a diagonal");
+            Assert.That(game.Layout.Cafe.Stations.Length, Is.EqualTo(3), "the café is on the way out to Hampshire Street");
 
-            // The plaza is a roundabout: each of its four junctions lets traffic on round, never back the way it came.
-            var circle = Enumerable.Range(0, roads.Nodes.Count).Where(n => Mathf.Abs(Vector3.Distance(roads.Nodes[n], OldTown.Plaza) - OldTown.Roundabout) < 0.1f).ToList();
-            var onward = circle.Select(n => roads.Links[n].Single(circle.Contains)).ToList();
-            Assert.That((circle.Count, onward.Distinct().Count(), circle.Count(n => roads.Links[roads.Links[n].Single(circle.Contains)].Contains(n))), Is.EqualTo((4, 4, 0)));
-            Assert.That(game.Layout.Cafe.Stations.Length, Is.EqualTo(3), "and one of the buildings on it is a café to work in");
+            // The land is one coast: open river to the west, sea north of the grid and behind Hampshire Street,
+            // and dry ground out to Vassar Street and Binney Street.
+            float Deep(float x, float z) => Water.Depth(new Vector3(x, 0, z));
+            Assert.That((Deep(-300, 0) > 2, Deep(0, 240) > 2, Deep(560, -400) > 2, Deep(-120, -1030), Deep(480, -950), Deep(0, 150)), Is.EqualTo((true, true, true, 0f, 0f, 0f)));
 
-            // Where an avenue or a street from the grid meets the ring there are lights, and the two streets take turns.
-            var lit = Enumerable.Range(0, roads.Nodes.Count).Where(n => roads.Signal[n] && Mathf.Abs(Vector3.Distance(roads.Nodes[n], OldTown.Plaza) - OldTown.Ring) < 0.1f).ToList();
-            var shared = lit.Count(n => roads.Links[n].Select(to => roads.Main(n, roads.Nodes[to] - roads.Nodes[n])).Distinct().Count() < 2);
-            Assert.That((lit.Count, shared), Is.EqualTo((OldTown.Lit.Length, 0)));
-
-            // On foot the plaza can be walked round: from the end of one avenue's sidewalk to the next without leaving it.
-            var foot = roads.NearestWalk(OldTown.Plaza + Quaternion.Euler(0, 77, 0) * Vector3.forward * OldTown.Circle);
-            var reached = new HashSet<int> { foot };
-            var frontier = new Queue<int>(reached);
-            while (frontier.Count > 0)
-                foreach (var link in roads.Walk[frontier.Dequeue()].Links)
-                    if (Vector3.Distance(roads.Walk[link.To].At, OldTown.Plaza) < 30 && reached.Add(link.To)) frontier.Enqueue(link.To);
-            var corners = Enumerable.Range(0, 4).Count(quarter => reached.Any(n => Vector3.Dot(roads.Walk[n].At - OldTown.Plaza, Quaternion.Euler(0, quarter * 90, 0) * Vector3.forward) > 20));
-            Assert.That(corners, Is.EqualTo(4));
-
-            // The ring is a twelve-sided curve of gentle bends that cars take without slowing.
-            var ring = Enumerable.Range(0, roads.Nodes.Count).Where(n => Mathf.Abs(Vector3.Distance(roads.Nodes[n], OldTown.Plaza) - OldTown.Ring) < 0.1f).ToList();
-            Assert.That(ring.Count, Is.EqualTo(12));
-            Assert.That(ring.Count(n => roads.Links[n].Count == 2 && !roads.Busy[n]), Is.GreaterThan(4));
+            // The railway crosses four streets on the level, each on a street of the network.
+            var map = game.Layout.District.Map;
+            Assert.That((map.rails.Length > 0, map.crossings.Length), Is.EqualTo((true, 4)));
         }
 
         [UnityTest]
@@ -724,8 +704,9 @@ namespace OpenTown.Tests
             yield return Touch(6, middle, middle + Vector2.up * Screen.height * 0.1f);
             var slid = (player.MapPan.magnitude > 5, Vector3.Distance(player.Destination ?? default, market) < 4);
             // Zoomed and slid, a touch still chooses the place under the finger; the Map button puts the map away, as it was.
-            yield return Touch(7, player.MapScreenPoint(store));
-            var third = Vector3.Distance(player.Destination ?? default, store) < 4;
+            var central = game.Layout.Subway.Stations[0].at;
+            yield return Touch(7, player.MapScreenPoint(central));
+            var third = Vector3.Distance(player.Destination ?? default, central) < 4;
             yield return Touch(8, TouchPad.Area(TouchPad.Button.Map).center);
             var shut = (player.MapOpen, player.MapZoom);
             Assert.That((first, second, zoomed, slid, third, shut), Is.EqualTo(((true, true), (true, true), (true, true), (true, true), true, (false, 1f))));
@@ -987,7 +968,7 @@ namespace OpenTown.Tests
         public IEnumerator TowerStairsClimbToADoorOntoTheRoof()
         {
             var player = game.Players[0];
-            var tower = game.Layout.Towers[0];
+            var tower = game.Layout.Towers.First(tall => tall.Floors >= 4);
             player.Teleport(tower.StairFoot, 0);
             yield return Hold(keys.wKey, 1.6f);
             Assert.That(player.transform.position.y, Is.EqualTo(Tower.Storey).Within(0.3f));
@@ -1004,7 +985,7 @@ namespace OpenTown.Tests
         public IEnumerator ElevatorsGoToTheChosenFloorAndCanBeCalled()
         {
             var player = game.Players[0];
-            var lift = game.Layout.Towers[0].Lift;
+            var lift = game.Layout.Towers.First(tall => tall.Floors >= 4).Lift;
             var shaft = lift.transform.position;
             WaitForSeconds Ride(int floors) => new(floors * Tower.Storey / Elevator.Speed + 0.5f);
 
@@ -1612,57 +1593,6 @@ namespace OpenTown.Tests
             Assert.That(Sound.Heard, Is.SupersetOf(new[] { Sfx.Explosion, Sfx.Thump }));
         }
 
-        [UnityTest, Category("Slow")]
-        public IEnumerator BridgesCarryTheRoadsOverTheRiver()
-        {
-            var player = game.Players[0];
-            var route = Routing.Route(game.Layout.Roads, new Vector3(-100, 0, 4), new Vector3(-330, 0, 4));
-            bool Passes(float x) => route.Any(point => Vector3.Distance(point, new Vector3(x, 0, 0)) < 1);
-            Assert.That((Passes(Town.RoadLines[0]), Passes(West.Columns[0])), Is.EqualTo((true, true)), "the way west is over the middle bridge");
-
-            // On the bridge's sidewalk it is a dry walk; off it, the river is over a person's head.
-            player.Teleport(new Vector3(West.RiverEast + 45, 0, 7), 270);
-            yield return Hold(keys.wKey, 8);
-            Assert.That(player.transform.position.y, Is.EqualTo(West.DeckHeight).Within(0.3f), "by now they are up on the deck");
-            yield return Hold(keys.wKey, 8);
-            Assert.That((player.transform.position.x < West.RiverWest, player.Health), Is.EqualTo((true, Character.MaxHealth)));
-
-            // Riding over is as uneventful: nobody is thrown where the road meets the deck.
-            var bicycle = game.Vehicles.First(v => v.Kind == VehicleKind.Bicycle);
-            bicycle.Place(new Vector3(West.RiverEast + 45, 0, -2.5f), 270);
-            yield return Board(bicycle);
-            yield return Hold(keys.wKey, 9);
-            Assert.That((player.Vehicle, bicycle.transform.position.x < West.RiverWest, player.Health), Is.EqualTo((bicycle, true, Character.MaxHealth)));
-            yield return Tap(keys.enterKey);
-
-            player.Teleport(new Vector3(-220, 0, 60), 0);
-            yield return new WaitForSeconds(2.5f);
-            Assert.That((player.transform.position.y < -1.5f, player.Health < Character.MaxHealth), Is.EqualTo((true, true)));
-        }
-
-        [UnityTest, Category("Slow")]
-        public IEnumerator TrafficGoesRoundThePlazaNotAcrossIt()
-        {
-            var roads = game.Layout.Roads;
-            var entry = Enumerable.Range(0, roads.Nodes.Count).First(n => Mathf.Abs(Vector3.Distance(roads.Nodes[n], OldTown.Plaza) - OldTown.Roundabout) < 0.1f);
-            var avenue = roads.Links[entry].First(n => Vector3.Distance(roads.Nodes[n], OldTown.Plaza) > OldTown.Circle);
-            var driver = Npc.SpawnDriverOn(game, avenue, entry, VehicleKind.Car);
-            game.Townspeople.Add(driver);
-            game.Characters.Add(driver);
-
-            var car = driver.Vehicle;
-            float Out() => Vector3.Distance(car.transform.position, OldTown.Plaza);
-            var nearest = Out();
-            for (var tick = 0; tick < 36; tick++)
-            {
-                yield return new WaitForSeconds(0.5f);
-                nearest = Mathf.Min(nearest, Out());
-            }
-            // It comes onto the carriageway, keeps off the island, and hits nothing on the way.
-            Assert.That(nearest, Is.InRange(OldTown.Island + 1.5f, OldTown.Circle));
-            Assert.That(car.Health, Is.EqualTo(car.MaxHealth));
-        }
-
         [UnityTest]
         public IEnumerator AtAWheelATouchscreensStickSteersAndDrivesSeparately()
         {
@@ -1906,27 +1836,6 @@ namespace OpenTown.Tests
             Assert.That((car.Speed > 8, wandered - Mathf.Abs(last - first) < 0.5f, copyBack < 0.05f, viewBack < 0.05f), Is.EqualTo((true, true, true, true)), said);
         }
 
-        [UnityTest, Category("Slow")]
-        public IEnumerator CarsCrossEveryBridgeAtSpeedBothWays()
-        {
-            var car = Parked(VehicleKind.SportsCar);
-            var trips = new List<string>();
-            foreach (var z in West.Bridges)
-            foreach (var westward in new[] { true, false })
-            {
-                car.Repair();
-                // The right-hand lane, starting far enough back to be at full speed on the deck.
-                car.Place(new Vector3(westward ? West.RiverEast + 60 : West.RiverWest - 45, 0, z + (westward ? 2.5f : -2.5f)), westward ? 270 : 90);
-                yield return Board(car);
-                yield return Hold(keys.wKey, 4.5f);
-                var across = westward ? car.transform.position.x < West.RiverWest - 10 : car.transform.position.x > West.RiverEast + 10;
-                if (!across || car.Health < car.MaxHealth || car.Speed < 25) trips.Add($"z={z} {(westward ? "west" : "east")}: x={car.transform.position.x:0} hp={car.Health:0} v={car.Speed:0} {car.LastCrash}");
-                yield return Hold(keys.spaceKey, 2.5f);
-                yield return Tap(keys.enterKey);
-            }
-            Assert.That(trips, Is.Empty);
-        }
-
         [UnityTest]
         public IEnumerator ComingHomeFromAnotherTownCarriesOnAsTheSameCharacter()
         {
@@ -2040,11 +1949,11 @@ namespace OpenTown.Tests
             yield return new WaitForSeconds(0.5f);
             Assert.That((player.Riding, Water.Depth(player.transform.position), player.Health), Is.EqualTo((false, 0f, Character.MaxHealth)));
 
-            // A speedboat runs the length of the river: the bridges stand clear of the water.
-            var fast = Vehicle.Spawn(game, VehicleKind.Speedboat, new Vector3(West.RiverWest + 14, Town.WaterLevel - Water.Draught, -175), 0);
+            // A speedboat runs up the river, which has nothing standing in it.
+            var fast = Vehicle.Spawn(game, VehicleKind.Speedboat, new Vector3(West.RiverEast - 40, Town.WaterLevel - Water.Draught, -175), 0);
             yield return Board(fast);
             yield return Hold(keys.wKey, 5);
-            Assert.That((fast.transform.position.z > West.Bridges[0] + 15, fast.Health), Is.EqualTo((true, fast.MaxHealth)), fast.LastCrash);
+            Assert.That((fast.transform.position.z > -105, fast.Health), Is.EqualTo((true, fast.MaxHealth)), fast.LastCrash);
             yield return Hold(keys.spaceKey, 2.5f);
             yield return Tap(keys.enterKey);
             game.Vehicles.Remove(fast);
@@ -2055,20 +1964,6 @@ namespace OpenTown.Tests
             game.Buy(player, VehicleKind.Speedboat);
             var mine = game.Vehicles.First(v => v.Kind == VehicleKind.Speedboat);
             Assert.That((mine.Owner, Vector3.Distance(mine.transform.position, game.Layout.Slips[0]) < 0.5f), Is.EqualTo((player, true)));
-        }
-
-        [UnityTest]
-        public IEnumerator OldTownsHallsCanBeWalkedInto()
-        {
-            var player = game.Players[0];
-            Assert.That(game.Layout.Halls.Count, Is.EqualTo(5));
-            foreach (var (center, outside, inward) in game.Layout.Halls)
-            {
-                player.Teleport(outside, Quaternion.LookRotation(inward).eulerAngles.y);
-                yield return Hold(keys.wKey, 1.3f);
-                var from = Vector3.ProjectOnPlane(player.transform.position - center, Vector3.up).magnitude;
-                Assert.That((from < 7.5f, Mathf.Abs(player.transform.position.y) < 0.2f), Is.EqualTo((true, true)), $"hall at {center}");
-            }
         }
 
         [UnityTest]
@@ -2746,7 +2641,7 @@ namespace OpenTown.Tests
             yield return null;
             // Every junction can be reached and left, so traffic never meets a dead end.
             var stuck = district.Node.Where(node => roads.Links[node].Count == 0 || !roads.Links.Any(links => links.Contains(node)));
-            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 1163, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
+            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 1192, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
 
             // Western Avenue runs out to the river and River Street runs back: the way between them goes round by
             // Franklin Street, not against the flow.
@@ -2896,7 +2791,7 @@ namespace OpenTown.Tests
             yield return Settle();
             Assert.That((missions.Current(player), player.Cash - cash), Is.EqualTo(((Mission)null, 150 + worth)));
 
-            // River pilot: board at the southern dock, pass the last bridge, step ashore at the north dock.
+            // River pilot: board at the southern dock, pass the north one, step ashore there.
             cash = player.Cash;
             missions.Take(player, missions.All[2]);
             yield return Settle();
@@ -2907,8 +2802,9 @@ namespace OpenTown.Tests
             yield return Tap(keys.enterKey);
             yield return Settle();
             Assert.That((player.Vehicle, missions.Current(player)?.Id), Is.EqualTo((boat, "pilot")));
-            boat.Place(new Vector3(boat.transform.position.x, boat.transform.position.y, West.Bridges[^1] + 25), 0);
+            boat.Place(new Vector3(boat.transform.position.x - 30, boat.transform.position.y, Water.RiverDocks[^1]), 0);
             yield return new WaitForSeconds(0.3f);
+            Assert.That(missions.Current(player)?.Id, Is.EqualTo("pilot"), "out in the stream it isn't over yet");
             yield return Tap(keys.enterKey);
             yield return null;
             player.Teleport(player.Destination.Value, 0);
@@ -2932,7 +2828,7 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
-        public IEnumerator TheRiverAndTheLakeHaveTheirOwnFishAndPrizeCatches()
+        public IEnumerator TheRiverAndTheNorthShoreHaveTheirOwnFishAndPrizeCatches()
         {
             (game.BiteWait, game.FishRestock) = (Vector2.one * 0.3f, 1);
             var player = game.Players[0];
@@ -2984,17 +2880,18 @@ namespace OpenTown.Tests
         {
             var player = game.Players[0];
             var subway = game.Layout.Subway;
-            Assert.That(subway.Stations.Select(station => station.name), Is.EqualTo(new[] { "Central", "Old Town", "Park", "West Bank" }));
-            Assert.That(Vector3.Distance(subway.Stations[2].at, Town.ParkCenter), Is.LessThan(25), "the park's is on its grass");
+            Assert.That(subway.Stations.Select(station => station.name), Is.EqualTo(new[] { "Central", "Park", "Inman", "Vassar" }));
+            Assert.That((Vector3.Distance(subway.Stations[1].at, Town.ParkCenter) < 25, Vector3.Distance(subway.Stations[2].at, Subway.Inman) < 40, subway.Stations[3].at.z < -950),
+                Is.EqualTo((true, true, true)), "on the park's grass, where Hampshire Street leaves the map, and down by Vassar Street");
             player.Teleport(subway.Stations[0].at, 0);
             yield return null;
             Assert.That(player.Prompt, Is.EqualTo("Subway"));
             yield return Tap(keys.enterKey);
-            Assert.That(player.Panel.Rows().Select(row => row.Label), Is.EqualTo(new[] { "Ride to Old Town", "Ride to Park", "Ride to West Bank", "Close" }));
+            Assert.That(player.Panel.Rows().Select(row => row.Label), Is.EqualTo(new[] { "Ride to Park", "Ride to Inman", "Ride to Vassar", "Close" }));
             yield return Tap(keys.enterKey);
             yield return null;
             Assert.That((player.Panel, player.Cash, Vector3.Distance(player.transform.position, subway.Stations[1].at) < 4, player.Message),
-                Is.EqualTo(((Panel)null, Player.StartingCash - Subway.Fare, true, "Old Town station")));
+                Is.EqualTo(((Panel)null, Player.StartingCash - Subway.Fare, true, "Park station")));
 
             // Without the fare there is no ride.
             player.Spend(player.Cash);

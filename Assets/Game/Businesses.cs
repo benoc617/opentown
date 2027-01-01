@@ -162,23 +162,28 @@ namespace OpenTown
             layout.Spots.Add(new Spot { Position = StartSpot, Label = _ => Worker == null ? "Start shift" : null, Use = Begin });
         }
 
-        public static ServiceJob Fit(Tower tower, TownLayout layout, params Item[] goods)
+        public static ServiceJob Fit(Tower tower, TownLayout layout, params Item[] goods) => Fit(tower.Root, layout, Tower.Half + 0.9f, goods);
+
+        /// Fits a room out for the job. The room is laid out as a tower's street floor is, whichever way it is
+        /// turned: the door in its +X wall and the goods along the wall at -Z. The sign hangs `out` from its middle.
+        public static ServiceJob Fit(Transform room, TownLayout layout, float @out, params Item[] goods)
         {
             var dark = new Color(0.15f, 0.15f, 0.17f);
             var job = Build.Group(layout.Moving, "Job").gameObject.AddComponent<ServiceJob>();
             job.game = layout.Moving.GetComponentInParent<Game>();
-            job.center = tower.Center;
+            job.center = room.position;
             job.goods = goods;
-            Vector3 At(float x, float z) => tower.Center + new Vector3(x, 0, z);
+            job.facing = room.eulerAngles.y + 180;
+            Vector3 At(float x, float z) => room.TransformPoint(new Vector3(x, 0, z));
 
             // Counter across the room with the stock behind it, and the first of the goods as a sign outside.
-            Furniture.Counter(tower.Root, new Vector3(2, 0, -3), 8, 0.7f);
+            Furniture.Counter(room, new Vector3(2, 0, -3), 8, 0.7f);
             // The diner has tables to sit at; the grocery store has shelves.
             foreach (var x in new[] { 0.5f, 4.5f })
-                if (goods[0] != Item.Apple) Furniture.Table(tower.Root, layout, new Vector3(x, 0, 6));
-                else Furniture.Shelves(tower.Root, new Vector3(x, 0, 8.2f), 180, 3.6f);
-            var sign = Items.Model(tower.Root, goods[0]);
-            sign.localPosition = new Vector3(Tower.Half + 0.9f, 4.6f, 0);
+                if (goods[0] != Item.Apple) Furniture.Table(room, layout, new Vector3(x, 0, 6));
+                else Furniture.Shelves(room, new Vector3(x, 0, 8.2f), 180, 3.6f);
+            var sign = Items.Model(room, goods[0]);
+            sign.localPosition = new Vector3(@out, 4.6f, 0);
             sign.localScale = Vector3.one * 6;
 
             job.Stations = new Vector3[goods.Length];
@@ -186,8 +191,8 @@ namespace OpenTown
             {
                 var stock = goods[i];
                 var x = 1.5f + i * 3;
-                Furniture.Station(tower.Root, new Vector3(x, 0, -8));
-                var sample = Items.Model(tower.Root, stock);
+                Furniture.Station(room, new Vector3(x, 0, -8));
+                var sample = Items.Model(room, stock);
                 sample.localPosition = new Vector3(x, 1.1f, -8);
                 sample.localScale = Vector3.one * 2;
                 job.Stations[i] = At(x, -6.9f);
@@ -199,8 +204,8 @@ namespace OpenTown
                 });
             }
 
-            job.Staff(layout, new[] { At(0.5f, -2.1f), At(3.5f, -2.1f) }, Vector3.back, At(-1.3f, -5), At(6.6f, -4.6f));
-            Build.Part(tower.Root, PrimitiveType.Cylinder, new Vector3(-1.3f, 0.45f, -5.9f), new Vector3(0.7f, 0.45f, 0.7f), dark, solid: true);
+            job.Staff(layout, new[] { At(0.5f, -2.1f), At(3.5f, -2.1f) }, room.TransformDirection(Vector3.back), At(-1.3f, -5), At(6.6f, -4.6f));
+            Build.Part(room, PrimitiveType.Cylinder, new Vector3(-1.3f, 0.45f, -5.9f), new Vector3(0.7f, 0.45f, 0.7f), dark, solid: true);
             return job;
         }
 

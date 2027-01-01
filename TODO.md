@@ -83,3 +83,5 @@ Ideas parked for later, roughly in the order they came up.
 
 - A marker in the world for the chosen destination: the map is enough.
 - Carjacking, or otherwise taking a vehicle that has a driver.
+
+- Bridges and a far bank across the river: both were taken out when the map was trimmed to its real shores. `Bridges.cs` keeps the builder; the roads, `IsPaved` on the approaches and a far shore in `Town.Coast` would have to come back with it.

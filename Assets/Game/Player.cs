@@ -554,7 +554,7 @@ namespace OpenTown
             Prompt = bailing ? "Bail out" : $"Exit {Called(Vehicle)}";
             Tip = !Vehicle.Flies ? null : Says("Space up   Shift down", "A up   B down", "▲: up   ▼: down");
             // Stopped in the auto shop in a vehicle of their own, the inventory button opens its menu.
-            var inShop = game.Layout.AutoShop.Zone.Contains(Vehicle.transform.position);
+            var inShop = game.Layout.AutoShops.Any(shop => shop.Zone.Contains(Vehicle.transform.position));
             if (inShop && Vehicle.Owner != this) Tip = "The auto shop only works on vehicles you own";
             else if (inShop && Vehicle.Operable && !Vehicle.Airborne && Mathf.Abs(Vehicle.Speed) < 1)
             {

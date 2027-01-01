@@ -217,7 +217,7 @@ namespace OpenTown
             if (Dedicated) Populate(Server.walkers, Server.drivers);
             else if (!Deserted) Populate(Walkers, Drivers);
             if (Dedicated || !Deserted) ParkAbandoned();
-            // A rowboat anyone may take waits at each river dock and on the lake.
+            // A rowboat anyone may take waits at each river dock and on the north shore.
             foreach (var mooring in Layout.Moorings) Vehicle.Spawn(this, VehicleKind.Rowboat, mooring, 0);
             if (Notice != null && Mine != null)
             {
@@ -693,7 +693,7 @@ namespace OpenTown
             // The auto shop mends any owned vehicle that is brought in, and tells its owner.
             foreach (var vehicle in Vehicles)
             {
-                if (vehicle.Health >= vehicle.MaxHealth || !Layout.AutoShop.Serves(vehicle)) continue;
+                if (vehicle.Health >= vehicle.MaxHealth || !Layout.AutoShops.Any(shop => shop.Serves(vehicle))) continue;
                 vehicle.Repair();
                 vehicle.Owner.Say($"{vehicle.Name} repaired");
             }

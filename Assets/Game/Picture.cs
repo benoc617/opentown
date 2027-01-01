@@ -107,7 +107,8 @@ namespace OpenTown
             sky = new Material(Resources.Load<Material>("Art/Sky"));
             sky.SetColor("_Zenith", zenith);
             sky.SetColor("_Horizon", horizon);
-            sky.SetColor("_Ground", ground);
+            // Below the horizon the sky is what shows past the draw distance, and out there it is all water.
+            sky.SetColor("_Ground", new Color(0.4f, 0.52f, 0.66f));
             sky.SetVector("_Sun", -sun.transform.forward);
             RenderSettings.skybox = sky;
             RenderSettings.sun = sun;

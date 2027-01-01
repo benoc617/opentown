@@ -13,7 +13,7 @@ namespace OpenTown
         public int Stock = FullStock;
         /// Fish on someone's line: still in the patch until landed, but not for anyone else to hook.
         public int Hooked;
-        /// Which water this is: 0 the sea, 1 the river, 2 the lake. It decides what bites.
+        /// Which water this is: 0 the sea front, 1 the river, 2 the north shore. It decides what bites.
         public int Water;
         public float RestockAt;
         public Transform Patch;
@@ -39,9 +39,8 @@ namespace OpenTown
             var sea = Build.Group(layout.Moving, "Sea").gameObject.AddComponent<Sea>();
             sea.game = layout.Moving.GetComponentInParent<Game>();
             // Within a cast of the beach, spaced along the shore.
-            for (var z = Town.HeadNorth + 30; z <= Town.North - 60; z += 60) sea.Stock(new Vector3(Town.Shore + 9, Town.WaterLevel, z), 0);
-            // Fish away from the sea too: off the river docks and in the lake.
-            foreach (var spot in Water.FishingSpots()) sea.Stock(spot, OpenTown.Water.Lake.Contains(new Vector2(spot.x, spot.z)) ? 2 : 1);
+            for (var z = Town.HeadNorth + 30; z <= Town.NorthShore - 60; z += 60) sea.Stock(new Vector3(Town.Shore + 9, Town.WaterLevel, z), 0);
+            foreach (var (spot, water) in Water.FishingSpots()) sea.Stock(spot, water);
             return sea;
         }
 

@@ -7,30 +7,56 @@ namespace OpenTown
     public static class Town
     {
         public const float HalfSize = 190, RoadWidth = 10, RoadReach = 155;
-        /// The town runs from South to North along Z: Central Square, the grid, then Old Town.
-        public const float North = 430, South = -1010, Length = North - South, MapSpan = 1500;
+        /// The world runs from South to North along Z: Kendall and Central Square, then the grid, whose land
+        /// ends at NorthShore.
+        public const float North = 280, NorthShore = 190, South = -1220, Length = North - South, MapSpan = 1520;
         /// Which way real north lies, in degrees clockwise from +Z. The world is laid out so that the avenue
         /// from Central Square runs straight down the grid's west side, which turns the compass by this much.
         public const float NorthBearing = 52;
-        /// The world's west edge, beyond the river, and its east edge, out at sea.
-        public const float WestEdge = -420, East = 570, Width = East - WestEdge;
+        /// The world's west edge, out on the river, and its east edge, out at sea.
+        public const float WestEdge = -420, East = 680, Width = East - WestEdge;
         public static readonly Vector3 Center = new((East + WestEdge) / 2, 0, (North + South) / 2);
-        /// South of the marina the land runs on east as a headland: The Port, and north of it the blocks that
-        /// join the grid to Hampshire Street. The sea lies north
-        /// and east of it, shelving over the same distance as off the main shore.
-        public const float HeadEast = 520, HeadNorth = -30, Beach = HalfSize - Shore;
+        /// South of the marina the land runs on east as a headland, whose shore the map gives.
+        public const float HeadNorth = -30, Beach = HalfSize - Shore;
 
-        /// How far a point at sea is from the nearest land; zero or less on land.
+        [System.Serializable] class Shoreline { public float[] coast; }
+        static Vector2[] coast;
+        /// The land's outline in X and Z, clockwise from the river's bank at the north shore: the grid's three
+        /// straight shores, then the headland's from the map (`Resources/Maps/coast.json`, written by the importer).
+        public static Vector2[] Coast
+        {
+            get
+            {
+                if (coast != null) return coast;
+                var map = JsonUtility.FromJson<Shoreline>(Resources.Load<TextAsset>("Maps/coast").text).coast;
+                var ring = new List<Vector2> { new(West.RiverEast, NorthShore), new(Shore, NorthShore), new(Shore, HeadNorth) };
+                for (var i = 0; i < map.Length; i += 2) ring.Add(new Vector2(map[i], map[i + 1]));
+                ring.Add(new Vector2(West.RiverEast - West.Jog, West.JogSouth));
+                ring.Add(new Vector2(West.RiverEast, West.JogSouth));
+                return coast = ring.ToArray();
+            }
+        }
+
+        /// How far a point on the water is from the nearest land; negative on land, by the distance to the shore.
         public static float Offshore(Vector3 point)
         {
-            if (point.z <= HeadNorth) return point.x - HeadEast;
-            var north = point.x <= HeadEast ? point.z - HeadNorth : new Vector2(point.x - HeadEast, point.z - HeadNorth).magnitude;
-            return Mathf.Min(point.x - Shore, north);
+            var ring = Coast;
+            var p = new Vector2(point.x, point.z);
+            var inside = false;
+            var nearest = float.MaxValue;
+            for (int i = 0, j = ring.Length - 1; i < ring.Length; j = i++)
+            {
+                Vector2 a = ring[j], b = ring[i];
+                if (a.y > p.y != b.y > p.y && p.x < b.x + (a.x - b.x) * (p.y - b.y) / (a.y - b.y)) inside = !inside;
+                var along = Mathf.Clamp01(Vector2.Dot(p - a, b - a) / (b - a).sqrMagnitude);
+                nearest = Mathf.Min(nearest, (p - (a + (b - a) * along)).sqrMagnitude);
+            }
+            return (inside ? -1 : 1) * Mathf.Sqrt(nearest);
         }
         /// The sea lies east of the shore; its bed slopes down to SeaDepth at the edge of the world.
         public const float Shore = 160, WaterLevel = -0.5f, SeaDepth = 4.5f;
         /// The buildings fitted out as workplaces: the one nearest the sea and the one north of the homes.
-        public static readonly Vector3 FishMarketSite = new(102, 0, 42), DinerSite = new(-78, 0, 42), GrocerySite = new(42, 0, -18), ClothesSite = new(42, 0, 42), AutoSite = new(42, 0, -42), PostSite = new(102, 0, -78), ToySite = new(-78, 0, -78);
+        public static readonly Vector3 FishMarketSite = new(102, 0, 42), DinerSite = new(-78, 0, 42), ClothesSite = new(42, 0, 42), AutoSite = new(42, 0, -42), CafeSite = new(212, 0, -78), PostSite = new(102, 0, -78), ToySite = new(-78, 0, -78);
 
         public const float ShopHalf = Tower.Half, DoorWidth = 3;
         /// Heights of the thin slabs on the ground: paving lowest, asphalt over it, painted markings on top.
@@ -41,7 +67,7 @@ namespace OpenTown
         public const float CenterLineGap = 9;
         public static readonly Color CenterLine = new(0.95f, 0.78f, 0.15f);
         public static readonly float[] RoadLines = { -120, -60, 0, 60, 120 };
-        public static readonly Vector3 ParkCenter = new(-30, 0, -30), HomesCenter = new(-90, 0, -30), StoreCenter = new(-30, 0, -90);
+        public static readonly Vector3 InmanSquare = new(455, 0, -120), ParkCenter = new(-30, 0, -30), HomesCenter = new(-90, 0, -30), StoreCenter = new(-30, 0, -90);
 
         const float FloorSpacing = 3.5f;
 
@@ -64,30 +90,7 @@ namespace OpenTown
         {
             var town = Build.Group(root, "Town");
             var layout = new TownLayout { Moving = Build.Group(root, "Moving") };
-            var beach = HalfSize - Shore;
-            // Grass in rectangles (X from, to; Z from, to): east of the river whole, west of it laid round the lake.
-            var lake = Water.Lake;
-            foreach (var (west, east, south, north) in new[]
-                     {
-                         (West.RiverEast, Shore, West.JogSouth, North), (West.RiverEast - West.Jog, Shore, South, West.JogSouth), (Shore, HeadEast, South, HeadNorth),
-                         (WestEdge, West.RiverWest, West.JogNorth, lake.yMin), (WestEdge, West.RiverWest - West.Jog, South, West.JogNorth), (WestEdge, West.RiverWest, lake.yMax, North),
-                         (WestEdge, lake.xMin, lake.yMin, lake.yMax), (lake.xMax, West.RiverWest, lake.yMin, lake.yMax),
-                     })
-                Build.Surface(Build.Part(town, PrimitiveType.Plane, new Vector3((west + east) / 2, 0, (south + north) / 2), new Vector3((east - west) / 10, 1, (north - south) / 10), grass, solid: true), Walls.Surface.Grass, grass);
-            // Each shore is a one-metre slab tilted so its top runs from the water's edge down to the sea bed,
-            // which is a flat floor under all of it.
-            var slope = Mathf.Atan2(SeaDepth, beach) * Mathf.Rad2Deg;
-            void Shelf(Vector3 edge, Vector3 outward, float length)
-            {
-                var bed = Build.Part(town, PrimitiveType.Cube, Vector3.zero, new Vector3(Mathf.Sqrt(beach * beach + SeaDepth * SeaDepth), 1, length), sand, solid: true).transform;
-                bed.localRotation = Quaternion.LookRotation(Vector3.Cross(outward, Vector3.up)) * Quaternion.Euler(0, 0, -slope);
-                bed.localPosition = edge + outward * (beach / 2) + Vector3.down * (SeaDepth / 2) - bed.up * 0.5f;
-            }
-            Shelf(new Vector3(Shore, 0, (HeadNorth + North) / 2), Vector3.right, North - HeadNorth);
-            Shelf(new Vector3((Shore + HeadEast) / 2, 0, HeadNorth), Vector3.forward, HeadEast - Shore);
-            Shelf(new Vector3(HeadEast, 0, (South + HeadNorth) / 2), Vector3.right, HeadNorth - South);
-            Build.Part(town, PrimitiveType.Cube, new Vector3((Shore + East) / 2, -SeaDepth - 0.5f, Center.z), new Vector3(East - Shore, 1, Length), sand, solid: true);
-            Build.Water(Build.Part(town, PrimitiveType.Plane, new Vector3((Shore + East) / 2, WaterLevel, Center.z), new Vector3((East - Shore) / 10, 1, Length / 10), sea));
+            Ground(town);
             Build.Surface(Build.Part(town, PrimitiveType.Cube, ParkCenter + Vector3.up * 0.01f, new Vector3(50, 0.02f, 50), park), Walls.Surface.Grass, park);
 
             foreach (var line in RoadLines)
@@ -149,12 +152,10 @@ namespace OpenTown
                 if (z + 1 < size) roads.Link(x * size + z, x * size + z + 1);
             }
             var gridEdges = roads.Edges.Count;
-            OldTown.Roads(roads);
-            West.Roads(roads);
             layout.District = District.Load();
             layout.District.Roads(roads);
             roads.Finish();
-            OldTown.Create(town, layout, gridEdges);
+            Streets.Lay(town, layout, gridEdges);
             layout.District.Create(town, layout);
             layout.Subway = Subway.Create(town, layout);
             layout.Heist = Heist.Create(town, layout);
@@ -175,14 +176,14 @@ namespace OpenTown
                     if (x > 0 && z > 0)
                     {
                         var business = at == FishMarketSite ? Tower.Business.FishMarket : at == DinerSite ? Tower.Business.Diner
-                            : at == GrocerySite ? Tower.Business.Grocery : at == ClothesSite ? Tower.Business.Clothes : at == PostSite ? Tower.Business.Post
-                            : at == ToySite ? Tower.Business.Toys : Tower.Business.Shop;
+                            : at == ClothesSite ? Tower.Business.Clothes : at == PostSite ? Tower.Business.Post
+                            : at == ToySite ? Tower.Business.Toys : at == CafeSite ? Tower.Business.Cafe : Tower.Business.Shop;
                         Tower.Create(town, layout, at, Mathf.Clamp(Mathf.RoundToInt(height / Tower.Storey), 2, 6), paint, business);
                         continue;
                     }
                     if (at == AutoSite)
                     {
-                        AutoShop.Create(town, layout, at);
+                        layout.AutoShop = AutoShop.Create(town, layout, at);
                         continue;
                     }
                     // Brick, render or blockwork with its windows drawn in, whole storeys up the cube, and roofing on top.
@@ -206,7 +207,6 @@ namespace OpenTown
                 var center = new Vector3(RoadLines[i] + 30, 0, RoadLines[j] + 30);
                 if (center != ParkCenter && center != HomesCenter && center != StoreCenter) Block(center);
             }
-            West.Create(town, layout, Block);
             // Four more blocks on the ground east of the grid's corner, along the streets that run out to Hampshire Street.
             foreach (var east in new[] { 200f, 272, 328, 407 }) Block(new Vector3(east, 0, -90));
 
@@ -226,9 +226,8 @@ namespace OpenTown
             Build.Part(town, PrimitiveType.Cube, layout.TaxiRank + new Vector3(2.2f, 1.5f, 2.2f), new Vector3(0.1f, 3, 0.1f), steel, solid: true);
             Build.Part(town, PrimitiveType.Cube, layout.TaxiRank + new Vector3(2.2f, 3.2f, 2.2f), new Vector3(0.1f, 0.5f, 1.4f), new Color(0.95f, 0.8f, 0.2f));
             layout.Icons.Add((layout.TaxiRank, MapIcon.Taxi, MapView.IconColor(MapIcon.Taxi)));
-            // Homes, the halls and the waterside take deliveries too, as well as every tower's street door.
+            // Homes and the waterside take deliveries too, as well as every tower's street door.
             foreach (var home in layout.Homes) layout.Addresses.Add(home.Spawn);
-            foreach (var hall in layout.Halls) layout.Addresses.Add(hall.outside);
             layout.Addresses.Add(layout.Marina.Shore + Vector3.left * 3);
             layout.Addresses.Add(layout.Store);
             // Boats are sold from the water at the marina; the buyer stands on the pier beside them.
@@ -253,17 +252,8 @@ namespace OpenTown
                 Palm(town, new Vector3(Shore - 2.5f, 0, z + 6), z * 5 + 140);
             }
             Fountain(town, ParkCenter);
-            for (var along = -170f; along <= North - 20; along += 34)
-            {
-                if (along < Shore - 10)
-                {
-                    Tree(town, new Vector3(along, 0, South + 20));
-                    Tree(town, new Vector3(along, 0, North - 20));
-                }
-                Tree(town, new Vector3(WestEdge + 20, 0, along));
-                // A tree line along the river's east side, broken where a bridge road runs through it.
-                if (along > West.JogNorth && West.Bridges.All(z => Mathf.Abs(along - z) > 12)) Tree(town, new Vector3(-170, 0, along));
-            }
+            // A tree line along the river's bank beside the grid.
+            for (var along = -170f; along <= NorthShore - 20; along += 34) Tree(town, new Vector3(-170, 0, along));
 
             // Invisible walls round the edge of the world.
             foreach (var (at, size3) in new[]
@@ -301,6 +291,69 @@ namespace OpenTown
 
 
         /// Rails and rungs up a wall, plus the zone in which a character climbs instead of falling.
+        /// The land as one slab on the coast's outline, a sand shelf sloping from every shore to the bed over
+        /// Beach, the bed, and the water over all of it.
+        static void Ground(Transform town)
+        {
+            var ring = Coast;
+            var count = ring.Length;
+            var land = Build.Block(town, Vector3.down * (SeaDepth + 1), ring, SeaDepth + 1, grass, solid: false);
+            Build.Surface(land, Walls.Surface.Grass, grass);
+            // What is stood on is the same slab cut finer: physics is unsteady on triangles hundreds of metres long.
+            land.AddComponent<MeshCollider>().sharedMesh = Finer(land.GetComponent<MeshFilter>().sharedMesh, 120);
+
+            // Each corner's far edge is pushed out along the mitre of its two shores, so the shelf has no gaps.
+            Vector2 Outward(Vector2 from, Vector2 to) => new Vector2(from.y - to.y, to.x - from.x).normalized;
+            var vertices = new Vector3[count * 2];
+            var triangles = new List<int>();
+            for (var i = 0; i < count; i++)
+            {
+                Vector2 before = Outward(ring[(i + count - 1) % count], ring[i]), after = Outward(ring[i], ring[(i + 1) % count]);
+                var mitre = (before + after).normalized;
+                var foot = ring[i] + mitre * (Beach / Mathf.Max(0.5f, Vector2.Dot(mitre, before)));
+                vertices[i * 2] = new Vector3(ring[i].x, 0, ring[i].y);
+                vertices[i * 2 + 1] = new Vector3(foot.x, -SeaDepth, foot.y);
+                int next = (i + 1) % count * 2, here = i * 2;
+                triangles.AddRange(new[] { here, next + 1, next, here, here + 1, next + 1 });
+            }
+            var mesh = new Mesh { vertices = vertices, triangles = triangles.ToArray() };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            var shelf = Build.Group(town, "Shelf").gameObject;
+            shelf.AddComponent<MeshFilter>().sharedMesh = mesh;
+            shelf.AddComponent<MeshRenderer>().sharedMaterial = Build.Paint(sand);
+            shelf.AddComponent<MeshCollider>().sharedMesh = Finer(mesh, 120);
+
+            Build.Part(town, PrimitiveType.Cube, Center + Vector3.down * (SeaDepth + 0.5f), new Vector3(Width, 1, Length), sand, solid: true);
+            // The water runs on well past the world's edge, so from a rooftop or a helicopter it still meets the sky.
+            Build.Water(Build.Part(town, PrimitiveType.Plane, Center + Vector3.up * WaterLevel, new Vector3(Width / 10 + 400, 1, Length / 10 + 400), sea));
+        }
+
+        /// The same surface with every triangle split in four until none has a side longer than `longest`.
+        static Mesh Finer(Mesh mesh, float longest)
+        {
+            var corners = new List<Vector3>(mesh.vertices);
+            var pending = new Queue<int>(mesh.triangles);
+            var done = new List<int>();
+            while (pending.Count > 0)
+            {
+                int a = pending.Dequeue(), b = pending.Dequeue(), c = pending.Dequeue();
+                Vector3 pa = corners[a], pb = corners[b], pc = corners[c];
+                if (Mathf.Max(Vector3.Distance(pa, pb), Vector3.Distance(pb, pc), Vector3.Distance(pc, pa)) <= longest)
+                {
+                    done.AddRange(new[] { a, b, c });
+                    continue;
+                }
+                var ab = corners.Count;
+                corners.AddRange(new[] { (pa + pb) / 2, (pb + pc) / 2, (pc + pa) / 2 });
+                foreach (var corner in new[] { a, ab, ab + 2, ab, b, ab + 1, ab + 2, ab + 1, c, ab, ab + 1, ab + 2 }) pending.Enqueue(corner);
+            }
+            var finer = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            finer.SetVertices(corners);
+            finer.SetTriangles(done, 0);
+            return finer;
+        }
+
         public static void Ladder(Transform town, TownLayout layout, Vector3 foot, Vector3 outward, float height)
         {
             var across = Vector3.Cross(Vector3.up, outward);

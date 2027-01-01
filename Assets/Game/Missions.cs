@@ -341,7 +341,7 @@ namespace OpenTown
                 },
                 new()
                 {
-                    Id = "pilot", Title = "River pilot", Reward = 250, Pitch = "Take a boat the length of the river, under all three bridges, and tie up at the north dock.",
+                    Id = "pilot", Title = "River pilot", Reward = 250, Pitch = "Take a boat up the river from the southern dock and tie up at the north one.",
                     Steps = (_, _) =>
                     {
                         Vector3 Pier(float z) => new(West.RiverEast - 6, OpenTown.Dock.Height, z);
@@ -350,8 +350,8 @@ namespace OpenTown
                             new() { Text = "Board the rowboat at the southern river dock.", Marker = Pier(Water.RiverDocks[0]), Done = player => player.Vehicle is { Floats: true } },
                             new()
                             {
-                                Text = "Head north under the three bridges. Keep clear of the pier in the middle of each.", Marker = Pier(Water.RiverDocks[^1]),
-                                Done = player => player.Vehicle is { Floats: true } && player.transform.position.z > West.Bridges[^1] + 20,
+                                Text = "Head north up the river, past the middle dock.", Marker = Pier(Water.RiverDocks[^1]),
+                                Done = player => player.Vehicle is { Floats: true } && player.transform.position.z > Water.RiverDocks[^1] - 15,
                             },
                             new() { Text = "Tie up and step ashore at the north dock.", Marker = Pier(Water.RiverDocks[^1]), Done = player => !player.Riding && Near(player, Pier(Water.RiverDocks[^1]), 12) },
                         };
@@ -587,7 +587,7 @@ namespace OpenTown
                         {
                             new()
                             {
-                                Text = "Catch a tuna from the sea shore, a pike from a river dock and a catfish from the lake, in any order, then bring all three to the fish market. Most of what bites will be something else. The market won't buy these three from you until you have them all.",
+                                Text = "Catch a tuna from the sea shore, a pike from a river dock and a catfish from the north shore, in any order, then bring all three to the fish market. Most of what bites will be something else. The market won't buy these three from you until you have them all.",
                                 Marker = market,
                                 Begin = player =>
                                 {
@@ -778,14 +778,14 @@ namespace OpenTown
                             Drop("in Sennott Park", new Vector3(sennott.x, 0, sennott.z - 5)),
                             // Clear of the fountain in the middle.
                             Drop("in the park", Town.ParkCenter + new Vector3(10, 0, 10)),
-                            Drop("on the west bank", new Vector3(-262, 0, 60)),
-                            Drop("north of Old Town", new Vector3(0, 0, 400), last: true),
+                            Drop("by the river", new Vector3(-150, 0, 153)),
+                            Drop("on the north shore", new Vector3(30, 0, 172), last: true),
                         };
                     },
                 },
                 new()
                 {
-                    Id = "rushhour", Title = "Rush hour", Reward = 800, Limit = 300, Pitch = "A nervous councillor must get from City Hall to Old Town's plaza through the traffic. Every crash on the way takes $100 off your pay.",
+                    Id = "rushhour", Title = "Rush hour", Reward = 800, Limit = 300, Pitch = "A nervous councillor must get from City Hall to Inman Square through the traffic. Every crash on the way takes $100 off your pay.",
                     Steps = (town, _) =>
                     {
                         var hall = layout.District.Map.buildings.First(building => building.kind == "cityhall");
@@ -803,12 +803,12 @@ namespace OpenTown
                             },
                             new()
                             {
-                                Text = "Drive to the plaza in Old Town and stop. Every crash takes $100 off your pay.", Marker = OldTown.Plaza,
+                                Text = "Drive to Inman Square and stop. Every crash takes $100 off your pay.", Marker = Town.InmanSquare,
                                 Failed = _ => car != null && !car.Operable ? "the councillor's car is wrecked" : null,
                                 // Knocks taken while it waited aren't the driver's.
                                 Begin = _ => before = car.Crashes,
                                 Adjust = _ => car == null ? 0 : -100 * (car.Crashes - before),
-                                Done = player => player.Vehicle == car && Mathf.Abs(car.Speed) < 1 && Near(player, OldTown.Plaza, 30),
+                                Done = player => player.Vehicle == car && Mathf.Abs(car.Speed) < 1 && Near(player, Town.InmanSquare, 30),
                             },
                         };
                     },

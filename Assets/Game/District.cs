@@ -22,6 +22,11 @@ namespace OpenTown
         public Green[] parks;
         public Lot[] lots;
         public Lane alley;
+        /// Railway lines as X and Z in pairs, and where streets cross them.
+        public Track[] rails;
+        public Point[] crossings;
+        /// Repair garages, each open toward +X.
+        public Point[] garages;
 
         /// A junction; one with `existing` at zero or above is a junction the town already has.
         [Serializable] public class Junction { public int existing; public float x, z, ax, az; public bool signal; }
@@ -43,14 +48,16 @@ namespace OpenTown
         /// A parking lot: its outline as offsets from its own point, and its bay lines as pairs of end points.
         [Serializable] public class Lot { public float x, z; public float[] outline, lines; }
         [Serializable] public class Green { public string name; public float x, z, width, depth; public bool court; }
-        [Serializable] public class Site { public string name; public float x, z, r, g, b; public int floors; }
+        [Serializable] public class Site { public string name, business; public float x, z, r, g, b; public int floors; }
         [Serializable] public class Named { public float x, y, z; public string text; }
         [Serializable] public class Kerbside { public float x, z; public int side; }
         [Serializable] public class Lane { public string name; public int a, b; }
+        [Serializable] public class Track { public float[] line; }
+        [Serializable] public class Point { public float x, z; }
     }
 
     /// Central Square, south of the grid: Massachusetts Avenue from City Hall to Norfolk Street, built from
-    /// `Resources/Maps/central.json`. Its junctions come after the west district's in the road network.
+    /// `Resources/Maps/central.json`. Its junctions come after the grid's in the road network.
     public class District
     {
         const float Storey = 3.6f, LabelRange = 24;
@@ -104,6 +111,7 @@ namespace OpenTown
                 var top = storeys * Walls.Storey + 0.45f;
                 var parlour = building.name == IceCream.Building;
                 if (parlour) IceCream.Shell(town, at, corners, top, Walls.Of(paint, style, windows));
+                else if (building.name == Market.Building) Market.Stand(town, layout, at, building.box, top, paint, style);
                 else if (shop && storeys > 1)
                 {
                     Build.Block(town, at, corners, Walls.Storey, Walls.Of(paint, style, Walls.Face.Shop), solid: true, roof: false);
@@ -135,9 +143,10 @@ namespace OpenTown
             foreach (var site in Map.towers)
             {
                 var at = new Vector3(site.x, 0, site.z);
-                Tower.Create(town, layout, at, site.floors, new Color(site.r, site.g, site.b));
+                Tower.Create(town, layout, at, site.floors, new Color(site.r, site.g, site.b), site.business == "clothes" ? Tower.Business.Clothes : Tower.Business.Shop);
                 layout.Names.Add((at + new Vector3(Tower.Half + 0.5f, 3.2f, 0), site.name));
             }
+            foreach (var garage in Map.garages) AutoShop.Create(town, layout, new Vector3(garage.x, 0, garage.z));
             // City Hall names itself over its front steps: over its middle the name would be inside the roof.
             var hall = Map.buildings.FirstOrDefault(building => building.kind == "cityhall")?.name;
             foreach (var place in Map.places)
@@ -172,6 +181,7 @@ namespace OpenTown
             Alley(town, layout);
             foreach (var park in Map.parks) Park(town, layout, park);
             Plaza.Lay(town, layout);
+            Rails.Lay(town, layout, Map);
             CastleStand.Stand(town);
 
             // Parking lots lie just above the grass and under the sidewalks, so a street's edge cuts cleanly across them.

@@ -58,7 +58,7 @@ namespace OpenTown
                 Zone = new Bounds(at + new Vector3(2.5f, 4, 0), new Vector3(14, 12, 18)),
                 Bay = at + new Vector3(3, 0, 0),
             };
-            layout.AutoShop = shop;
+            layout.AutoShops.Add(shop);
             layout.SafeZones.Add(shop.Zone);
             layout.Icons.Add((at, MapIcon.AutoShop, brand));
             layout.Landmarks.Add(at + Vector3.right * 12);

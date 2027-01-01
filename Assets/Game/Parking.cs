@@ -19,7 +19,7 @@ namespace OpenTown
         public readonly List<Bay> Bays = new();
     }
 
-    /// Parking lots: laying those of the grid and Old Town, and sorting out which bays anywhere can be used.
+    /// Parking lots: laying those of the grid, and sorting out which bays anywhere can be used.
     public static class Parking
     {
         const float Pitch = 2.7f, Wide = 17;
@@ -32,11 +32,7 @@ namespace OpenTown
             // The grid: the strips outside its outer avenues, between one cross street and the next.
             (new Vector3(137, 0, -90), 0, 42, 0), (new Vector3(137, 0, 30), 0, 42, 0), (new Vector3(137, 0, 90), 0, 42, 0),
             (new Vector3(-137, 0, -30), 0, 42, 0), (new Vector3(-137, 0, 90), 0, 42, 0),
-            // Old Town: outside the ring, between the buildings, the aisle running out from a junction.
-            Outside(0), Outside(60), Outside(90), Outside(270), Outside(300),
         };
-
-        static (Vector3, float, float, float) Outside(float degrees) => (OldTown.Plaza + Quaternion.Euler(0, degrees, 0) * Vector3.forward * (OldTown.Ring + 16.5f), degrees, 16, 3.5f);
 
         /// A slab of tarmac with a row of marked bays down each side of its aisle.
         public static void Lay(Transform town, TownLayout layout)

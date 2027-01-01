@@ -158,7 +158,7 @@ namespace OpenTown.Tests
             Assert.That((car.transform.position.z - start.z > 5, car.Crashes), Is.EqualTo((true, 1)), car.LastCrash);
             car.Crash(1, "test");
             car.Crash(1, "test");
-            car.Place(OldTown.Plaza + Vector3.back * 20, 0);
+            car.Place(Town.InmanSquare + Vector3.back * 20, 0);
             yield return Moment();
             Assert.That((missions.Current(player), player.Cash - cash, game.Vehicles.Contains(car)), Is.EqualTo(((Mission)null, 600, true)));
 

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace OpenTown
 {
-    /// The subway: a station at Central Square, one in Old Town, one in the park and one on the west bank. A ride is paid for at
+    /// The subway: a station at Central Square, one in the park, one past Inman Square and one at Vassar Street. A ride is paid for at
     /// any station and sets the rider down at another. There is no train to see yet.
     public class Subway
     {
@@ -12,19 +12,22 @@ namespace OpenTown
         /// The park's north-west quarter, clear of its trees, benches and the missions that use its grass.
         public static readonly Vector3 Park = Town.ParkCenter + new Vector3(-14, 0, 14);
 
+        /// Where Hampshire Street leaves the map, north of Inman Square.
+        public static readonly Vector3 Inman = new(455, 0, -84);
+
         public readonly List<(string name, Vector3 at)> Stations = new();
 
         public static Subway Create(Transform town, TownLayout layout)
         {
             var subway = new Subway();
             var roads = layout.Roads;
-            foreach (var station in layout.District.Map.stations) subway.Stations.Add((station.name, new Vector3(station.x, 0, station.z)));
-            // Old Town's and the west bank's stand at the nearest stretch of sidewalk to a likely corner; the park's
-            // is on its grass. The west bank stays last: a mission sends its player to the far end of the line.
-            Vector3 Kerb(Vector3 near) => roads.Walk[roads.NearestWalk(near)].At;
-            subway.Stations.Add(("Old Town", Kerb(OldTown.Plaza + new Vector3(34, 0, 34))));
+            // The map's stations run down the avenue: Central first, and Vassar Street last, since a mission sends
+            // its player to the far end of the line. Inman's stands at the nearest stretch of sidewalk.
+            var avenue = layout.District.Map.stations.Select(station => (station.name, new Vector3(station.x, 0, station.z))).ToList();
+            subway.Stations.Add(avenue[0]);
             subway.Stations.Add(("Park", Park));
-            subway.Stations.Add(("West Bank", Kerb(new Vector3(West.Columns[0] + 12, 0, 12))));
+            subway.Stations.Add(("Inman", roads.Walk[roads.NearestWalk(Inman)].At));
+            subway.Stations.AddRange(avenue.Skip(1));
 
             Color glass = new(0.6f, 0.8f, 0.95f, 0.4f), sign = new(0.85f, 0.15f, 0.15f), pit = new(0.1f, 0.1f, 0.12f);
             foreach (var (name, at) in subway.Stations)

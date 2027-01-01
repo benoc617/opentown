@@ -18,7 +18,7 @@ from vworld.probe import connect
 from . import DEADLINE
 
 # Session.Version in Assets/Game/Net.cs; test_versions holds the two together.
-VERSION = 25
+VERSION = 26
 
 
 def free_port():

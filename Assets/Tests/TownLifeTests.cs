@@ -47,15 +47,14 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
-        public IEnumerator TheGridAndOldTownHaveParkingLotsWithUsableBays()
+        public IEnumerator TheGridHasParkingLotsWithUsableBays()
         {
             yield return null;
             var layout = game.Layout;
             var grid = layout.Parking.Where(lot => Mathf.Abs(lot.Center.x) < 160 && Mathf.Abs(lot.Center.z) < 130).ToList();
-            var old = layout.Parking.Where(lot => Vector3.Distance(lot.Center, OldTown.Plaza) < 120).ToList();
             var bays = layout.Parking.SelectMany(lot => lot.Bays).ToList();
-            Assert.That((grid.Count, old.Count, layout.Parking.Count > grid.Count + old.Count), Is.EqualTo((5, 5, true)));
-            Assert.That(grid.Concat(old).Select(lot => lot.Bays.Count), Has.All.GreaterThanOrEqualTo(6));
+            Assert.That((grid.Count, layout.Parking.Count > grid.Count), Is.EqualTo((5, true)));
+            Assert.That(grid.Select(lot => lot.Bays.Count), Has.All.GreaterThanOrEqualTo(6));
 
             // Every corner and the middle of every bay, against everything it must keep clear of.
             var wrong = bays.SelectMany(bay => new[] { (0f, 0f), (-1, -1), (-1, 1), (1, -1), (1, 1) }.Select(corner =>

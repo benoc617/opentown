@@ -18,7 +18,7 @@ try:
     patch = json.load(open(base + ".patch.json", encoding="utf-8"))
 except (OSError, ValueError, KeyError) as problem:
     sys.exit(f"Can't read the extract or its patch file: {problem}")
-missing = [key for key in ("scale", "origin", "areas", "gutters", "nodes", "roads", "alley", "towers", "buildings", "bus_stops", "labels") if key not in patch]
+missing = [key for key in ("scale", "origin", "areas", "coast", "gutters", "nodes", "roads", "alley", "towers", "buildings", "bus_stops", "labels") if key not in patch]
 if missing:
     sys.exit(f"{base}.patch.json has no {', '.join(missing)}")
 S, X0, Z0 = patch["scale"], patch["origin"]["x"], patch["origin"]["z"]
@@ -97,6 +97,48 @@ segments.append((alley_ends[0], alley_ends[1], 2.6))
 # Streets the rest of the town lays for itself, which buildings here must stand clear of all the same.
 segments += [(tuple(a), tuple(b), rest[0] if rest else CLEAR) for a, b, *rest in patch.get("clear", [])]
 
+# The headland's shore, from where it leaves the grid's own round to the river; closed here along those two lines.
+coast = [tuple(p["xz"]) if "xz" in p else place(*p["ul"]) for p in patch["coast"]["points"]]
+land = coast + [(coast[-1][0], coast[0][1])]
+
+
+def ashore(p, ring=None):
+    hit = False
+    ring = ring or land
+    for (ax, az), (bx, bz) in zip(ring, ring[1:] + ring[:1]):
+        if (az > p[1]) != (bz > p[1]) and p[0] < ax + (bx - ax) * (p[1] - az) / (bz - az):
+            hit = not hit
+    return hit
+
+
+# Railway lines, as far as they run over land, and the places streets cross them on the level.
+tracks, crossings = [], []
+for way in sorted((w for w in ways if w["tags"].get("railway") == "rail"), key=lambda w: w["id"]):
+    line = []
+    # Walked in short steps, so a long straight stretch is cut where it meets the shore and not at its last corner.
+    fine = []
+    for g, h in zip(way["geometry"], way["geometry"][1:]):
+        steps = max(1, int(math.dist(along_across(g["lat"], g["lon"]), along_across(h["lat"], h["lon"])) / 12))
+        fine += [(g["lat"] + (h["lat"] - g["lat"]) * i / steps, g["lon"] + (h["lon"] - g["lon"]) * i / steps) for i in range(steps)]
+    fine.append((way["geometry"][-1]["lat"], way["geometry"][-1]["lon"]))
+    for g in fine + [None]:
+        at = None
+        if g:
+            u, v = along_across(*g)
+            at = place(u, v - drift(u))
+        if at and ashore(at):
+            line.append(at)
+            continue
+        if len(line) > 1:
+            tracks.append(line)
+        line = []
+for element in sorted((e for e in osm if e["type"] == "node" and e.get("tags", {}).get("railway") == "level_crossing"), key=lambda e: e["id"]):
+    u, v = along_across(element["lat"], element["lon"])
+    at = place(u, v - drift(u))
+    if ashore(at) and all(math.dist(at, other) > 10 for other in crossings):
+        crossings.append(at)
+barriers = segments + [(a, b, 3.5) for line in tracks for a, b in zip(line, line[1:])]
+
 stations = []
 for station in patch.get("stations", []):
     x, z = place(station["u"], 0)
@@ -108,9 +150,11 @@ for park in patch.get("parks", []):
 
 towers = []
 for tower in patch["towers"]:
-    x, z = place(tower["u"], 0)
-    towers.append({"name": tower["name"], "x": X0 - CLEAR - 9, "z": round(z, 2), "floors": tower["floors"],
+    # On the avenue's west side at u, or anywhere by game coordinates; its door is in its east wall.
+    x, z = tower["xz"] if "xz" in tower else (X0 - CLEAR - 9, round(place(tower["u"], 0)[1], 2))
+    towers.append({"name": tower["name"], "business": tower.get("business", ""), "x": x, "z": z, "floors": tower["floors"],
                    "r": tower["color"][0], "g": tower["color"][1], "b": tower["color"][2]})
+garages = [{"x": g["xz"][0], "z": g["xz"][1]} for g in patch.get("garages", [])]
 
 
 def nearest_on(a, b, p):
@@ -272,14 +316,14 @@ for way in ways:
                   "roof": roof, "roofing": city.get("roofing") or ("membrane" if roof == "flat" else "asphalt"), "era": era, "sourced": bool(city), "tone": tones.get(str(way["id"]), [-1, -1, -1])})
 
 kept, dropped = [], 0
-reserved = [[(t["x"] + dx, t["z"] + dz) for dx, dz in ((-9.6, -9.6), (9.6, -9.6), (9.6, 9.6), (-9.6, 9.6))] for t in towers]
+reserved = [[(t["x"] + dx, t["z"] + dz) for dx, dz in ((-9.6, -9.6), (9.6, -9.6), (9.6, 9.6), (-9.6, 9.6))] for t in towers + garages]
 reserved += [[(t["x"] + dx, t["z"] + dz) for dx, dz in ((-5, -5), (5, -5), (5, 5), (-5, 5))] for t in stations]
 reserved += [[(t["x"] + dx * t["width"] / 2, t["z"] + dz * t["depth"] / 2) for dx, dz in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for t in parks]
 def settle(building, ring):
     """Moves a building clear of the streets. Returns where it ends up, or why it can't stay."""
     x, z, moved = building["x"], building["z"], 0
     for _ in range(8):
-        for segment in segments:
+        for segment in barriers:
             deep, q = intrusion([(x + px, z + pz) for px, pz in ring], segment)
             if deep <= 0:
                 continue
@@ -289,8 +333,10 @@ def settle(building, ring):
     world = [(x + px, z + pz) for px, pz in ring]
     if moved > 14:
         return None, "moved"
-    if any(intrusion(world, segment)[0] > 0.3 for segment in segments):
+    if any(intrusion(world, segment)[0] > 0.3 for segment in barriers):
         return None, "road"
+    if not all(ashore(p) for p in world) or any(intrusion(world, (a, b, 2))[0] > 0 for a, b in zip(coast, coast[1:])):
+        return None, "sea"
     if any(overlaps(world, other) for other in reserved + [k["world"] for k in kept]):
         return None, "overlap"
     return (x, z, world), ""
@@ -385,17 +431,22 @@ out = {
     "name": name,
     "majors": patch["labels"]["major_streets"],
     "credit": "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License",
-    "nodes": nodes, "roads": roads, "towers": towers, "places": places, "docks": docks, "stops": stops, "stations": stations, "parks": parks, "lots": lots,
+    "nodes": nodes, "roads": roads, "towers": towers, "places": places, "docks": docks, "stops": stops, "stations": stations, "parks": parks, "lots": lots, "garages": garages,
+    "rails": [{"line": [round(c, 2) for p in line for c in p]} for line in tracks],
+    "crossings": [{"x": round(x, 2), "z": round(z, 2)} for x, z in crossings],
     "alley": {"name": alley["name"], "a": index[alley["from"]], "b": index[alley["to"]]},
     "buildings": [{"id": b["id"], "name": b["name"], "kind": b["kind"], "x": round(b["x"], 2), "z": round(b["z"], 2), "height": b["height"], "use": b["use"], "style": b["style"], "era": b["era"], "roof": b["roof"], "roofing": b["roofing"], "box": b["box"], "tr": b["tone"][0], "tg": b["tone"][1], "tb": b["tone"][2],
                    "r": b["color"][0], "g": b["color"][1], "b": b["color"][2],
                    "outline": [round(c, 2) for p in b["ring"] for c in p]} for b in kept],
 }
 json.dump(out, open(f"Assets/Resources/Maps/{name}.json", "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+json.dump({"coast": [round(c, 2) for p in coast for c in p]}, open("Assets/Resources/Maps/coast.json", "w", encoding="utf-8"))
 
 # Preview: north of the game's world at the top, one unit a metre.
 xs = [p[0] for b in kept for p in b["world"]] + [n["x"] for n in nodes]
 zs = [p[1] for b in kept for p in b["world"]] + [n["z"] for n in nodes]
+xs += [p[0] for p in coast]
+zs += [p[1] for p in coast]
 left, right, bottom, top = min(xs) - 15, max(xs) + 15, min(zs) - 15, max(zs) + 15
 svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{left} {-top} {right - left} {top - bottom}" width="{(right - left) * 4}" height="{(top - bottom) * 4}"><rect x="{left}" y="{-top}" width="100%" height="100%" fill="#6a9"/>']
 for a, b, clear in segments:
@@ -405,6 +456,9 @@ for a, b, clear in segments[:-1]:
 for b in kept:
     fill = "#%02x%02x%02x" % tuple(int(c * 255) for c in b["color"])
     svg.append(f'<polygon points="{" ".join(f"{x:.1f},{-z:.1f}" for x, z in b["world"])}" fill="{fill}" stroke="#222" stroke-width="0.3"/>')
+svg.append(f'<polyline points="{" ".join(f"{x:.1f},{-z:.1f}" for x, z in coast)}" fill="none" stroke="#fd0" stroke-width="2"/>')
+for line in tracks:
+    svg.append(f'<polyline points="{" ".join(f"{x:.1f},{-z:.1f}" for x, z in line)}" fill="none" stroke="#f33" stroke-width="1.5"/>')
 for t in towers:
     svg.append(f'<rect x="{t["x"] - 9}" y="{-t["z"] - 9}" width="18" height="18" fill="#39f" stroke="#fff"/>')
 for p in places:
