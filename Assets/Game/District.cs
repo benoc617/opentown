@@ -221,6 +221,14 @@ namespace OpenTown
             Build.Prism(town, new Vector3(front + 3, height + 14, at.z), Build.Polygon(4, 4.6f, 45), 2.5f, new Color(0.35f, 0.42f, 0.4f), solid: false);
             Build.Part(town, PrimitiveType.Cylinder, new Vector3(front + 0.2f, height + 9, at.z), new Vector3(3, 0.05f, 3), Color.white).transform.localRotation = Quaternion.Euler(0, 0, 90);
             layout.Names.Add((new Vector3(front - 3.5f, 4.5f, at.z), name));
+            // The rainbow crosswalk over the avenue to the front door: six bands between two white lines.
+            var bands = new Color[] { new(0.86f, 0.12f, 0.14f), new(0.95f, 0.5f, 0.1f), new(0.97f, 0.85f, 0.15f), new(0.15f, 0.6f, 0.25f), new(0.12f, 0.35f, 0.8f), new(0.45f, 0.18f, 0.6f) };
+            for (var band = -1; band <= bands.Length; band++)
+            {
+                var edge = band < 0 || band == bands.Length;
+                Build.Part(town, PrimitiveType.Cube, new Vector3(Town.RoadLines[0], Town.MarkingHeight + 0.004f, at.z + (band - 2.5f) * 0.55f + (edge ? Mathf.Sign(band) * -0.18f : 0)),
+                    new Vector3(RoadGraph.HalfWidth * 2, 0.04f, edge ? 0.18f : 0.55f), edge ? Color.white : bands[band]);
+            }
             layout.Boards.Add(new Vector3((front + kerb) / 2, 0, at.z + 9));
             layout.Landmarks.Add(new Vector3(kerb + 2, 0, at.z));
         }
