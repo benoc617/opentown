@@ -414,6 +414,12 @@ namespace OpenTown
             ["#29564146"] = ("CornerClapboardShopColumbia", new() { [ArtSlot.Siding] = new(0.58f, 0.63f, 0.7f), [ArtSlot.Paint] = new(0.86f, 0.8f, 0.62f), [ArtSlot.White] = new(0.88f, 0.88f, 0.84f), [ArtSlot.Red] = new(0.66f, 0.2f, 0.13f), [ArtSlot.Door] = new(0.8f, 0.8f, 0.76f), [ArtSlot.Slate] = new(0.24f, 0.25f, 0.28f) }),
             ["#1007901730"] = ("CornerTurretApartmentsHarvard", new() { [ArtSlot.Brick] = new(0.47f, 0.16f, 0.12f), [ArtSlot.Brownstone] = new(0.76f, 0.68f, 0.53f), [ArtSlot.Stone] = new(0.6f, 0.56f, 0.5f), [ArtSlot.Metal] = new(0.17f, 0.29f, 0.22f), [ArtSlot.Trim] = new(0.1f, 0.13f, 0.11f), [ArtSlot.Door] = new(0.2f, 0.12f, 0.08f) }),
             ["#29639643"] = ("CornerMansardHouseInman", new() { [ArtSlot.Siding] = new(0.08f, 0.14f, 0.27f), [ArtSlot.White] = new(0.9f, 0.9f, 0.86f), [ArtSlot.Trim] = new(0.12f, 0.13f, 0.15f), [ArtSlot.Brick] = new(0.5f, 0.25f, 0.18f), [ArtSlot.Slate] = new(0.2f, 0.21f, 0.24f), [ArtSlot.Door] = new(0.3f, 0.14f, 0.08f) }),
+            // Red brick, granite, pale new panes and blue glass by the railway.
+            ["W41 Metropolitan Storage Warehouse"] = ("KendallStorageWarehouse", new()
+            {
+                [ArtSlot.Brick] = new(0.54f, 0.23f, 0.17f), [ArtSlot.Brownstone] = new(0.43f, 0.22f, 0.17f), [ArtSlot.Stone] = new(0.68f, 0.63f, 0.55f),
+                [ArtSlot.White] = new(0.52f, 0.6f, 0.68f), [ArtSlot.Gilt] = new(0.24f, 0.38f, 0.58f), [ArtSlot.Metal] = new(0.12f, 0.12f, 0.13f),
+            }),
         };
 
         /// How a building is listed here, if it is: by its name on the map, or, having none, by "#" and its

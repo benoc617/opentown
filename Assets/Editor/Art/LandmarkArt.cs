@@ -111,6 +111,7 @@ namespace OpenTown.Art
             ("#29564146", "CornerClapboardShopColumbia", CornerClapboardShopColumbia),
             ("#1007901730", "CornerTurretApartmentsHarvard", CornerTurretApartmentsHarvard),
             ("#29639643", "CornerMansardHouseInman", CornerMansardHouseInman),
+            ("W41 Metropolitan Storage Warehouse", "KendallStorageWarehouse", KendallStorageWarehouse),
         };
 
         public static void All()
