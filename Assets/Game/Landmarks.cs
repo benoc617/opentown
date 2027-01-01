@@ -414,6 +414,27 @@ namespace OpenTown
             ["#29564146"] = ("CornerClapboardShopColumbia", new() { [ArtSlot.Siding] = new(0.58f, 0.63f, 0.7f), [ArtSlot.Paint] = new(0.86f, 0.8f, 0.62f), [ArtSlot.White] = new(0.88f, 0.88f, 0.84f), [ArtSlot.Red] = new(0.66f, 0.2f, 0.13f), [ArtSlot.Door] = new(0.8f, 0.8f, 0.76f), [ArtSlot.Slate] = new(0.24f, 0.25f, 0.28f) }),
             ["#1007901730"] = ("CornerTurretApartmentsHarvard", new() { [ArtSlot.Brick] = new(0.47f, 0.16f, 0.12f), [ArtSlot.Brownstone] = new(0.76f, 0.68f, 0.53f), [ArtSlot.Stone] = new(0.6f, 0.56f, 0.5f), [ArtSlot.Metal] = new(0.17f, 0.29f, 0.22f), [ArtSlot.Trim] = new(0.1f, 0.13f, 0.11f), [ArtSlot.Door] = new(0.2f, 0.12f, 0.08f) }),
             ["#29639643"] = ("CornerMansardHouseInman", new() { [ArtSlot.Siding] = new(0.08f, 0.14f, 0.27f), [ArtSlot.White] = new(0.9f, 0.9f, 0.86f), [ArtSlot.Trim] = new(0.12f, 0.13f, 0.15f), [ArtSlot.Brick] = new(0.5f, 0.25f, 0.18f), [ArtSlot.Slate] = new(0.2f, 0.21f, 0.24f), [ArtSlot.Door] = new(0.3f, 0.14f, 0.08f) }),
+            // Pale panels, terracotta fins and timber.
+            ["#1316975911"] = ("KendallLabBuilding", new()
+            {
+                [ArtSlot.White] = new(0.85f, 0.86f, 0.85f), [ArtSlot.Paint] = new(0.62f, 0.63f, 0.63f), [ArtSlot.Accent] = new(0.72f, 0.43f, 0.22f),
+                [ArtSlot.Trim] = new(0.55f, 0.33f, 0.18f), [ArtSlot.Door] = new(0.62f, 0.34f, 0.15f), [ArtSlot.Glass] = new(0.17f, 0.28f, 0.34f),
+                [ArtSlot.Metal] = new(0.28f, 0.3f, 0.32f), [ArtSlot.Sash] = new(0.75f, 0.77f, 0.77f), [ArtSlot.Gilt] = new(0.86f, 0.66f, 0.2f),
+                [ArtSlot.Red] = new(0.66f, 0.2f, 0.22f), [ArtSlot.Leaf] = new(0.22f, 0.38f, 0.2f),
+            }),
+            ["One Kendall Square Garage"] = ("KendallGarage", new()
+            {
+                [ArtSlot.White] = new(0.82f, 0.83f, 0.84f), [ArtSlot.Paint] = new(0.66f, 0.68f, 0.7f), [ArtSlot.Accent] = new(0.5f, 0.52f, 0.55f),
+                [ArtSlot.Metal] = new(0.5f, 0.53f, 0.55f), [ArtSlot.Siding] = new(0.72f, 0.72f, 0.7f), [ArtSlot.Brick] = new(0.6f, 0.27f, 0.2f),
+                [ArtSlot.Brownstone] = new(0.72f, 0.63f, 0.47f), [ArtSlot.Glass] = new(0.28f, 0.4f, 0.46f), [ArtSlot.Door] = new(0.1f, 0.2f, 0.5f),
+                [ArtSlot.Red] = new(0.75f, 0.6f, 0.15f),
+            }),
+            ["399 Binney"] = ("KendallBinney399", new()
+            {
+                [ArtSlot.Siding] = new(0.76f, 0.66f, 0.5f), [ArtSlot.Paint] = new(0.52f, 0.46f, 0.37f), [ArtSlot.White] = new(0.82f, 0.83f, 0.82f),
+                [ArtSlot.Metal] = new(0.42f, 0.44f, 0.46f), [ArtSlot.Glass] = new(0.2f, 0.3f, 0.34f), [ArtSlot.Door] = new(0.6f, 0.33f, 0.16f),
+                [ArtSlot.Slate] = new(0.4f, 0.41f, 0.43f),
+            }),
         };
 
         /// How a building is listed here, if it is: by its name on the map, or, having none, by "#" and its
