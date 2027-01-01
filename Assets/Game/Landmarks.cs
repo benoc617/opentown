@@ -73,6 +73,43 @@ namespace OpenTown
                 [ArtSlot.Trim] = new(0.64f, 0.61f, 0.54f), [ArtSlot.Glass] = new(0.2f, 0.16f, 0.12f), [ArtSlot.Accent] = new(0.36f, 0.37f, 0.35f),
                 [ArtSlot.Metal] = new(0.46f, 0.46f, 0.45f),
             }),
+            ["Cambridge Senior Center"] = ("AvenueSeniorCenter", new()
+            {
+                [ArtSlot.Brick] = new(0.47f, 0.2f, 0.15f), [ArtSlot.Stone] = new(0.62f, 0.62f, 0.54f), [ArtSlot.Accent] = new(0.22f, 0.5f, 0.43f),
+                [ArtSlot.Sash] = new(0.9f, 0.89f, 0.83f), [ArtSlot.Paint] = new(0.8f, 0.8f, 0.76f),
+            }),
+            // The stone block on the Inman Street corner.
+            ["#29889724"] = ("AvenueInmanCorner", new()
+            {
+                [ArtSlot.Stone] = new(0.62f, 0.49f, 0.34f), [ArtSlot.Brownstone] = new(0.47f, 0.22f, 0.16f), [ArtSlot.Brick] = new(0.5f, 0.24f, 0.18f),
+                [ArtSlot.Metal] = new(0.14f, 0.27f, 0.22f), [ArtSlot.Slate] = new(0.66f, 0.28f, 0.18f), [ArtSlot.Trim] = new(0.16f, 0.14f, 0.12f),
+                [ArtSlot.Paint] = new(0.78f, 0.76f, 0.7f),
+            }),
+            ["#29680218"] = ("AvenueEast729", new()
+            {
+                [ArtSlot.Accent] = new(0.05f, 0.17f, 0.55f), [ArtSlot.Metal] = new(0.07f, 0.37f, 0.27f), [ArtSlot.Paint] = new(0.45f, 0.46f, 0.47f),
+                [ArtSlot.Trim] = new(0.2f, 0.15f, 0.12f), [ArtSlot.Brick] = new(0.55f, 0.35f, 0.26f), [ArtSlot.Stone] = new(0.5f, 0.48f, 0.44f),
+            }),
+            ["Gas-Light Company Building"] = ("AvenueGasLight", new()
+            {
+                [ArtSlot.Stone] = new(0.77f, 0.71f, 0.59f), [ArtSlot.Sash] = new(0.1f, 0.1f, 0.09f), [ArtSlot.Metal] = new(0.38f, 0.45f, 0.38f),
+                [ArtSlot.Paint] = new(0.86f, 0.86f, 0.84f), [ArtSlot.Accent] = new(0.08f, 0.12f, 0.24f), [ArtSlot.Red] = new(0.75f, 0.3f, 0.08f),
+            }),
+            ["#1164511132"] = ("AvenueSidingPair", new()
+            {
+                [ArtSlot.Siding] = new(0.6f, 0.42f, 0.3f), [ArtSlot.Metal] = new(0.16f, 0.33f, 0.27f), [ArtSlot.Paint] = new(0.55f, 0.57f, 0.56f),
+                [ArtSlot.Slate] = new(0.25f, 0.24f, 0.24f),
+            }),
+            ["#1164511133"] = ("AvenueWest704", new()
+            {
+                [ArtSlot.Brick] = new(0.62f, 0.49f, 0.33f), [ArtSlot.Stone] = new(0.64f, 0.58f, 0.47f), [ArtSlot.Accent] = new(0.07f, 0.2f, 0.52f),
+                [ArtSlot.Trim] = new(0.19f, 0.15f, 0.12f),
+            }),
+            ["#29680231"] = ("AvenueWest698", new()
+            {
+                [ArtSlot.Brick] = new(0.47f, 0.35f, 0.25f), [ArtSlot.Stone] = new(0.58f, 0.52f, 0.43f), [ArtSlot.Red] = new(0.48f, 0.19f, 0.12f),
+                [ArtSlot.White] = new(0.86f, 0.87f, 0.85f),
+            }),
         };
 
         /// How a building is listed here, if it is: by its name on the map, or, having none, by "#" and its
