@@ -244,8 +244,11 @@ class Versions(unittest.TestCase):
         if not os.path.exists(source):
             self.skipTest("the game's source is not here")
         with open(source, encoding="utf-8") as file:
-            version = int(re.search(r"public const int Version = (\d+);", file.read())[1])
-        self.assertEqual((standin.VERSION, probe.VERSION, harness.VERSION), (version,) * 3)
+            text = file.read()
+        version = int(re.search(r"public const int Version = (\d+);", text)[1])
+        # The gateway checks every Input against a layout of its own, which a new field in the game's must match.
+        floats = re.search(r"foreach \(var value in new\[\] \{([^}]*)\}\)\s*writer\.Write\(float\.IsFinite", text)[1].count(",") + 1
+        self.assertEqual((standin.VERSION, probe.VERSION, harness.VERSION, wire.INPUT_FLOATS), (version,) * 3 + (floats,))
 
 
 class Images(unittest.TestCase):

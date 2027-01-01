@@ -25,8 +25,9 @@ INVITE_BUSY = "Someone is using that code right now; try again"
 
 NO_CREDENTIAL, TOKEN, INVITE, GAME_CENTER = 0, 1, 2, 3
 LARGEST = 4 << 20
-# Nine floats, two bytes of buttons and the device: an Input with nothing held.
-NEUTRAL_INPUT = bytes(36) + bytes(2) + bytes(1)
+# Ten floats, two bytes of buttons and the device: an Input with nothing held.
+INPUT_FLOATS = 10
+NEUTRAL_INPUT = bytes(INPUT_FLOATS * 4) + bytes(2) + bytes(1)
 
 
 class BadMessage(Exception):
@@ -102,7 +103,7 @@ async def read_frame(stream, largest=LARGEST):
 def check_input(body):
     """Input the game can safely read: the right size and no NaN or infinity to poison its physics."""
     reader = Reader(body)
-    floats = list(reader.unpack("9f"))
+    floats = list(reader.unpack(f"{INPUT_FLOATS}f"))
     held = reader.unpack("H")[0]
     if held & 1 << 11:
         floats += reader.unpack("3f")

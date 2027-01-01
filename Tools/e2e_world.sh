@@ -86,5 +86,7 @@ check "under a new name the same certificate keeps the device its place as owner
 vworld rotate-certificate --yes >/dev/null
 play rotated.log "opentown://localhost:$port" 40
 check "a changed certificate is refused" 'grep -q "not the one this device met before" "$work/rotated.log" && ! grep -q "In the world" "$work/rotated.log"'
+# Being let in is not staying in: the gateway checks every message a device sends against the layout it knows.
+check "no device was dropped for what it sent" '! grep -qE "visit_error|Dropping a device" "$work/server.log"'
 check "the server logged no errors" '! grep -q "\"level\": \"error\"" "$work/server.log"'
 finish

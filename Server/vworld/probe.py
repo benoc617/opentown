@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import wire
 
 # Session.Version in Assets/Game/Net.cs.
-VERSION = 21
+VERSION = 22
 
 
 def parse_address(address):

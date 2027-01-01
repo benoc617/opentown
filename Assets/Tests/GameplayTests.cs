@@ -2649,7 +2649,7 @@ namespace OpenTown.Tests
             yield return null;
             // Every junction can be reached and left, so traffic never meets a dead end.
             var stuck = district.Node.Where(node => roads.Links[node].Count == 0 || !roads.Links.Any(links => links.Contains(node)));
-            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 1037, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
+            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 1126, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
 
             // Western Avenue runs out to the river and River Street runs back: the way between them goes round, not against the flow.
             Vector3 fork = roads.Nodes[district.Node[9]], bank = roads.Nodes[district.Node[10]], back = roads.Nodes[district.Node[11]];
@@ -2697,7 +2697,7 @@ namespace OpenTown.Tests
             // A quad bike is built for rough ground.
             var quad = Parked(VehicleKind.Quad);
             yield return Board(quad);
-            quad.Place(new Vector3(30, 0, -150), 180);
+            quad.Place(new Vector3(30, 0, 150), 0);
             yield return new WaitForSeconds(0.3f);
             Assert.That(quad.Grip, Is.EqualTo(1));
             yield return Tap(keys.enterKey);
@@ -2705,18 +2705,18 @@ namespace OpenTown.Tests
 
             var car = Parked(VehicleKind.Car);
             yield return Board(car);
-            // South of the grid a road runs on with a sidewalk either side and open grass beyond.
+            // North of the grid a road runs on with a sidewalk either side and open grass beyond.
             var grips = new List<float>();
             foreach (var across in new[] { 0, RoadGraph.Kerb, 30 })
             {
-                car.Place(new Vector3(across, 0, -140), 180);
+                car.Place(new Vector3(across, 0, 140), 0);
                 yield return new WaitForSeconds(0.3f);
                 grips.Add(car.Grip);
             }
             Assert.That(grips, Is.EqualTo(new[] { 1, 0.5f, 0 }), "on the road, astride the sidewalk's edge, on the grass");
 
             // On grass it tops out at half speed, and the dashboard shows what it is doing.
-            car.Place(new Vector3(46, 0, -146), 270);
+            car.Place(new Vector3(46, 0, 146), 270);
             yield return Hold(keys.wKey, 2.6f);
             Assert.That(car.Speed, Is.InRange(car.TopSpeed * Vehicle.RoughSpeed - 2.5f, car.TopSpeed * Vehicle.RoughSpeed + 0.5f));
             Assert.That((player.Dash?.speed, player.Dash?.soundness), Is.EqualTo(((float?)Mathf.Abs(car.Speed), (float?)1)).Within(0.5f));

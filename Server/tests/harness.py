@@ -18,7 +18,7 @@ from vworld.probe import connect
 from . import DEADLINE
 
 # Session.Version in Assets/Game/Net.cs; test_versions holds the two together.
-VERSION = 21
+VERSION = 22
 
 
 def free_port():
@@ -77,7 +77,7 @@ class Device:
         return self
 
     def press_interact(self):
-        self.writer.write(wire.frame(wire.INPUT, bytes(36) + (1 << 2).to_bytes(2, "little") + bytes(1)))
+        self.writer.write(wire.frame(wire.INPUT, bytes(wire.INPUT_FLOATS * 4) + (1 << 2).to_bytes(2, "little") + bytes(1)))
 
     def close(self):
         self.writer.close()

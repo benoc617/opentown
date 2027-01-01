@@ -224,6 +224,8 @@ namespace OpenTown
                     (still, nextStill) = (new RenderTexture(wide, high, 16, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear) { name = "Map" }, 0);
                 }
                 camera.targetTexture = still;
+                // The whole picture, not the part of it the open map's frame last covered.
+                camera.rect = new Rect(0, 0, 1, 1);
                 // On for this frame only when a fresh picture is due.
                 camera.enabled = shown && Time.unscaledTime >= nextStill;
                 if (camera.enabled) nextStill = Time.unscaledTime + 1 / StillRate;
