@@ -20,7 +20,7 @@ namespace OpenTown.Art
                     var start = across.Start.x;
                     NamedGroup3Flats(m, across, bays.Select(bay => (bay.Item1 - start, bay.Item2)));
                 }
-                else NamedGroup3Flats(m, across, across.Length > 2 ? NamedGroup3Even(across, 2.8f) : Enumerable.Empty<(float, float)>());
+                else NamedGroup3Flats(m, across, across.Length > 2 && across.Out.z < 0.8f ? NamedGroup3Even(across, 2.8f) : Enumerable.Empty<(float, float)>());
             }
             Group3Roof(m, local, NamedGroup3FlatsRoof - 0.4f);
             if (m.Far) return;

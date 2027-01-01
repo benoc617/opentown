@@ -20,7 +20,7 @@ namespace OpenTown.Art
                 var wall = NamedGroup3Ordered(walls[i]);
                 m.Face(wall, Brick, 0, wall.Length, 0, NamedFireTop);
                 if (!m.Far) m.Block(wall, Stone, wall.Length / 2, NamedFireTop - 0.1f, wall.Length, 0.24f, 0.16f);
-                if (wall.Length > 2) NamedGroup3Rows(m, wall, 1.5f, 0.65f, 1.9f, Dark, Stone, 2, 7.4f, 12);
+                if (wall.Length > 2 && wall.Out.x < 0.8f) NamedGroup3Rows(m, wall, 1.5f, 0.65f, 1.9f, Dark, Stone, 2, 7.4f, 12);
             }
             Group3Roof(m, local, NamedFireEave);
             NamedFireFront(m, ChurchWall(Vector3.back, -4.6f));

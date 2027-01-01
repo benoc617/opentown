@@ -17,7 +17,8 @@ namespace OpenTown.Art
                 if (wall.Out.z < -0.9f) continue;
                 NamedGroup3Boards(m, wall, 0, wall.Length, 0, Eave);
                 m.Block(wall, White, wall.Length / 2, Eave, wall.Length + 0.1f, 0.2f, 0.24f);
-                if (wall.Length > 3) NamedGroup3Rows(m, wall, 2.6f, 0.65f, 1.4f, Dark, White, 1.2f, 3.6f);
+                // Only the side by the drive shows in any picture.
+                if (wall.Out.x < -0.8f && wall.Length > 3) NamedGroup3Rows(m, wall, 2.6f, 0.65f, 1.4f, Dark, White, 1.2f, 3.6f);
             }
             Group3Roof(m, local, Eave - 0.12f);
 

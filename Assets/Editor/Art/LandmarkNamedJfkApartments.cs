@@ -21,7 +21,8 @@ namespace OpenTown.Art
                 if (tower) m.Face(wall, Paint, 0, wall.Length, Ground, top);
                 else NamedGroup3Boards(m, wall, 0, wall.Length, Ground, top);
                 if (!m.Far) m.Block(wall, tower ? White : Dark, wall.Length / 2, top - 0.08f, wall.Length, 0.16f, 0.1f);
-                if (wall.Length < 1.6f) continue;
+                // No picture shows the back: it is left plain.
+                if (wall.Length < 1.6f || wall.Out.z > 0.8f) continue;
 
                 // From far off a column of windows reads as one dark strip.
                 if (m.Far)

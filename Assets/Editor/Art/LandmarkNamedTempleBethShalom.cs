@@ -17,7 +17,8 @@ namespace OpenTown.Art
                 if (wall.Out.z < -0.9f) continue;
                 m.Face(wall, Brick, 0, wall.Length, 0, Shoulder - 0.6f);
                 m.Block(wall, Stone, wall.Length / 2, Shoulder - 0.65f, wall.Length + 0.1f, 0.2f, 0.16f);
-                if (wall.Out.z > 0.9f) continue;
+                // The back and the side toward +x are in no picture.
+                if (wall.Out.z > 0.9f || wall.Out.x > 0.8f) continue;
                 for (var i = 0; i < 4; i++)
                 {
                     var along = wall.Length * (i + 0.5f) / 4;

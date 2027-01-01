@@ -21,7 +21,8 @@ namespace OpenTown.Art
                 m.Block(wall, White, wall.Length / 2, Eave + 0.22f, wall.Length + 0.6f, 0.24f, 0.62f);
                 if (!m.Far) foreach (var along in new[] { 0.08f, wall.Length - 0.08f }) m.Block(wall, White, along, (Base + Eave) / 2, 0.16f, Eave - Base, 0.1f);
                 var front = wall.Out.z < -0.9f && wall.Length > 8;
-                if (!front && wall.Length > 2.5f) NamedGroup3Rows(m, wall, 2.4f, 0.75f, 1.5f, White, White, 2.8f, 5.4f);
+                // Only the side toward -x shows in any picture.
+                if (wall.Out.x < -0.8f && wall.Length > 2.5f) NamedGroup3Rows(m, wall, 2.4f, 0.75f, 1.5f, White, White, 2.8f, 5.4f);
             }
             Group3Roof(m, local, Eave + 0.3f);
 

@@ -16,7 +16,8 @@ namespace OpenTown.Art
                 var across = NamedGroup3Ordered(wall);
                 var middle = wall.P(wall.Length / 2, 0);
                 var court = Mathf.Abs(middle.x) < 6 && middle.z < 6;
-                if (across.Length < 2.6f) NamedGroup3Flats(m, across, Enumerable.Empty<(float, float)>());
+                // The back is in no picture.
+                if (across.Length < 2.6f || across.Out.z > 0.8f) NamedGroup3Flats(m, across, Enumerable.Empty<(float, float)>());
                 else if (court && wall.Length > 15)
                     NamedGroup3Flats(m, across, new[] { (1.5f, 1.2f), (4f, 0.75f), (6.4f, 1.2f), (9.8f, -1f), (13.2f, 1.2f), (15.6f, 0.75f), (18.1f, 1.2f) });
                 else if (court)

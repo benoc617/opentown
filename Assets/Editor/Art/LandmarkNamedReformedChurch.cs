@@ -18,9 +18,6 @@ namespace OpenTown.Art
                 NamedGroup3Boards(m, wall, 0, wall.Length, Footing, Eave);
                 m.Block(wall, Accent, wall.Length / 2, Footing, wall.Length + 0.08f, 0.14f, 0.12f);
                 if (!m.Far) foreach (var along in new[] { 0.08f, wall.Length - 0.08f }) m.Block(wall, Accent, along, (Footing + Eave) / 2, 0.16f, Eave - Footing, 0.08f);
-                if (Mathf.Abs(wall.Out.x) < 0.8f || wall.Length < 5) continue;
-                var bays = Mathf.FloorToInt(wall.Length / 3);
-                for (var i = 0; i < bays; i++) NamedGroup3Arched(m, wall, wall.Length * (i + 0.5f) / bays, 2.2f, 4.8f, 0.42f, 0.75f, Accent, Accent);
             }
             var front = ChurchWall(Vector3.back, -9.9f);
             var rear = ChurchWall(Vector3.forward, Back);

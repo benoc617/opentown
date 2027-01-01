@@ -21,14 +21,15 @@ namespace OpenTown.Art
                 m.Face(wall, Brick, 0, wall.Length, 0, Eave);
                 if (!m.Far) m.Block(wall, Stone, wall.Length / 2, 5.1f, wall.Length + 0.1f, 0.24f, 0.14f);
                 m.Block(wall, Trim, wall.Length / 2, Eave - 0.1f, wall.Length + 0.3f, 0.3f, 0.45f);
-                if (wall.Length < 6) continue;
+                // Only the left side shows in the pictures.
+                if (wall.Length < 6 || wall.Out.x > -0.8f) continue;
                 if (!m.Far) for (var along = 0.3f; along < wall.Length; along += 0.7f) m.Block(wall, Trim, along, Eave - 0.4f, 0.14f, 0.3f, 0.22f);
                 var bays = 5;
                 for (var i = 0; i < bays; i++)
                 {
                     var along = wall.Length * (i + 0.5f) / bays;
                     NamedGroup3Arched(m, wall, along, 5.9f, 9.2f, 0.52f, 0.9f, Brick, Sash, 0.22f);
-                    if (i > 0 || wall.Out.x > 0) NamedGroup3Arched(m, wall, along, 1.5f, 3.6f, 0.5f, 0.3f, Brick, Sash, 0.18f);
+                    if (i > 0) NamedGroup3Arched(m, wall, along, 1.5f, 3.6f, 0.5f, 0.3f, Brick, Sash, 0.18f);
                     else NamedGroup3Fill(m, wall, Red, along, 0.1f, 3, 0.55f, 0.55f, 0.05f);
                 }
             }
