@@ -645,3 +645,20 @@ For sections 8-10, in order of need:
 3. **The white castle:** its back, and today's front.
 
 Aerial imagery: MassGIS 2025, as used by `Tools/roof_colours.py`. No street-level imagery service was used.
+
+## Kendall Square and Vassar Street
+
+Twelve buildings, `Editor/Art/LandmarkKendall*.cs`, modelled from Street View reference pictures the owner
+allowed (reference only, none kept in the repository). All heights are judged by eye.
+
+- **Metropolitan Storage Warehouse** (`KendallStorageWarehouse`): battlements, corner tower and arcade. The painted
+  lettering is left off. The railway side's glass slabs and the west end are guessed; rooftop plant is invented.
+- **325 Binney Street** (`KendallLabBuilding`): the louvred volumes' depths are approximate, the rooftop plant and the
+  panel pattern on the railway side are invented, and it carries no sign.
+- **One Kendall Square garage** (`KendallGarage`): south and east as seen; west guessed, north not seen.
+- **399 Binney** (`KendallBinney399`): east face, north end and rooftop plant partly guessed.
+- **One Kendall Square 100, 200, 300, 400** (`KendallMill100` to `400`): 100 and 200 are red brick; 300 is a white
+  concrete frame and 400 a low black metal loading dock. Courtyard faces continue each building's own windows.
+- **One Kendall Square 500, 600, 700, 1400** (`KendallMill500` to `1400`): pale painted concrete daylight factories.
+  Their far ends, the court between 500 and 700 and all rooftops are guessed. The map has 700 and 1400 touching, so
+  the loading lane between them and its gateway are left out.
