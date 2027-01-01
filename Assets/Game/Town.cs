@@ -281,6 +281,8 @@ namespace OpenTown
             // Whatever lies flat on the ground and isn't grass or sand is paving, for wheels to tell the difference.
             foreach (var slab in town.GetComponentsInChildren<MeshFilter>())
             {
+                // A figure standing indoors has parts with nothing on them.
+                if (slab.sharedMesh == null) continue;
                 Transform part = slab.transform;
                 Vector3 extent = part.lossyScale;
                 var round = slab.sharedMesh.name == "Cylinder";

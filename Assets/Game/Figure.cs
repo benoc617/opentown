@@ -118,218 +118,192 @@ namespace OpenTown
         }
     }
 
-    /// A jointed toy figure: shaped body parts on a simple skeleton, dressed with covers over those parts
-    /// and extra pieces for skirts and hats.
+    /// A jointed figure: a skinned body over a simple skeleton, with a head, hair and a hat, each with a plainer
+    /// version for distance. The meshes (`FigureMesh`) are shared by everyone who looks alike.
     public class Figure
     {
         public Transform Root { get; private set; }
         public Transform LeftHand { get; private set; }
         public Transform RightHand { get; private set; }
 
-        Transform torso, head;
-        readonly Transform[] shoulders = new Transform[2], elbows = new Transform[2], hips = new Transform[2], knees = new Transform[2];
-        readonly List<Renderer> skin = new(), hair = new(), irises = new(), feet = new(), faces = new();
-        /// Covers that turn on for a garment: a slightly larger copy of the body part underneath.
-        readonly Dictionary<string, List<GameObject>> covers = new();
-        readonly List<GameObject>[] cuts = System.Linq.Enumerable.Range(0, Looks.Cuts.Length).Select(_ => new List<GameObject>()).ToArray();
-        float stride;
+        /// How much of the screen's height a figure must fill to be drawn in detail: about seventeen metres off.
+        const float DetailedAbove = 0.09f;
 
-        /// Footfalls so far: it goes up by one each time a foot comes down.
-        public int Steps => Mathf.FloorToInt(stride);
-
-        static readonly (float y, float r)[] torsoShape =
+        /// One part of the figure as drawn near and far.
+        class Piece
         {
-            (-0.02f, 0.1f), (0.02f, 0.172f), (0.1f, 0.178f), (0.19f, 0.162f), (0.27f, 0.17f), (0.36f, 0.2f), (0.43f, 0.215f), (0.48f, 0.208f), (0.515f, 0.175f), (0.54f, 0.11f), (0.56f, 0.06f), (0.565f, 0.02f),
-        };
-        static readonly (float y, float r)[] headShape = { (0, 0.05f), (0.04f, 0.13f), (0.13f, 0.18f), (0.24f, 0.195f), (0.34f, 0.15f), (0.39f, 0.07f), (0.4f, 0.01f) };
-        static readonly (float y, float r)[] hairShape = { (0.275f, 0.193f), (0.31f, 0.187f), (0.36f, 0.157f), (0.405f, 0.08f), (0.42f, 0.01f) };
-        static readonly (float y, float r)[] domeShape = { (0.27f, 0.215f), (0.35f, 0.19f), (0.42f, 0.11f), (0.45f, 0.01f) };
+            public Renderer Near, Far;
 
-        /// A limb segment hanging down from its joint, thicker at the top.
-        // Its ends are rounded and reach past the joints, so a bent limb shows no gap.
-        static (float y, float r)[] Limb(float length, float top, float bottom) => new[]
-        {
-            (top * 0.62f, 0.004f), (top * 0.5f, top * 0.55f), (top * 0.22f, top * 0.92f), (-0.03f, top), (-length * 0.35f, top * 0.96f), (-length * 0.65f, (top + bottom) / 2),
-            (-length + 0.02f, bottom * 1.02f), (-length - bottom * 0.35f, bottom * 0.82f), (-length - bottom * 0.62f, 0.004f),
-        };
-
-        public static Figure Create(Transform parent, Appearance look, List<Garment> worn)
-        {
-            var figure = new Figure { Root = Build.Group(parent, "Model", parent.gameObject.layer) };
-            figure.Assemble();
-            figure.Apply(look);
-            figure.Dress(worn);
-            return figure;
-        }
-
-        Transform Joint(Transform parent, string name, float x, float y, float z)
-        {
-            var joint = Build.Group(parent, name, Root.gameObject.layer);
-            joint.localPosition = new Vector3(x, y, z);
-            return joint;
-        }
-
-        /// A body part and, hidden until some garment wants it, a cover in the same shape.
-        void Part(Transform joint, string name, (float y, float r)[] shape, float depth, List<Renderer> group, params string[] coverNames)
-        {
-            var mesh = Build.Lathe(name, shape, depth);
-            if (group != null) group.Add(Build.Shape(joint, mesh, Color.white).GetComponent<Renderer>());
-            foreach (var coverName in coverNames)
+            public void Wear(bool far, FigureMesh.Made? made, Func<FigureMesh.Paint, Material> paint)
             {
-                var cover = Build.Shape(joint, mesh, Color.white);
-                cover.transform.localScale = new Vector3(1.12f, 1.015f, 1.12f);
-                cover.SetActive(false);
-                if (!covers.TryGetValue(coverName, out var list)) covers[coverName] = list = new List<GameObject>();
-                list.Add(cover);
+                var renderer = far ? Far : Near;
+                renderer.enabled = made != null;
+                // A renderer with an empty place for a material looks like one that has lost its own.
+                if (made == null) renderer.sharedMaterials = Array.Empty<Material>();
+                if (made is not { } part) return;
+                if (renderer is SkinnedMeshRenderer skinned) skinned.sharedMesh = part.Mesh;
+                else renderer.GetComponent<MeshFilter>().sharedMesh = part.Mesh;
+                renderer.sharedMaterials = part.Paints.Select(paint).ToArray();
             }
         }
 
-        void Extra(Transform joint, string coverName, GameObject piece)
+        readonly Transform[] joints = new Transform[FigureMesh.Joints.Length];
+        readonly Piece body = new(), head = new(), hair = new(), hat = new();
+        Renderer eyes;
+        Appearance look;
+        readonly List<Garment> worn = new();
+        /// `phase` sets this figure's idling and blinking apart from its neighbours'.
+        float stride, gait, phase;
+        bool tinted;
+        static MaterialPropertyBlock block;
+
+        /// Footfalls so far: it goes up by one each time a foot comes down.
+        public int Steps => Mathf.FloorToInt(stride + 0.5f);
+
+        public static Figure Create(Transform parent, Appearance look, List<Garment> worn)
         {
-            piece.transform.SetParent(joint, false);
-            piece.SetActive(false);
-            if (!covers.TryGetValue(coverName, out var list)) covers[coverName] = list = new List<GameObject>();
-            list.Add(piece);
+            var figure = new Figure { Root = Build.Group(parent, "Model", parent.gameObject.layer), look = look };
+            figure.phase = (float)new System.Random(figure.Root.GetHashCode()).NextDouble() * 20;
+            figure.worn.AddRange(worn);
+            figure.Assemble();
+            figure.Refresh();
+            figure.Animate(Pose.Stand, 0);
+            return figure;
         }
 
-        const float HeadScale = 0.76f;
+        Transform Joint(FigureMesh.Bone bone) => joints[(int)bone];
 
-        /// One of the authored parts under a joint; with no materials given, the caller dresses it.
-        static Renderer[] Placed(Transform joint, string name, bool unshaded = false, params Material[] materials)
+        T Drawn<T>(Transform parent, string name) where T : Renderer
         {
-            var model = Props.Model(name);
-            var plain = materials.Length > 0 ? materials : new[] { Build.Paint(Color.white), Build.Paint(Color.white) };
-            var slot = 0;
-            var placed = model.Place(joint, _ => plain[slot++ % plain.Length]).GetComponentsInChildren<Renderer>(true);
-            if (unshaded)
-                foreach (var part in placed) part.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            return placed;
+            var part = Build.Group(parent, name, Root.gameObject.layer).gameObject;
+            if (typeof(T) != typeof(SkinnedMeshRenderer)) part.AddComponent<MeshFilter>();
+            return part.AddComponent<T>();
         }
 
         void Assemble()
         {
-            var pelvis = Joint(Root, "Hips", 0, 0.93f, 0);
-            torso = Joint(pelvis, "Torso", 0, 0, 0);
-            Part(torso, "torso", torsoShape, 0.62f, skin, "torso");
-            Part(pelvis, "seat", new[] { (-0.1f, 0.05f), (-0.06f, 0.17f), (0.06f, 0.185f), (0.1f, 0.17f) }, 0.66f, null, "seat");
-
-            // A head is about a seventh of a person; everything on it shrinks with it.
-            head = Joint(torso, "Head", 0, 0.585f, 0);
-            head.localScale = Vector3.one * HeadScale;
-            skin.AddRange(Placed(head, "Head"));
-            // Brows take the hair's colour and lips the skin's, a little redder.
-            faces.AddRange(Placed(head, "Face", unshaded: true));
-            Placed(head, "Eyes", unshaded: true, Build.Paint(new Color(0.88f, 0.87f, 0.85f), Finish.Satin));
-            irises.AddRange(Placed(head, "Irises", unshaded: true));
-            // Every hairstyle's pieces are built once; Apply shows the ones the chosen style uses. The cap and the
-            // back of the head are shared by all but the bald, spiky and curly ones.
-            void Lock(GameObject piece, params int[] styles)
+            // The body comes first: whoever asks for "the figure's renderer" gets the one round its middle.
+            var (near, far) = (Drawn<SkinnedMeshRenderer>(Root, "Body"), Drawn<SkinnedMeshRenderer>(Root, "Body far"));
+            for (var i = 0; i < joints.Length; i++)
             {
-                hair.Add(piece.GetComponent<Renderer>());
-                foreach (var style in styles) cuts[style].Add(piece);
+                var (parent, at) = FigureMesh.Joints[i];
+                joints[i] = Build.Group(parent < 0 ? Root : joints[parent], ((FigureMesh.Bone)i).ToString(), Root.gameObject.layer);
+                joints[i].localPosition = at;
             }
-            GameObject Tuft(float x, float y, float z, float sx, float sy, float sz) =>
-                Build.Part(head, PrimitiveType.Sphere, new Vector3(x, y, z), new Vector3(sx, sy, sz), Color.white);
-            Lock(Build.Shape(head, Build.Lathe("hair", hairShape, 1), Color.white), 0, 2, 3, 4, 5, 6);
-            Lock(Tuft(0, 0.27f, -0.1f, 0.39f, 0.27f, 0.24f), 0, 2, 3, 4, 6);
-            Lock(Tuft(0, 0.05f, -0.15f, 0.4f, 0.6f, 0.2f), 2);
-            foreach (var side in new[] { -1, 1 }) Lock(Tuft(side * 0.17f, 0.12f, -0.03f, 0.1f, 0.42f, 0.26f), 2, 6);
-            Lock(Tuft(0, 0.1f, -0.26f, 0.11f, 0.4f, 0.11f), 3);
-            Lock(Tuft(0, 0.29f, -0.22f, 0.13f, 0.13f, 0.13f), 3);
-            Lock(Tuft(0, 0.41f, -0.1f, 0.19f, 0.17f, 0.19f), 4);
-            for (var spike = 0; spike < 5; spike++) Lock(Tuft(0, 0.43f - Mathf.Abs(spike - 2) * 0.012f, -0.14f + spike * 0.07f, 0.07f, 0.2f, 0.09f), 5);
-            Lock(Tuft(0, 0.13f, -0.13f, 0.4f, 0.34f, 0.2f), 6);
-            Lock(Tuft(0, 0.33f, -0.06f, 0.52f, 0.42f, 0.44f), 7);
+            (LeftHand, RightHand) = (Joint(FigureMesh.Bone.LeftHand), Joint(FigureMesh.Bone.RightHand));
 
-            for (var i = 0; i < 2; i++)
+            foreach (var skinned in new[] { near, far })
             {
-                var side = i == 0 ? -1 : 1;
-                shoulders[i] = Joint(torso, "Shoulder", side * 0.228f, 0.45f, 0);
-                Part(shoulders[i], "upperArm", Limb(0.27f, 0.068f, 0.056f), 1, skin, "upperArm");
-                elbows[i] = Joint(shoulders[i], "Elbow", 0, -0.27f, 0);
-                Part(elbows[i], "forearm", Limb(0.25f, 0.056f, 0.045f), 1, skin, "forearm");
-                var hand = Joint(elbows[i], "Hand", 0, -0.29f, 0.02f);
-                skin.AddRange(Placed(hand, "Hand"));
-                if (i == 0) LeftHand = hand;
-                else RightHand = hand;
-
-                hips[i] = Joint(pelvis, "Hip", side * 0.095f, -0.02f, 0);
-                Part(hips[i], "thigh", Limb(0.42f, 0.095f, 0.074f), 1, skin, "thigh");
-                knees[i] = Joint(hips[i], "Knee", 0, -0.42f, 0);
-                Part(knees[i], "shin", Limb(0.4f, 0.074f, 0.052f), 1, skin, "shin");
-                Part(knees[i], "bootShaft", new[] { (-0.2f, 0.07f), (-0.3f, 0.066f), (-0.41f, 0.064f) }, 1, null, "bootShaft");
-                var shoe = Joint(knees[i], "Foot", 0, -0.44f, 0.045f);
-                feet.AddRange(Placed(shoe, "Shoe", unshaded: false, Build.Paint(Color.white), Build.Paint(new Color(0.12f, 0.11f, 0.1f), Finish.Rubber)));
+                skinned.bones = joints;
+                skinned.rootBone = Joint(FigureMesh.Bone.Hips);
+                // Generous, so that no pose takes a limb outside them.
+                skinned.localBounds = new Bounds(Vector3.down * 0.1f, new Vector3(2, 2.6f, 2));
             }
+            (body.Near, body.Far) = (near, far);
+            var on = Joint(FigureMesh.Bone.Head);
+            foreach (var (piece, name) in new[] { (head, "Head"), (hair, "Hair"), (hat, "Hat") })
+                (piece.Near, piece.Far) = (Drawn<MeshRenderer>(on, name), Drawn<MeshRenderer>(on, name + " far"));
+            eyes = Drawn<MeshRenderer>(on, "Eyes");
+            eyes.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
-            // Skirts hang from the hips and don't follow the legs; hats sit on the head; a jacket shows a front panel.
-            Extra(pelvis, "skirt", Build.Shape(null, Build.Lathe("skirt", new[] { (0.08f, 0.19f), (-0.1f, 0.24f), (-0.36f, 0.31f) }, 0.8f), Color.white));
-            Extra(pelvis, "dress", Build.Shape(null, Build.Lathe("dressSkirt", new[] { (0.08f, 0.19f), (-0.2f, 0.26f), (-0.58f, 0.34f) }, 0.8f), Color.white));
-            Extra(torso, "lapel", Build.Part(torso, PrimitiveType.Cube, new Vector3(0, 0.26f, 0.128f), new Vector3(0.022f, 0.42f, 0.02f), Color.white));
-            Extra(head, "dome", Build.Shape(null, Build.Lathe("dome", domeShape, 1), Color.white));
-            Extra(head, "tallDome", Build.Shape(null, Build.Lathe("tallDome", new[] { (0.265f, 0.213f), (0.35f, 0.21f), (0.44f, 0.15f), (0.5f, 0.02f) }, 1), Color.white));
-            Extra(head, "peak", Build.Part(head, PrimitiveType.Cube, new Vector3(0, 0.285f, 0.22f), new Vector3(0.26f, 0.025f, 0.2f), Color.white));
-            Extra(head, "brim", Build.Part(head, PrimitiveType.Cylinder, new Vector3(0, 0.29f, 0), new Vector3(0.68f, 0.012f, 0.68f), Color.white));
+            var group = Root.gameObject.AddComponent<LODGroup>();
+            group.SetLODs(new[]
+            {
+                new LOD(DetailedAbove, new[] { body.Near, head.Near, hair.Near, hat.Near, eyes }),
+                new LOD(0, new[] { body.Far, head.Far, hair.Far, hat.Far }),
+            });
+            (group.localReferencePoint, group.size) = (Vector3.up * 0.9f, 1.9f);
         }
 
         /// Sets body proportions and the colours of skin, hair and eyes.
-        public void Apply(Appearance look)
+        public void Apply(Appearance appearance)
         {
-            var build = Looks.Builds[look.Build];
-            Root.localScale = new Vector3(build, Looks.Heights[look.Height], build);
-            foreach (var part in skin) part.sharedMaterial = Build.Paint(Looks.Skins[look.Skin]);
-            foreach (var part in hair) part.sharedMaterial = Build.Paint(Looks.Hairs[look.Hair]);
-            var tone = Looks.Skins[look.Skin];
-            var lips = Build.Paint(Color.Lerp(tone, new Color(0.55f, 0.2f, 0.2f), 0.4f), Finish.Satin);
-            // Each in its mesh's submesh order: lips then brows, pupil then iris.
-            foreach (var part in faces) part.sharedMaterials = new[] { lips, Build.Paint(Looks.Hairs[look.Hair] * 0.8f + Color.black * 0.2f, Finish.Matte) };
-            foreach (var part in irises) part.sharedMaterials = new[] { Build.Paint(Color.black, Finish.Window), Build.Paint(Looks.Eyes[look.Eyes], Finish.Window) };
-            foreach (var part in hair) part.gameObject.SetActive(false);
-            foreach (var piece in cuts[look.Cut]) piece.SetActive(true);
-        }
-
-        void Show(Color color, params string[] names)
-        {
-            foreach (var name in names)
-            foreach (var cover in covers[name])
-            {
-                cover.SetActive(true);
-                cover.GetComponent<Renderer>().sharedMaterial = Build.Paint(color);
-            }
+            look = appearance;
+            Refresh();
         }
 
         /// Puts on exactly these garments. Bare feet take the skin's colour.
-        public void Dress(List<Garment> worn)
+        public void Dress(List<Garment> garments)
         {
-            foreach (var list in covers.Values)
-            foreach (var cover in list)
-                cover.SetActive(false);
-            foreach (var foot in feet) foot.sharedMaterial = skin[0].sharedMaterial;
+            worn.Clear();
+            worn.AddRange(garments);
+            Refresh();
+        }
 
-            foreach (var garment in worn)
+        void Refresh()
+        {
+            var (build, height) = (Looks.Builds[look.Build], Looks.Heights[look.Height]);
+            Root.localScale = new Vector3(build, height, build);
+            // A heavier build widens a head far less than a body.
+            var narrow = Mathf.Pow(build, -0.6f);
+            // A touch larger than life, so that a face can still be read across a street.
+            Joint(FigureMesh.Bone.Head).localScale = new Vector3(1.07f * narrow, 1.06f, 1.07f * narrow);
+
+            Garment? On(Slot slot) => worn.Where(g => g.Slot == slot).Select(g => (Garment?)g).LastOrDefault();
+            var (top, bottom, shoes, cap) = (On(Slot.Top), On(Slot.Bottom), On(Slot.Shoes), On(Slot.Hat));
+            if (top?.Style == Style.Dress) bottom = null;
+            // Small differences in how clothes are worn, drawn from the appearance so every device agrees.
+            var trim = (look.Hair + look.Eyes + look.Height) & 3;
+            var paint = Materials(top, bottom, shoes, cap);
+
+            foreach (var far in new[] { false, true })
             {
-                var color = Looks.Cloth[garment.Color];
-                switch (garment.Style)
+                body.Wear(far, FigureMesh.Body(top?.Style, bottom?.Style, shoes?.Style, trim, far), paint);
+                head.Wear(far, FigureMesh.Head(far), paint);
+                hair.Wear(far, FigureMesh.Hair(look.Cut, cap != null, far), paint);
+                hat.Wear(far, cap is { } on ? FigureMesh.Hat(on.Style, far) : null, paint);
+            }
+            var made = FigureMesh.Eyes();
+            eyes.GetComponent<MeshFilter>().sharedMesh = made.Mesh;
+            eyes.sharedMaterials = made.Paints.Select(paint).ToArray();
+            // A redressed figure has new materials, which a tint laid on the old ones would hide.
+            if (tinted) Tint(Color.clear, 0);
+        }
+
+        Func<FigureMesh.Paint, Material> Materials(Garment? top, Garment? bottom, Garment? shoes, Garment? cap)
+        {
+            Color Cloth(Garment? garment, Color otherwise) => garment is { } g ? Looks.Cloth[g.Color] : otherwise;
+            var skin = Looks.Skins[look.Skin];
+            var tresses = Looks.Hairs[look.Hair];
+            var shirt = Cloth(top, skin);
+            var boots = shoes?.Style == Style.Boots;
+            var footwear = Cloth(shoes, skin);
+            var crown = Cloth(cap, Color.black);
+            return part => part switch
+            {
+                FigureMesh.Paint.Skin => Build.Paint(skin),
+                FigureMesh.Paint.Top => Build.Paint(shirt, Finish.Matte),
+                FigureMesh.Paint.Trim => Build.Paint(Color.Lerp(shirt, Color.black, top?.Style == Style.Jacket ? 0.4f : 0.18f), Finish.Matte),
+                FigureMesh.Paint.Inner => Build.Paint(new Color(0.82f, 0.81f, 0.78f), Finish.Matte),
+                FigureMesh.Paint.Bottom => Build.Paint(Cloth(bottom, new Color(0.22f, 0.23f, 0.27f)), Finish.Matte),
+                FigureMesh.Paint.Belt => Build.Paint(new Color(0.15f, 0.1f, 0.06f), Finish.Satin),
+                FigureMesh.Paint.Shoe => Build.Paint(footwear, Finish.Satin),
+                // White soles under white sneakers would lose the line between them.
+                FigureMesh.Paint.Sole => Build.Paint(boots ? new Color(0.09f, 0.08f, 0.07f) : shoes?.Color == 5 ? new Color(0.5f, 0.5f, 0.52f) : new Color(0.8f, 0.79f, 0.76f), Finish.Rubber),
+                FigureMesh.Paint.Hair => Build.Paint(tresses),
+                FigureMesh.Paint.Brow => Build.Paint(Color.Lerp(tresses, Color.black, 0.3f), Finish.Matte),
+                FigureMesh.Paint.Lips => Build.Paint(Color.Lerp(skin, new Color(0.6f, 0.22f, 0.22f), 0.35f), Finish.Satin),
+                FigureMesh.Paint.White => Build.Paint(new Color(0.86f, 0.85f, 0.83f), Finish.Satin),
+                FigureMesh.Paint.Iris => Build.Paint(Looks.Eyes[look.Eyes], Finish.Satin),
+                FigureMesh.Paint.Pupil => Build.Paint(new Color(0.03f, 0.02f, 0.02f), Finish.Satin),
+                FigureMesh.Paint.Hat => Build.Paint(crown, Finish.Matte),
+                _ => Build.Paint(Color.Lerp(crown, Color.black, 0.35f), Finish.Matte),
+            };
+        }
+
+        /// Shifts the whole figure's colours toward another; an amount of 0 restores them.
+        public void Tint(Color toward, float amount)
+        {
+            tinted = amount > 0;
+            block ??= new MaterialPropertyBlock();
+            foreach (var renderer in new[] { body.Near, body.Far, head.Near, head.Far, hair.Near, hair.Far, hat.Near, hat.Far, eyes })
+            {
+                var materials = renderer.sharedMaterials;
+                for (var slot = 0; slot < materials.Length; slot++)
                 {
-                    case Style.Cap: Show(color, "dome", "peak"); break;
-                    case Style.Beanie: Show(color, "tallDome"); break;
-                    case Style.SunHat: Show(color, "dome", "brim"); break;
-                    case Style.TShirt: Show(color, "torso", "upperArm"); break;
-                    case Style.LongSleeve: Show(color, "torso", "upperArm", "forearm"); break;
-                    case Style.Jacket:
-                        Show(color, "torso", "upperArm", "forearm");
-                        Show(Color.Lerp(color, Color.black, 0.45f), "lapel");
-                        break;
-                    case Style.Dress: Show(color, "torso", "dress"); break;
-                    case Style.Pants: Show(color, "seat", "thigh", "shin"); break;
-                    case Style.Shorts: Show(color, "seat", "thigh"); break;
-                    case Style.Skirt: Show(color, "seat", "skirt"); break;
-                    case Style.Boots:
-                        Show(color, "bootShaft");
-                        goto default;
-                    default:
-                        foreach (var foot in feet) foot.sharedMaterial = Build.Paint(color);
-                        break;
+                    if (materials[slot] == null) continue;
+                    block.SetColor("_BaseColor", Color.Lerp(materials[slot].color, toward, amount));
+                    renderer.SetPropertyBlock(amount > 0 ? block : null, slot);
                 }
             }
         }
@@ -337,29 +311,63 @@ namespace OpenTown
         /// Moves the limbs for this frame. Speed, in metres a second, sets how fast and how far a walk swings.
         public void Animate(Pose pose, float speed, (int hand, float through)? strike = null)
         {
-            stride += Mathf.Max(speed, pose == Pose.Climb ? 3 : 0) * 1.6f * Time.deltaTime;
-            var swing = pose == Pose.Walk ? Mathf.Sin(stride * Mathf.PI) * Mathf.Clamp01(speed / 4) : pose == Pose.Climb ? Mathf.Sin(stride * Mathf.PI) : 0;
+            // A runner's stride is longer, so the legs don't turn over in step with the ground covered.
+            stride += Mathf.Max(speed * Mathf.Lerp(1.6f, 0.85f, Mathf.InverseLerp(2, 6, speed)), pose == Pose.Climb ? 4.8f : 0) * Time.deltaTime;
+            gait = Mathf.MoveTowards(gait, pose == Pose.Walk ? Mathf.Clamp01(speed / 2) : 0, 6 * Time.deltaTime);
+            var run = Mathf.InverseLerp(3, 5.5f, speed) * gait;
+            var cycle = stride * Mathf.PI;
+            var clock = Time.time + phase;
+            var standing = pose == Pose.Stand ? 1 - gait : 0;
+            var breath = Mathf.Sin(clock * 1.7f) * standing;
+            var sway = Mathf.Sin(clock * 0.43f) * standing;
+
+            var upright = pose is Pose.Stand or Pose.Walk;
+            var turn = upright ? Mathf.Sin(cycle) * gait : 0;
+            var lean = upright ? 3 * gait + 8 * run + 0.9f * breath : 0;
+            var hips = Joint(FigureMesh.Bone.Hips);
+            hips.localPosition = FigureMesh.Joints[0].at + new Vector3(0.012f * sway, upright ? (Mathf.Abs(Mathf.Cos(cycle)) - 0.8f) * (0.03f * gait + 0.03f * run) : 0, 0);
+            hips.localRotation = Quaternion.Euler(0, -5 * turn, 0);
+            Joint(FigureMesh.Bone.Torso).localRotation = Quaternion.Euler(lean, 11 * turn, 1.2f * sway);
+            // The head stays level and looks ahead while the body under it works.
+            Joint(FigureMesh.Bone.Head).localRotation = Quaternion.Euler(-lean * 0.7f, -6 * turn + 7 * Mathf.Sin(clock * 0.29f) * Mathf.Sin(clock * 0.11f) * standing,
+                pose == Pose.Down ? 18 : -1.2f * sway);
+
             for (var i = 0; i < 2; i++)
             {
                 var side = i == 0 ? 1 : -1;
+                var (swing, forward) = (Mathf.Sin(cycle) * side, Mathf.Cos(cycle) * side);
                 // Thigh, knee, shoulder and elbow bend about X; the last number spreads the arm out sideways.
                 var (thigh, knee, shoulder, elbow, spread) = pose switch
                 {
-                    Pose.Walk => (-36 * swing * side, 30 * Mathf.Max(0, -swing * side) + 4, 32 * swing * side, -18f, 4f),
                     Pose.Sit => (-88f, 88f, -30f, -30f, 4f),
                     Pose.Ride => (-62f, 74f, -58f, -12f, 6f),
-                    Pose.Climb => (-45 - 30 * swing * side, 70 + 25 * swing * side, -140 + 30 * swing * side, -40f, 8f),
+                    Pose.Climb => (-45 - 30 * swing, 70 + 25 * swing, -140 + 30 * swing, -40f, 8f),
                     Pose.Tumble => (-25f * side, 35f, -70f, -30f, 70f),
                     Pose.Down => (-6f, 6f, 0f, -8f, 38f),
-                    _ => (0f, 2f, 0f, -8f, 4f),
+                    _ => (
+                        -(27 + 15 * run) * swing * gait - 5 * run - lean * 0.2f,
+                        // The knee folds while its leg comes through, and stays nearly straight while it bears weight.
+                        3 + Mathf.Max(0, forward) * (48 * gait + 45 * run) + 8 * gait,
+                        (24 + 20 * run) * swing * gait,
+                        -9 - Mathf.Max(0, -swing) * 16 * gait - 70 * run,
+                        4.5f + 0.8f * breath),
                 };
-                hips[i].localRotation = Quaternion.Euler(thigh, 0, 0);
-                knees[i].localRotation = Quaternion.Euler(knee, 0, 0);
-                shoulders[i].localRotation = Quaternion.Euler(shoulder, 0, (i == 0 ? -1 : 1) * spread);
+                Transform Own(FigureMesh.Bone left) => Joint(left + i * (FigureMesh.Bone.RightShoulder - FigureMesh.Bone.LeftShoulder));
+                Own(FigureMesh.Bone.LeftHip).localRotation = Quaternion.Euler(thigh, 0, 0);
+                Own(FigureMesh.Bone.LeftKnee).localRotation = Quaternion.Euler(knee, 0, 0);
+                // Soles stay level with the ground, the toe lifting to land and pointing to push off.
+                var ankle = pose is Pose.Down or Pose.Tumble ? 15 : Mathf.Clamp(-thigh - knee + (upright ? (swing > 0 ? -12 : -16) * swing * gait : 0), -35, 40);
+                Own(FigureMesh.Bone.LeftFoot).localRotation = Quaternion.Euler(ankle, 0, 0);
+                var out_ = (i == 0 ? -1 : 1) * spread;
+                var arm = Own(FigureMesh.Bone.LeftShoulder);
+                arm.localRotation = Quaternion.Euler(shoulder, 0, out_);
                 // A swing or a throw: that arm comes from over the shoulder down to the front.
-                if (strike is { } blow && blow.hand == i) shoulders[i].localRotation = Quaternion.Euler(Mathf.Lerp(-170, 10, blow.through), 0, 0);
-                elbows[i].localRotation = Quaternion.Euler(elbow, 0, 0);
+                if (strike is { } blow && blow.hand == i) arm.localRotation = Quaternion.Euler(Mathf.Lerp(-170, 10, blow.through), 0, 0);
+                Own(FigureMesh.Bone.LeftElbow).localRotation = Quaternion.Euler(elbow, 0, 0);
             }
+
+            // A blink now and then; someone knocked out keeps their eyes shut.
+            eyes.enabled = pose != Pose.Down && clock % (3.2f + phase % 2) > 0.13f;
         }
     }
 }

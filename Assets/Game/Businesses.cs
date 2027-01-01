@@ -80,7 +80,7 @@ namespace OpenTown
             public float NextAt, LeaveBy, GoneAt;
             /// Which customer this is since the job opened, which fixes how they look.
             public int Number;
-            public List<(Renderer part, int slot, Color paint)> Paintwork;
+            public Figure Body;
             public bool Leaving => GoneAt > 0;
         }
 
@@ -281,7 +281,7 @@ namespace OpenTown
             {
                 if (seat.Leaving)
                 {
-                    Build.Tint(seat.Paintwork, Color.red, Mathf.PingPong(Time.time * 6, 1));
+                    seat.Body.Tint(Color.red, Mathf.PingPong(Time.time * 6, 1));
                     if (Time.time >= seat.GoneAt) Clear(seat);
                 }
                 else if (seat.Customer != null)
@@ -300,9 +300,9 @@ namespace OpenTown
         void Arrive(Seat seat, int number)
         {
             seat.Number = number;
-            seat.Customer = Figure.Create(transform, Looks.RandomLook(number * 13), Looks.RandomOutfit(number * 13)).Root.gameObject;
+            seat.Body = Figure.Create(transform, Looks.RandomLook(number * 13), Looks.RandomOutfit(number * 13));
+            seat.Customer = seat.Body.Root.gameObject;
             seat.Customer.transform.SetPositionAndRotation(seat.Stand, Quaternion.Euler(0, facing, 0));
-            seat.Paintwork = Build.Paintwork(seat.Customer.transform);
         }
 
         /// Who is at the counter, for a device in someone else's game: nobody, waiting, ordered or walking out.
@@ -327,7 +327,7 @@ namespace OpenTown
                 if (seat.Customer == null) Arrive(seat, number);
                 seat.Order = System.Array.IndexOf(goods, order) >= 0 ? order : goods[0];
                 if (state >= 2) TakeOrder(seat);
-                Build.Tint(seat.Paintwork, Color.red, state == 3 ? Mathf.PingPong(Time.time * 6, 1) : 0);
+                seat.Body.Tint(Color.red, state == 3 ? Mathf.PingPong(Time.time * 6, 1) : 0);
             }
         }
 

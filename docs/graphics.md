@@ -21,8 +21,10 @@ is the same everywhere is authored by editor scripts and checked in.
   is smooth and reflects, the wall round it does not.
 - **Ground and roofs.** Grey pictures with normal maps (asphalt with cracks, paving, grass, gravel,
   shingles, planks, bark) tinted by each material's colour.
+- **People.** `FigureMesh.cs` lofts them at run time: 4 renderers and about 3,200 vertices near (17 m or
+  so), 3 renderers and about 940 beyond, against 29 and 7,000 when every limb was its own part.
 - **Models.** Lofted vehicle bodies with wheel arches and glasshouses, lathed tyres and alloys; trees and
-  palms with cut-out leaf cards; lamps, hydrants, bins, drains; heads with faces, hands, shoes; City Hall
+  palms with cut-out leaf cards; lamps, hydrants, bins, drains; City Hall
   and the Lafayette Square fire station. Vehicles, props and landmarks have a plainer far version.
 
 ## Authored art: sources and regenerating
@@ -67,7 +69,7 @@ phone or tablet to Low. A world server builds none of it.
 | Ambient occlusion (desktop only) | no | no | yes |
 | Wall pictures (256 px on any phone or tablet) | 256 px | 512 px | 512 px |
 | Car paint | gloss | clear coat | clear coat |
-| Sides of lathed body parts | 12 | 16 | 16 |
+| Sides of a figure's lofted parts | 12 | 16 | 16 |
 
 Shadows, anti-aliasing, scale and effects change at once. Picture sizes, bevels and paint follow from the
 next start.
@@ -107,9 +109,8 @@ landmark meshes held as text.
 ## Next
 
 - **Measure on the iPad** before trusting Medium there; if it drops under 60 fps, start iPads on Low.
-- **People** are the limit. Jointed lathed parts cannot bend like skin: a skinned mesh with a skeleton,
-  clothing as part of the mesh and a few animations is the step, and is a sizeable piece of work (the
-  clothing system, poses and network copies all assume separate parts).
+- **People** have a skinned body on the jointed skeleton and move by code. A neck, fingers, cloth that
+  folds and authored animation clips would be the next step.
 - Buildings are still extruded outlines: real reveals, sills, cornices and roof plant on the buildings
   players walk beside, from the same pictures.
 - Baked or probe-based lighting indoors, and lamps that cast shadows.
