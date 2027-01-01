@@ -213,6 +213,46 @@ namespace OpenTown
             {
                 [ArtSlot.Trim] = new(0.055f, 0.055f, 0.062f), [ArtSlot.Paint] = new(0.74f, 0.71f, 0.62f), [ArtSlot.Metal] = new(0.2f, 0.21f, 0.23f), [ArtSlot.Accent] = new(0.16f, 0.46f, 0.5f), [ArtSlot.Red] = new(0.65f, 0.28f, 0.2f), [ArtSlot.Leaf] = new(0.14f, 0.27f, 0.3f), [ArtSlot.White] = new(0.8f, 0.8f, 0.77f), [ArtSlot.Brick] = new(0.42f, 0.22f, 0.17f), [ArtSlot.Bark] = new(0.3f, 0.3f, 0.31f),
             }),
+            ["Kennedy Building"] = ("NamedKennedy", new()
+            {
+                [ArtSlot.Brick] = new(0.55f, 0.27f, 0.17f), [ArtSlot.Brownstone] = new(0.5f, 0.3f, 0.22f), [ArtSlot.Metal] = new(0.34f, 0.58f, 0.5f), [ArtSlot.Accent] = new(0.22f, 0.4f, 0.35f), [ArtSlot.Dark] = new(0.08f, 0.08f, 0.08f), [ArtSlot.Door] = new(0.16f, 0.12f, 0.09f),
+            }),
+            ["Salvation Army Cambridge Corps"] = ("NamedCorpsHall", new()
+            {
+                [ArtSlot.Brick] = new(0.5f, 0.23f, 0.17f), [ArtSlot.Stone] = new(0.62f, 0.6f, 0.55f), [ArtSlot.Accent] = new(0.22f, 0.38f, 0.62f), [ArtSlot.Red] = new(0.52f, 0.07f, 0.07f), [ArtSlot.White] = new(0.86f, 0.86f, 0.84f),
+            }),
+            ["Takeda"] = ("NamedLabBlock", new()
+            {
+                [ArtSlot.Brick] = new(0.55f, 0.24f, 0.18f), [ArtSlot.Stone] = new(0.68f, 0.6f, 0.5f), [ArtSlot.Brownstone] = new(0.38f, 0.3f, 0.27f), [ArtSlot.Metal] = new(0.52f, 0.54f, 0.52f), [ArtSlot.Paint] = new(0.24f, 0.24f, 0.25f), [ArtSlot.Accent] = new(0.27f, 0.18f, 0.36f), [ArtSlot.Glass] = new(0.2f, 0.3f, 0.3f), [ArtSlot.Door] = new(0.3f, 0.3f, 0.31f),
+            }),
+            ["Union Baptist Church"] = ("NamedUnionBaptist", new()
+            {
+                [ArtSlot.Siding] = new(0.86f, 0.87f, 0.86f), [ArtSlot.Brick] = new(0.57f, 0.25f, 0.18f), [ArtSlot.Brownstone] = new(0.46f, 0.3f, 0.24f), [ArtSlot.Trim] = new(0.07f, 0.07f, 0.08f), [ArtSlot.Slate] = new(0.24f, 0.25f, 0.28f), [ArtSlot.Door] = new(0.76f, 0.48f, 0.13f), [ArtSlot.Stone] = new(0.64f, 0.6f, 0.54f),
+            }),
+            ["Rush Memorial African Methodist Episcopal Zion Church"] = ("NamedRushMemorial", new()
+            {
+                [ArtSlot.Siding] = new(0.82f, 0.74f, 0.46f), [ArtSlot.Slate] = new(0.27f, 0.28f, 0.29f), [ArtSlot.Red] = new(0.3f, 0.07f, 0.09f), [ArtSlot.Stone] = new(0.55f, 0.53f, 0.5f), [ArtSlot.Sash] = new(0.9f, 0.9f, 0.87f),
+            }),
+            ["Zion Pentecostal Tabernacle Church"] = ("NamedZionPentecostal", new()
+            {
+                [ArtSlot.Siding] = new(0.9f, 0.89f, 0.85f), [ArtSlot.Trim] = new(0.33f, 0.2f, 0.12f), [ArtSlot.Slate] = new(0.23f, 0.21f, 0.2f), [ArtSlot.Red] = new(0.4f, 0.14f, 0.1f), [ArtSlot.Door] = new(0.82f, 0.7f, 0.5f), [ArtSlot.Accent] = new(0.62f, 0.43f, 0.22f),
+            }),
+            ["Pentecostal Tabernacle"] = ("NamedPentecostal", new()
+            {
+                [ArtSlot.Siding] = new(0.8f, 0.75f, 0.6f), [ArtSlot.Brick] = new(0.6f, 0.1f, 0.08f), [ArtSlot.Slate] = new(0.24f, 0.25f, 0.29f), [ArtSlot.Door] = new(0.35f, 0.16f, 0.08f), [ArtSlot.Glass] = new(0.24f, 0.23f, 0.21f), [ArtSlot.Stone] = new(0.6f, 0.58f, 0.54f),
+            }),
+            ["Squirrel Brand Building"] = ("NamedSquirrel", new()
+            {
+                [ArtSlot.Brick] = new(0.57f, 0.25f, 0.17f), [ArtSlot.Stone] = new(0.72f, 0.68f, 0.6f), [ArtSlot.Brownstone] = new(0.4f, 0.36f, 0.33f), [ArtSlot.Sash] = new(0.68f, 0.7f, 0.7f), [ArtSlot.Trim] = new(0.12f, 0.08f, 0.07f), [ArtSlot.Metal] = new(0.45f, 0.47f, 0.48f),
+            }),
+            ["Aletheia Church"] = ("NamedAletheia", new()
+            {
+                [ArtSlot.Accent] = new(0.72f, 0.52f, 0.31f), [ArtSlot.Brownstone] = new(0.34f, 0.23f, 0.14f), [ArtSlot.Slate] = new(0.2f, 0.22f, 0.23f), [ArtSlot.Paint] = new(0.72f, 0.57f, 0.43f), [ArtSlot.Metal] = new(0.16f, 0.18f, 0.19f), [ArtSlot.Brick] = new(0.4f, 0.22f, 0.17f),
+            }),
+            ["Cambridge Brands"] = ("NamedCandyWorks", new()
+            {
+                [ArtSlot.Paint] = new(0.89f, 0.87f, 0.8f), [ArtSlot.Accent] = new(0.66f, 0.68f, 0.64f), [ArtSlot.Metal] = new(0.44f, 0.46f, 0.43f), [ArtSlot.Glass] = new(0.24f, 0.34f, 0.38f), [ArtSlot.Stone] = new(0.6f, 0.58f, 0.54f), [ArtSlot.Trim] = new(0.2f, 0.22f, 0.15f),
+            }),
         };
 
         /// How a building is listed here, if it is: by its name on the map, or, having none, by "#" and its
