@@ -2367,7 +2367,8 @@
      0.6,
      0.6,
      0.62
-    ]
+    ],
+    "height": 9.6
    },
    "Station 2": {
     "color": [
@@ -2472,6 +2473,123 @@
    },
    "#1159718845": {
     "height": 18.4
+   },
+   "Kennedy Building": {
+    "height": 18.4
+   },
+   "Salvation Army Cambridge Corps": {
+    "height": 7.8
+   },
+   "Takeda": {
+    "height": 21.4
+   },
+   "Union Baptist Church": {
+    "height": 8.6
+   },
+   "Rush Memorial African Methodist Episcopal Zion Church": {
+    "height": 7
+   },
+   "Zion Pentecostal Tabernacle Church": {
+    "height": 7
+   },
+   "Pentecostal Tabernacle": {
+    "height": 8.6
+   },
+   "Squirrel Brand Building": {
+    "height": 15.6
+   },
+   "Aletheia Church": {
+    "height": 9.2
+   },
+   "Cambridge Brands": {
+    "height": 21.4
+   },
+   "Lombardi Municipal Building": {
+    "height": 9
+   },
+   "Charles Montague House": {
+    "height": 7.6
+   },
+   "YWCA": {
+    "height": 12.8
+   },
+   "Temple Place": {
+    "height": 21.6
+   },
+   "Saint Mary Orthodox Church": {
+    "height": 10.4
+   },
+   "Christ the King Presbyterian Church": {
+    "height": 10
+   },
+   "Cambridge City Hall Annex": {
+    "height": 14.6
+   },
+   "Coffin Building": {
+    "height": 13.2
+   },
+   "Harvard Towers": {
+    "height": 35.2
+   },
+   "U.S. Trust Building": {
+    "height": 38.8
+   },
+   "50 Hampshire": {
+    "height": 31.4
+   },
+   "210 Broadway Offices": {
+    "height": 15.3
+   },
+   "200 Broadway": {
+    "height": 11.4
+   },
+   "Kendall Square Life Science Center": {
+    "height": 26.4
+   },
+   "Novartis Amenities Building": {
+    "height": 27.6
+   },
+   "Jackson Building": {
+    "height": 19.4
+   },
+   "NW61 Random Hall": {
+    "height": 15.2
+   },
+   "NW12 Nuclear Reactor Lab": {
+    "height": 6.4
+   },
+   "700 Technology Square": {
+    "height": 20.4
+   },
+   "JFK Apartments": {
+    "height": 26.2
+   },
+   "Clinton Apartments": {
+    "height": 12.8
+   },
+   "Propect Apartments": {
+    "height": 12.8
+   },
+   "Maria Baldwin House": {
+    "height": 8
+   },
+   "Islamic Society of Boston": {
+    "height": 5.8
+   },
+   "Temple Beth Shalom": {
+    "height": 12.1
+   },
+   "Cambridge Fire Department": {
+    "height": 16.2
+   },
+   "First Reformed Presbyterian Church": {
+    "height": 6.6
+   },
+   "Massachusetts Avenue Baptist Church": {
+    "height": 11
+   },
+   "Whole Foods Market": {
+    "height": 6.5
    }
   },
   "about": "Hand choices for single buildings, by name, or by \"#\" and the way's number for one with no name."
