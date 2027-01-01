@@ -4,7 +4,7 @@ using UnityEngine;
 namespace OpenTown
 {
     /// What each submesh of an authored model is made of.
-    public enum ArtSlot { Paint, Trim, Glass, Dark, Chrome, Lens, Red, White, Accent, Metal, Leaf, Bark, Skin, Brick, Stone, Brownstone, Slate, Door, Sash, Gilt }
+    public enum ArtSlot { Paint, Trim, Glass, Dark, Chrome, Lens, Red, White, Accent, Metal, Leaf, Bark, Skin, Brick, Stone, Brownstone, Slate, Door, Sash, Gilt, Siding }
 
     /// A model made by `Editor/Art`: a detailed mesh, a plainer one for distance, and the slot of each submesh.
     public class ModelAsset : ScriptableObject

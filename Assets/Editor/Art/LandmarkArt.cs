@@ -15,6 +15,9 @@ namespace OpenTown.Art
         {
             ("Cambridge City Hall", "CityHall", CityHall),
             ("Lafayette Square Fire Station", "FireStation", FireStation),
+            ("Cambridge Post Office", "PostOffice", PostOffice),
+            ("Central Square Building", "CentralSquareBuilding", CentralSquareBuilding),
+            ("Margaret Fuller House", "FullerHouse", FullerHouse),
         };
 
         public static void All()
