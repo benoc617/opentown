@@ -18,11 +18,25 @@ mkdir -p Builds/traces
 trace="Builds/traces/$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD).trace"
 log="${trace%.trace}.log"
 
+# After an iPad is plugged in again the profiler counts it offline until Xcode has seen it.
+if ! xcrun xctrace list devices 2>&1 | sed -n '/^== Devices ==/,/^== Devices Offline/p' | grep -qF "$name"; then
+    open -g -a Xcode
+    for wait in $(seq 1 12); do
+        sleep 10
+        xcrun xctrace list devices 2>&1 | sed -n '/^== Devices ==/,/^== Devices Offline/p' | grep -qF "$name" && break
+    done
+fi
+
 # The demo plays by itself, so every recording is of the same busy minute.
 xcrun devicectl device process launch --device "$name" --terminate-existing --console \
     --environment-variables "{\"OPENTOWN_DEMO\":\"1\",\"OPENTOWN_STATS\":\"1\",\"OPENTOWN_BATCHED\":\"${OPENTOWN_BATCHED:-0}\"}" "$bundle" > "$log" 2>&1 &
 game=$!
 sleep 40
+if grep -qa "ERROR" "$log"; then
+    grep -a -A2 "ERROR" "$log" | head -4
+    echo "The game did not start. Is the iPad awake and unlocked?"
+    exit 1
+fi
 xcrun xctrace record --device "$name" --template "$template" --attach OpenTown --time-limit "${seconds}s" --output "$trace" 2>&1 | tail -2
 # One more of the game's own lines after the profiler has let go: attached, it slows the game.
 sleep 65

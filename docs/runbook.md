@@ -194,8 +194,10 @@ processor's time by thread and by function and how busy the graphics chip was
 (`Tools/profile_summary.py`). The trace is kept in `Builds/traces` and opens in Instruments for the timeline.
 
 - `xcrun xctrace list devices` must show the iPad under Devices, not Devices Offline. It is offline until
-  Xcode itself has been opened once with that iPad attached (`open -g -a Xcode` and wait a minute): that is
-  when it fetches the device's support files. Installing and launching work without this; recording does not.
+  Xcode itself has seen that iPad since it was last plugged in (`open -g -a Xcode` and wait; the first time
+  it also fetches the device's support files, which takes a minute). The script does this itself. Installing
+  and launching work without it; recording does not.
+- Never edit the script while it is running: the shell reads it as it goes.
 - The iPad must be awake and unlocked, and on a cable: recording over Wi-Fi has not been tried.
 - The profiler slows the game while attached (a first trace showed two cores busy where the game alone
   keeps one), so read shares from it, and absolute times from the game's own readout.
