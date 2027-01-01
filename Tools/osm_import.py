@@ -214,7 +214,8 @@ def assessed(points, middle):
 
     def commonest(values):
         values = [value for value in values if value]
-        return max(set(values), key=values.count) if values else None
+        # In the records' own order: a set's order changes from run to run, and so did a tie.
+        return max(dict.fromkeys(values), key=values.count) if values else None
 
     def number(key):
         values = [float(record[key]) for record in mine if record.get(key, "").replace(".", "").isdigit()]

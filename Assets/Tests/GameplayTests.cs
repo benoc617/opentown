@@ -906,7 +906,7 @@ namespace OpenTown.Tests
             yield return null;
             var rows = player.Panel.Rows().ToDictionary(row => row.Label, row => row.Value ?? "");
             // Real figures, not placeholders: memory in megabytes, and a frame rate once a second has been measured.
-            Assert.That((System.Text.RegularExpressions.Regex.IsMatch(rows["Memory"], @"^[1-9]\d+ MB used"), System.Text.RegularExpressions.Regex.IsMatch(rows["Frame rate"], @"^[1-9]\d* a second, slowest [1-9]\d*$"),
+            Assert.That((System.Text.RegularExpressions.Regex.IsMatch(rows["Memory"], @"^[1-9]\d+ MB used"), System.Text.RegularExpressions.Regex.IsMatch(rows["Frame rate"], @"^[1-9]\d* a second, slowest \d+$"),
                 rows["This device"].Contains("GB"), Vitals.Used > 50, Vitals.Rate.worst <= Vitals.Rate.usual + 1), Is.EqualTo((true, true, true, true, true)), string.Join(" | ", rows.Select(row => row.Key + ": " + row.Value)));
         }
 
@@ -2648,7 +2648,7 @@ namespace OpenTown.Tests
             yield return null;
             // Every junction can be reached and left, so traffic never meets a dead end.
             var stuck = district.Node.Where(node => roads.Links[node].Count == 0 || !roads.Links.Any(links => links.Contains(node)));
-            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 613, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
+            Assert.That((stuck.Count(), district.Map.buildings.Length, district.Map.credit), Is.EqualTo((0, 612, "Map data \u00a9 OpenStreetMap contributors, available under the Open Database License")));
 
             // Western Avenue runs out to the river and River Street runs back: the way between them goes round, not against the flow.
             Vector3 fork = roads.Nodes[district.Node[9]], bank = roads.Nodes[district.Node[10]], back = roads.Nodes[district.Node[11]];

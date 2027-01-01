@@ -377,6 +377,12 @@
     112,
     -80
    ]
+  },
+  "columbia_bend": {
+   "ul": [
+    380,
+    27
+   ]
   }
  },
  "roads": [
@@ -497,6 +503,11 @@
   ],
   [
    "main_columbia",
+   "columbia_bend",
+   "Columbia Street"
+  ],
+  [
+   "columbia_bend",
    "ba_columbia",
    "Columbia Street"
   ],

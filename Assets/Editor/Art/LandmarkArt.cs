@@ -7,15 +7,20 @@ namespace OpenTown.Art
     /// Real buildings drawn by hand: Cambridge City Hall and the Lafayette Square fire station, each on its
     /// outline from the map. Proportions and features follow the city's own photographs, seen as reference
     /// only (docs/graphics.md lists them); nothing from them is in the project.
-    public static class LandmarkArt
+    public static partial class LandmarkArt
     {
+        /// The map's name for each building, its asset, and what draws it. One line each; a building's own
+        /// drawing lives in a file of its own beside this one.
+        static readonly (string name, string asset, System.Action<Maker, Vector2[]> make)[] Drawn =
+        {
+            ("Cambridge City Hall", "CityHall", CityHall),
+            ("Lafayette Square Fire Station", "FireStation", FireStation),
+        };
+
         public static void All()
         {
             var map = District.Load().Map;
-            foreach (var (name, asset, make) in new (string, string, System.Action<Maker, Vector2[]>)[]
-                     {
-                         ("Cambridge City Hall", "CityHall", CityHall), ("Lafayette Square Fire Station", "FireStation", FireStation),
-                     })
+            foreach (var (name, asset, make) in Drawn)
             {
                 var building = map.buildings.First(b => b.name == name);
                 var outline = Enumerable.Range(0, building.outline.Length / 2).Select(i => new Vector2(building.outline[i * 2], building.outline[i * 2 + 1])).ToArray();

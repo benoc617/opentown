@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenTown
@@ -7,36 +8,41 @@ namespace OpenTown
     /// are too big for static batching.
     public static class Landmarks
     {
-        static string Asset(string name) => name switch
+        /// What a slot is painted when a building doesn't say.
+        static readonly Dictionary<ArtSlot, Color> Usual = new()
         {
-            "Cambridge City Hall" => "CityHall",
-            "Lafayette Square Fire Station" => "FireStation",
-            _ => null,
+            [ArtSlot.Brick] = new(0.56f, 0.24f, 0.18f), [ArtSlot.Stone] = new(0.66f, 0.63f, 0.57f), [ArtSlot.Brownstone] = new(0.52f, 0.3f, 0.23f),
+            [ArtSlot.Slate] = new(0.33f, 0.36f, 0.42f), [ArtSlot.Glass] = new(0.12f, 0.17f, 0.22f), [ArtSlot.Door] = new(0.36f, 0.22f, 0.12f),
+            [ArtSlot.Sash] = new(0.86f, 0.85f, 0.8f), [ArtSlot.Trim] = new(0.3f, 0.2f, 0.16f), [ArtSlot.Metal] = new(0.33f, 0.4f, 0.37f),
+            [ArtSlot.Gilt] = new(0.85f, 0.67f, 0.26f), [ArtSlot.Lens] = new(1, 0.88f, 0.6f), [ArtSlot.Red] = new(0.55f, 0.07f, 0.08f),
+            [ArtSlot.White] = new(0.9f, 0.9f, 0.88f), [ArtSlot.Paint] = new(0.7f, 0.7f, 0.68f), [ArtSlot.Accent] = new(0.4f, 0.42f, 0.45f),
         };
 
-        public static bool Has(string name) => Asset(name) != null;
+        /// Each building by its name on the map: its asset, and the slots it paints its own colour. One entry
+        /// a building.
+        static readonly Dictionary<string, (string asset, Dictionary<ArtSlot, Color> colours)> Known = new()
+        {
+            ["Cambridge City Hall"] = ("CityHall", new() { [ArtSlot.Stone] = new(0.76f, 0.7f, 0.59f), [ArtSlot.Trim] = new(0.17f, 0.27f, 0.12f) }),
+            ["Lafayette Square Fire Station"] = ("FireStation", new() { [ArtSlot.Door] = new(0.12f, 0.36f, 0.34f) }),
+        };
+
+        public static bool Has(string name) => Known.ContainsKey(name);
 
         public static void Show(Transform town, Vector3 at, string name)
         {
             if (Props.Unseen) return;
-            var brick = new Color(0.56f, 0.24f, 0.18f);
-            var stone = name == "Cambridge City Hall" ? new Color(0.76f, 0.7f, 0.59f) : new Color(0.66f, 0.63f, 0.57f);
-            var model = Resources.Load<ModelAsset>($"Art/Landmarks/{Asset(name)}").Place(town, slot => slot switch
+            var (asset, colours) = Known[name];
+            Color Of(ArtSlot slot) => colours.TryGetValue(slot, out var own) ? own : Usual.TryGetValue(slot, out var usual) ? usual : new Color(0.07f, 0.07f, 0.08f);
+            var model = Resources.Load<ModelAsset>($"Art/Landmarks/{asset}").Place(town, slot => slot switch
             {
-                ArtSlot.Brick => Walls.Of(brick, Walls.Style.Brick, Walls.Face.Plain),
-                ArtSlot.Stone => Walls.Of(stone, Walls.Style.Stone, Walls.Face.Plain),
-                ArtSlot.Brownstone => Walls.Of(new Color(0.52f, 0.3f, 0.23f), Walls.Style.Stone, Walls.Face.Plain),
-                ArtSlot.Slate => Walls.Ground(new Color(0.33f, 0.36f, 0.42f), Walls.Surface.Shingle, Vector2.one),
-                ArtSlot.Glass => Build.Paint(new Color(0.12f, 0.17f, 0.22f), Finish.Window),
-                // The station's engine doors are painted a deep teal; City Hall's are oak.
-                ArtSlot.Door => Build.Paint(name == "Cambridge City Hall" ? new Color(0.36f, 0.22f, 0.12f) : new Color(0.12f, 0.36f, 0.34f), Finish.Satin),
-                ArtSlot.Sash => Build.Paint(new Color(0.86f, 0.85f, 0.8f), Finish.Satin),
-                ArtSlot.Trim => Build.Paint(name == "Cambridge City Hall" ? new Color(0.17f, 0.27f, 0.12f) : new Color(0.3f, 0.2f, 0.16f), Finish.Matte),
-                ArtSlot.Metal => Build.Paint(new Color(0.33f, 0.4f, 0.37f), Finish.Satin),
-                ArtSlot.Gilt => Build.Paint(new Color(0.85f, 0.67f, 0.26f), Finish.Chrome),
-                ArtSlot.Lens => Build.Paint(new Color(1, 0.88f, 0.6f), Finish.Glow),
-                ArtSlot.Red => Build.Paint(new Color(0.55f, 0.07f, 0.08f), Finish.Satin),
-                _ => Build.Paint(new Color(0.07f, 0.07f, 0.08f), Finish.Satin),
+                ArtSlot.Brick => Walls.Of(Of(slot), Walls.Style.Brick, Walls.Face.Plain),
+                ArtSlot.Stone or ArtSlot.Brownstone => Walls.Of(Of(slot), Walls.Style.Stone, Walls.Face.Plain),
+                ArtSlot.Slate => Walls.Ground(Of(slot), Walls.Surface.Shingle, Vector2.one),
+                ArtSlot.Glass => Build.Paint(Of(slot), Finish.Window),
+                ArtSlot.Trim => Build.Paint(Of(slot), Finish.Matte),
+                ArtSlot.Gilt => Build.Paint(Of(slot), Finish.Chrome),
+                ArtSlot.Lens => Build.Paint(Of(slot), Finish.Glow),
+                _ => Build.Paint(Of(slot), Finish.Satin),
             });
             model.transform.localPosition = at;
         }
