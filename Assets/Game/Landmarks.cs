@@ -435,6 +435,11 @@ namespace OpenTown
                 [ArtSlot.Metal] = new(0.42f, 0.44f, 0.46f), [ArtSlot.Glass] = new(0.2f, 0.3f, 0.34f), [ArtSlot.Door] = new(0.6f, 0.33f, 0.16f),
                 [ArtSlot.Slate] = new(0.4f, 0.41f, 0.43f),
             }),
+            // One Kendall Square: painted concrete with dark green steel windows.
+            ["500"] = ("KendallMill500", new() { [ArtSlot.Paint] = new(0.87f, 0.87f, 0.85f), [ArtSlot.White] = new(0.7f, 0.7f, 0.68f), [ArtSlot.Sash] = new(0.08f, 0.12f, 0.11f), [ArtSlot.Glass] = new(0.26f, 0.4f, 0.39f), [ArtSlot.Chrome] = new(0.34f, 0.34f, 0.34f), [ArtSlot.Metal] = new(0.6f, 0.62f, 0.64f), [ArtSlot.Door] = new(0.1f, 0.11f, 0.12f) }),
+            ["600"] = ("KendallMill600", new() { [ArtSlot.Paint] = new(0.87f, 0.87f, 0.85f), [ArtSlot.White] = new(0.7f, 0.7f, 0.68f), [ArtSlot.Sash] = new(0.08f, 0.12f, 0.11f), [ArtSlot.Glass] = new(0.26f, 0.4f, 0.39f), [ArtSlot.Chrome] = new(0.34f, 0.34f, 0.34f), [ArtSlot.Metal] = new(0.6f, 0.62f, 0.64f), [ArtSlot.Trim] = new(0.74f, 0.75f, 0.75f), [ArtSlot.Accent] = new(0.08f, 0.085f, 0.09f), [ArtSlot.Gilt] = new(0.85f, 0.65f, 0.08f) }),
+            ["700"] = ("KendallMill700", new() { [ArtSlot.Paint] = new(0.87f, 0.87f, 0.85f), [ArtSlot.White] = new(0.7f, 0.7f, 0.68f), [ArtSlot.Sash] = new(0.08f, 0.12f, 0.11f), [ArtSlot.Glass] = new(0.26f, 0.4f, 0.39f), [ArtSlot.Chrome] = new(0.34f, 0.34f, 0.34f), [ArtSlot.Metal] = new(0.6f, 0.62f, 0.64f), [ArtSlot.Accent] = new(0.08f, 0.085f, 0.09f), [ArtSlot.Gilt] = new(0.85f, 0.65f, 0.08f), [ArtSlot.Stone] = new(0.6f, 0.6f, 0.58f) }),
+            ["1400"] = ("KendallMill1400", new() { [ArtSlot.Paint] = new(0.85f, 0.85f, 0.81f), [ArtSlot.White] = new(0.7f, 0.7f, 0.68f), [ArtSlot.Sash] = new(0.08f, 0.12f, 0.11f), [ArtSlot.Glass] = new(0.26f, 0.4f, 0.39f), [ArtSlot.Chrome] = new(0.34f, 0.34f, 0.34f), [ArtSlot.Metal] = new(0.6f, 0.62f, 0.64f), [ArtSlot.Door] = new(0.34f, 0.17f, 0.09f) }),
         };
 
         /// How a building is listed here, if it is: by its name on the map, or, having none, by "#" and its

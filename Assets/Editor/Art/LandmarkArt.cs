@@ -114,6 +114,10 @@ namespace OpenTown.Art
             ("#1316975911", "KendallLabBuilding", KendallLabBuilding),
             ("One Kendall Square Garage", "KendallGarage", KendallGarage),
             ("399 Binney", "KendallBinney399", KendallBinney399),
+            ("500", "KendallMill500", KendallMill500),
+            ("600", "KendallMill600", KendallMill600),
+            ("700", "KendallMill700", KendallMill700),
+            ("1400", "KendallMill1400", KendallMill1400),
         };
 
         public static void All()
