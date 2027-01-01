@@ -9,7 +9,7 @@ namespace OpenTown.Art
     {
         static void NamedIslamicSociety(Maker m, Vector2[] outline)
         {
-            const float Eave = 5.8f, Apex = 7.8f, Annex = 4.7f, Left = -4.2f, Right = 4;
+            const float Eave = 5.8f, Apex = 7.8f, Annex = 5.75f, Left = -4.2f, Right = 4;
             var local = NamedGroup3Frame(m, outline, 0.352f, -0.936f);
             foreach (var each in Maker.Round(local))
             {
