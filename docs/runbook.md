@@ -161,6 +161,51 @@ git checkout ProjectSettings/ProjectSettings.asset
 The first time the game looks for or hosts a town, the device asks to use the local network; allow
 it on every device or they won't find each other.
 
+## Measuring on a device
+
+Three ways, cheapest first.
+
+**The game's own readout.** The About page (game menu) shows memory in use and to spare, frame rate, and a
+"Work" row: milliseconds a frame on the processor's main thread and on the graphics chip, and how many cores
+are busy. A frame has 16.7 ms at 60 a second, so those say how much is to spare, which a frame rate pinned at
+60 does not. A build also logs the same as a `VITALS` line once a minute. To read it from the Mac:
+
+```bash
+xcrun devicectl device process launch --device "<device name>" --terminate-existing --console --environment-variables '{"OPENTOWN_STATS":"1"}' <bundle id>
+```
+
+**The demo.** `-demo` on a desktop, or `OPENTOWN_DEMO=1` in the environment on a device, has the first player
+play by themselves: walk to a car, drive it flat out across town through the traffic, get out, and start
+again somewhere else, a minute a lap over four laps (`Demo.cs`). Nothing is saved. Use it for every
+measurement, so two builds or two devices are compared over the same minute.
+
+```bash
+Builds/Mac/OpenTown.app/Contents/MacOS/OpenTown -demo -stats -logFile "$PWD/Logs/demo.log"
+```
+
+**Instruments.** Records what the system sees, with function names, with no change to the game:
+
+```bash
+OPENTOWN_BUNDLE_ID=<bundle id> Tools/profile_ipad.sh "<device name>" 30
+```
+
+It starts the demo on the iPad, records 30 seconds with the Game Performance template, and prints the
+processor's time by thread and by function and how busy the graphics chip was
+(`Tools/profile_summary.py`). The trace is kept in `Builds/traces` and opens in Instruments for the timeline.
+
+- `xcrun xctrace list devices` must show the iPad under Devices, not Devices Offline. It is offline until
+  Xcode itself has been opened once with that iPad attached (`open -g -a Xcode` and wait a minute): that is
+  when it fetches the device's support files. Installing and launching work without this; recording does not.
+- The iPad must be awake and unlocked, and on a cable: recording over Wi-Fi has not been tried.
+- The profiler slows the game while attached (a first trace showed two cores busy where the game alone
+  keeps one), so read shares from it, and absolute times from the game's own readout.
+- Other templates: "Time Profiler" for the processor alone, "Metal System Trace" for the graphics chip in
+  detail, "Game Memory" for what memory is made of. The summary reads the first two of these tables from
+  whichever template recorded them.
+
+Unity's own profiler (time by script, physics and rendering inside the engine) needs a development build
+and the editor connected to the device. It is not set up: there is no build entry point for it yet.
+
 ## Looking at the running game from the editor
 
 ```bash

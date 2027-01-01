@@ -112,6 +112,8 @@ namespace OpenTown
             // every few seconds, for measuring on a device with no profiler.
             stats = System.Array.IndexOf(options, "-stats") >= 0 || System.Environment.GetEnvironmentVariable("OPENTOWN_STATS") == "1";
             Measure.Read(options);
+            Demo.On = System.Array.IndexOf(options, "-demo") >= 0 || System.Environment.GetEnvironmentVariable("OPENTOWN_DEMO") == "1";
+            if (Demo.On) Saves.Folder = null;
             Picture.Read(options);
             var join = System.Array.IndexOf(options, "-join");
             // A world server is joined once the game is up, so Game Center can be asked first.
@@ -788,7 +790,7 @@ namespace OpenTown
             Destroy(npc.gameObject);
         }
 
-        void Remove(Vehicle vehicle)
+        public void Remove(Vehicle vehicle)
         {
             // Whoever is in it is set down first, or they would be left unable to move.
             if (vehicle.Driver != null) vehicle.Driver.Dismount();

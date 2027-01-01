@@ -1,0 +1,33 @@
+#!/bin/bash
+# Records the game's demo lap on a connected iPad with Instruments and prints where the time went.
+#
+#   Tools/profile_ipad.sh "<device name>" [seconds, default 30] [template, default "Game Performance"]
+#
+# The game must be installed on the iPad, which must be awake and unlocked. Xcode must have been opened
+# once with the iPad attached, or `xcrun xctrace list devices` shows it as offline. The trace is kept in
+# Builds/traces and opens in Instruments. See docs/runbook.md, "Profiling".
+set -u
+name="${1:?device name, as xcrun xctrace list devices gives it}"
+seconds="${2:-30}"
+template="${3:-Game Performance}"
+bundle="${OPENTOWN_BUNDLE_ID:?set OPENTOWN_BUNDLE_ID to the installed game's bundle id}"
+cd "$(dirname "$0")/.." || exit 1
+mkdir -p Builds/traces
+trace="Builds/traces/$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD).trace"
+log="${trace%.trace}.log"
+
+# The demo plays by itself, so every recording is of the same busy minute.
+xcrun devicectl device process launch --device "$name" --terminate-existing --console \
+    --environment-variables '{"OPENTOWN_DEMO":"1","OPENTOWN_STATS":"1"}' "$bundle" > "$log" 2>&1 &
+game=$!
+sleep 40
+xcrun xctrace record --device "$name" --template "$template" --attach OpenTown --time-limit "${seconds}s" --output "$trace" 2>&1 | tail -2
+# One more of the game's own lines after the profiler has let go: attached, it slows the game.
+sleep 65
+kill "$game" 2>/dev/null
+echo "The game's own readout (the last line is without the profiler attached):"
+grep -a "^VITALS" "$log" | tail -3
+echo
+python3 Tools/profile_summary.py "$trace"
+echo
+echo "Trace: $trace (open it in Instruments for the timeline)"

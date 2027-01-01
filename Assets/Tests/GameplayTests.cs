@@ -21,6 +21,7 @@ namespace OpenTown.Tests
 
         static readonly HashSet<string> Brisk = new()
         {
+            nameof(TheDemoWalksToACarDrivesItAndStartsAgain),
             nameof(CarsCrossEveryBridgeAtSpeedBothWays), nameof(BridgesCarryTheRoadsOverTheRiver), nameof(TheSportModelsOutrunTheRegularOnes),
             nameof(TrafficWaitsAtRedLights), nameof(TrafficKeepsToTheRoads), nameof(PedestriansCrossOnlyOnAWalkSign),
             nameof(AShiftPaysForOrdersServedAtTheDinerTheGroceryAndTheCafe), nameof(BoatsKeepToTheWaterAndAreBoardedFromDocks),

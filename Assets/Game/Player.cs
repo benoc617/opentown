@@ -285,7 +285,7 @@ namespace OpenTown
             }
             // While a panel is open the touch buttons stand down, so a tap on a row isn't taken for one of them.
             if (this == game.Mine) (TouchPad.Modal, TouchPad.Mapping, TouchPad.Reeling) = (Panel != null, MapOpen, Reeling);
-            var controls = Remote != null ? Remote.Take() : Controls.Read(Pad, this == game.Mine, Winding);
+            var controls = Remote != null ? Remote.Take() : Demo.On && this == game.Mine ? Demo.Play(game, this) : Controls.Read(Pad, this == game.Mine, Winding);
             Notice();
             if (TapsPrompt(controls)) controls.Interact = true;
             if (this == game.Mine && !game.MouseHeld) controls = Pressing(controls);
