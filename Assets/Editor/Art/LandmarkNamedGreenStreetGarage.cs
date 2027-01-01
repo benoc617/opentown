@@ -110,7 +110,6 @@ namespace OpenTown.Art
             }
             m.Block(franklin, Red, 27, 3.2f, 4.5f, 6.4f, 0.4f);
             m.Face(franklin, Glass, 26, 28, 0.1f, 2.8f, 0.4f);
-            // The open roof deck inside its parapet.
             m.Panel(Slate, Vector3.up, V(west, GarageTop - 0.9f, south), V(east - 0.3f, GarageTop - 0.9f, south), V(east - 0.3f, GarageTop - 0.9f, 17), V(west, GarageTop - 0.9f, 17));
             foreach (var wall in new[] { plainSouth, plainNorth, franklin, front })
                 m.Face(new Wall(wall.P(0, 0, -0.3f), wall.P(wall.Length, 0, -0.3f), -wall.Out), Paint, 0.3f, wall.Length - 0.3f, GarageTop - 0.9f, GarageTop);

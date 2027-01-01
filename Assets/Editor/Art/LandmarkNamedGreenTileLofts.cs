@@ -17,7 +17,6 @@ namespace OpenTown.Art
                 var street = wall.Out.z > 0.9f;
                 m.Face(wall, Paint, 0, wall.Length, 0, TileTop);
                 m.Block(wall, Trim, wall.Length / 2, TileTop + 0.15f, wall.Length + 0.2f, 0.35f, 0.2f);
-                // Tiles of the darker green scattered over the cladding.
                 if (!m.Far)
                 {
                     var columns = Mathf.FloorToInt(wall.Length / 1.1f);
@@ -45,7 +44,6 @@ namespace OpenTown.Art
                             NamedRiverPane(m, wall, at + (floor % 2 == 0 ? 0.25f : -0.15f), floor * TileStorey + 0.6f, i % 3 == 1 ? 1.8f : 1.1f, 2.4f, Metal);
                         NamedRiverPane(m, wall, at, 0.1f, i % 2 == 0 ? 1 : 1.7f, 2.9f, Trim, 0.1f, i % 2 == 0 ? ArtSlot.Door : Glass);
                     }
-                    // The tall louvred slot near one end.
                     var slot = wall.Length - 1.7f;
                     m.Face(wall, Accent, slot, slot + 1.1f, 3.6f, TileTop - 0.6f, 0.08f);
                     if (!m.Far)
@@ -53,7 +51,6 @@ namespace OpenTown.Art
                 }
             }
             NamedRiverRoof(m, Slate, outline, TileTop);
-            // The thin roof slab reaching out over each glass end.
             foreach (var x in new[] { -15.6f, 15.6f }) m.Shape.Box(V(x, TileTop - 0.25f, 0), V(1.3f, 0.2f, 14), 0, Metal, 0);
             m.Shape.Box(V(-3, TileTop + 0.9f, -1), V(8, 1.8f, 6), 0, Metal, 0);
         }

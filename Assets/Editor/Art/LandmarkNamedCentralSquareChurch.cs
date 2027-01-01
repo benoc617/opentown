@@ -144,7 +144,6 @@ namespace OpenTown.Art
                 NamedRiverLancet(m, west, at, 2.4f, 5.2f, 0.45f, Brownstone, 0.15f);
             foreach (var at in new[] { ChurchSouth + 0.35f, crossFrom, crossTo, ChurchNorth - 0.35f }) CentralChurchButtress(m, west, at, 0.55f, 0.6f, 4.2f, 7.4f);
 
-            // The little porch under it.
             var porch = ChurchWall(Vector3.left, ChurchHallWest - 0.8f);
             m.Face(porch, Brick, cross - 1.2f, cross + 1.2f, 0, 2.9f);
             NamedRiverLancet(m, porch, cross, 0.1f, 1.9f, 0.5f, Brownstone, 0.12f, true, 1.2f, ArtSlot.Door);
@@ -430,7 +429,6 @@ namespace OpenTown.Art
                 m.Panel(Paint, out_ + Vector3.up * 0.1f, P(i, r, foot), P(i + 1, r, foot), middle + Vector3.up * tip);
                 if (m.Far) continue;
                 m.Shape.Tube(0.065f, Metal, 3, P(i, r, foot), middle + Vector3.up * tip);
-                // Two bands of paler slates across it.
                 foreach (var t in new[] { 0.33f, 0.62f })
                 {
                     float low = Mathf.Lerp(foot, tip, t), high = Mathf.Lerp(foot, tip, t + 0.035f);
@@ -441,7 +439,6 @@ namespace OpenTown.Art
             {
                 var along = Vector3.Cross(Vector3.up, dir);
                 Vector3 Q(float side, float up, float out_) => middle + along * side + Vector3.up * up + dir * out_;
-                // A lucarne on each face.
                 var face = r * Mathf.Cos(Mathf.PI / 8) * (1 - 6.5f / (tip - foot));
                 m.Panel(Dark, dir, Q(-0.38f, 31.2f, face + 0.08f), Q(0.38f, 31.2f, face + 0.08f), Q(0, 33.4f, face - 0.06f));
                 if (!m.Far)

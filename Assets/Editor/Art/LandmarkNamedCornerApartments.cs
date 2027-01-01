@@ -46,7 +46,6 @@ namespace OpenTown.Art
             }
             NamedRiverRoof(m, Slate, outline, CornerTop);
 
-            // The pieces that stand above the roof.
             foreach (var (x0, x1, z0, z1, top) in new[] { (-4.7f, 4.6f, 5f, 12.05f, 35.4f), (13.8f, 18.5f, 6f, 11.15f, 34f), (-13.3f, -8f, 4f, 11.2f, 34f), (-4f, 3f, -6f, 1f, 34.5f) })
             {
                 var ring = new[] { new Vector2(x0, z0), new Vector2(x1, z0), new Vector2(x1, z1), new Vector2(x0, z1) };
