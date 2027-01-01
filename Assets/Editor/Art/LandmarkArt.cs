@@ -22,6 +22,13 @@ namespace OpenTown.Art
             ("Margaret Fuller House", "FullerHouse", FullerHouse),
             ("Market Central", "MarketCentral", MarketCentral),
             ("Central Plaza", "CentralPlaza", CentralPlaza),
+            ("#29680232", "AvenueStonePiers", AvenueStonePiers),
+            ("Savings Bank Building", "AvenueSavingsBank", AvenueSavingsBank),
+            ("#1164511134", "AvenueWest684", AvenueWest684),
+            ("#29589984", "AvenueProspectCorner", AvenueProspectCorner),
+            ("#29825391", "AvenueEast625", AvenueEast625),
+            ("#824959626", "AvenueEssexCorner", AvenueEssexCorner),
+            ("Barron Building", "AvenueBarron", AvenueBarron),
         };
 
         public static void All()

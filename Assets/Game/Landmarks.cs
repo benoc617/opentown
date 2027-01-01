@@ -73,6 +73,48 @@ namespace OpenTown
                 [ArtSlot.Trim] = new(0.64f, 0.61f, 0.54f), [ArtSlot.Glass] = new(0.2f, 0.16f, 0.12f), [ArtSlot.Accent] = new(0.36f, 0.37f, 0.35f),
                 [ArtSlot.Metal] = new(0.46f, 0.46f, 0.45f),
             }),
+            ["#29680232"] = ("AvenueStonePiers", new()
+            {
+                [ArtSlot.Brick] = new(0.5f, 0.28f, 0.2f), [ArtSlot.Brownstone] = new(0.6f, 0.52f, 0.41f), [ArtSlot.Trim] = new(0.1f, 0.11f, 0.11f),
+                [ArtSlot.Accent] = new(0.17f, 0.18f, 0.18f), [ArtSlot.White] = new(0.74f, 0.74f, 0.72f), [ArtSlot.Metal] = new(0.46f, 0.48f, 0.48f),
+            }),
+            // Pale limestone on grey granite, brass doors and dark window frames.
+            ["Savings Bank Building"] = ("AvenueSavingsBank", new()
+            {
+                [ArtSlot.Stone] = new(0.77f, 0.73f, 0.64f), [ArtSlot.Brownstone] = new(0.66f, 0.64f, 0.59f), [ArtSlot.Sash] = new(0.19f, 0.18f, 0.15f),
+                [ArtSlot.Gilt] = new(0.66f, 0.52f, 0.24f), [ArtSlot.Metal] = new(0.12f, 0.14f, 0.13f), [ArtSlot.Paint] = new(0.38f, 0.38f, 0.37f),
+            }),
+            ["#1164511134"] = ("AvenueWest684", new()
+            {
+                [ArtSlot.Brick] = new(0.54f, 0.22f, 0.16f), [ArtSlot.Brownstone] = new(0.6f, 0.52f, 0.41f), [ArtSlot.Slate] = new(0.24f, 0.3f, 0.3f),
+                [ArtSlot.Trim] = new(0.09f, 0.1f, 0.1f), [ArtSlot.Sash] = new(0.16f, 0.16f, 0.15f), [ArtSlot.Accent] = new(0.17f, 0.18f, 0.18f),
+                [ArtSlot.Metal] = new(0.42f, 0.44f, 0.44f),
+            }),
+            // Grey-beige clapboard, red brick, cream stone and black shopfronts.
+            ["#29589984"] = ("AvenueProspectCorner", new()
+            {
+                [ArtSlot.Siding] = new(0.62f, 0.58f, 0.5f), [ArtSlot.Brick] = new(0.6f, 0.23f, 0.14f), [ArtSlot.Stone] = new(0.72f, 0.66f, 0.52f),
+                [ArtSlot.Sash] = new(0.9f, 0.89f, 0.83f), [ArtSlot.Trim] = new(0.08f, 0.11f, 0.1f), [ArtSlot.Slate] = new(0.3f, 0.3f, 0.31f),
+                [ArtSlot.Dark] = new(0.06f, 0.06f, 0.07f), [ArtSlot.Metal] = new(0.4f, 0.41f, 0.41f),
+            }),
+            ["#29825391"] = ("AvenueEast625", new()
+            {
+                [ArtSlot.Brick] = new(0.52f, 0.22f, 0.15f), [ArtSlot.Stone] = new(0.76f, 0.7f, 0.58f), [ArtSlot.Paint] = new(0.8f, 0.78f, 0.72f),
+                [ArtSlot.Sash] = new(0.18f, 0.17f, 0.15f), [ArtSlot.Trim] = new(0.1f, 0.12f, 0.12f), [ArtSlot.Metal] = new(0.36f, 0.55f, 0.43f),
+                [ArtSlot.Accent] = new(0.22f, 0.25f, 0.23f),
+            }),
+            ["#824959626"] = ("AvenueEssexCorner", new()
+            {
+                [ArtSlot.Brick] = new(0.66f, 0.31f, 0.2f), [ArtSlot.Stone] = new(0.8f, 0.76f, 0.66f), [ArtSlot.Paint] = new(0.78f, 0.76f, 0.7f),
+                [ArtSlot.Sash] = new(0.13f, 0.19f, 0.17f), [ArtSlot.Trim] = new(0.09f, 0.1f, 0.1f), [ArtSlot.Accent] = new(0.16f, 0.4f, 0.22f),
+                [ArtSlot.Metal] = new(0.42f, 0.43f, 0.43f),
+            }),
+            ["Barron Building"] = ("AvenueBarron", new()
+            {
+                [ArtSlot.White] = new(0.93f, 0.89f, 0.78f), [ArtSlot.Trim] = new(0.09f, 0.1f, 0.11f), [ArtSlot.Accent] = new(0.09f, 0.19f, 0.15f),
+                [ArtSlot.Brick] = new(0.5f, 0.24f, 0.17f), [ArtSlot.Brownstone] = new(0.5f, 0.4f, 0.32f), [ArtSlot.Sash] = new(0.82f, 0.82f, 0.78f),
+                [ArtSlot.Dark] = new(0.04f, 0.05f, 0.05f), [ArtSlot.Metal] = new(0.17f, 0.19f, 0.21f),
+            }),
         };
 
         /// How a building is listed here, if it is: by its name on the map, or, having none, by "#" and its
