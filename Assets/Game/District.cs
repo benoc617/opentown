@@ -157,6 +157,7 @@ namespace OpenTown
             }
             Alley(town, layout);
             foreach (var park in Map.parks) Park(town, layout, park);
+            Plaza.Lay(town, layout);
 
             // Parking lots lie just above the grass and under the sidewalks, so a street's edge cuts cleanly across them.
             Color tarmac = new(0.3f, 0.3f, 0.32f);
