@@ -16,7 +16,6 @@ namespace OpenTown
         public const int ActorLayer = 2;
 
         static readonly Dictionary<(Color, Finish), Material> materials = new();
-        static readonly Dictionary<string, Mesh> lathes = new();
         public static readonly Color Glass = new(0.6f, 0.8f, 0.95f, 0.3f);
 
         static Material paint, glass, glow;
@@ -597,34 +596,6 @@ namespace OpenTown
             block.AddComponent<MeshRenderer>().sharedMaterial = material;
             if (solid) block.AddComponent<MeshCollider>().convex = convex;
             return block;
-        }
-
-        /// A smooth shape turned on a lathe: rings at the given heights and radii, squashed front to back by depth.
-        /// Meshes are shared by name, so every figure reuses the same few.
-        public static Mesh Lathe(string name, (float y, float r)[] profile, float depth)
-        {
-            if (lathes.TryGetValue(name, out var made) && made != null) return made;
-            var Around = Picture.Chosen == Detail.Low ? 12 : 16;
-            var vertices = new List<Vector3>();
-            var triangles = new List<int>();
-            foreach (var (y, r) in profile)
-                for (var step = 0; step <= Around; step++)
-                {
-                    var angle = step * Mathf.PI * 2 / Around;
-                    vertices.Add(new Vector3(Mathf.Cos(angle) * r, y, Mathf.Sin(angle) * r * depth));
-                }
-            for (var ring = 0; ring < profile.Length - 1; ring++)
-            for (var step = 0; step < Around; step++)
-            {
-                int a = ring * (Around + 1) + step, b = a + 1, c = a + Around + 1, d = c + 1;
-                // A profile can run up or down; wind the faces outward either way.
-                var rising = profile[ring + 1].y > profile[ring].y;
-                triangles.AddRange(rising ? new[] { a, c, b, b, c, d } : new[] { a, b, c, b, d, c });
-            }
-            var mesh = new Mesh { name = name, vertices = vertices.ToArray(), triangles = triangles.ToArray() };
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            return lathes[name] = mesh;
         }
 
         /// An object showing a mesh, with no collider.

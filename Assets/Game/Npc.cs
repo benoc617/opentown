@@ -25,7 +25,6 @@ namespace OpenTown
         /// The place being headed for and the one just left: sidewalk points on foot, junctions when driving.
         int node, previous;
         float pace, waited;
-        List<(Renderer part, int slot, Color paint)> paintwork;
         bool tinted, wasRiding;
         /// A bench being walked to, already kept for this townsperson.
         Seat goal;
@@ -114,7 +113,6 @@ namespace OpenTown
             npc.pace = 1.6f + index % 4 * 0.25f;
             // Every townsperson gets their own body and outfit, the same each time for the same number.
             npc.CreateBody(Looks.RandomLook(index + 1), Looks.RandomOutfit(index + 1));
-            npc.paintwork = Build.Paintwork(npc.model);
             return npc;
         }
 
@@ -123,8 +121,8 @@ namespace OpenTown
 
         void Update()
         {
-            if (Warning is { } warning) Build.Tint(paintwork, warning, Mathf.PingPong(Time.time * 3, 1) * 0.8f);
-            else if (tinted) Build.Tint(paintwork, Color.clear, 0);
+            if (Warning is { } warning) figure.Tint(warning, Mathf.PingPong(Time.time * 3, 1) * 0.8f);
+            else if (tinted) figure.Tint(Color.clear, 0);
             tinted = Warning != null;
             if (Puppet)
             {

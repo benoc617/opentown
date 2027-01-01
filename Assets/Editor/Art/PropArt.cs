@@ -6,7 +6,7 @@ using static OpenTown.ArtSlot;
 
 namespace OpenTown.Art
 {
-    /// Planting, street furniture and the parts of a person, each with a plainer version for distance where
+    /// Planting and street furniture, each with a plainer version for distance where
     /// there are many of them.
     public static class PropArt
     {
@@ -16,7 +16,6 @@ namespace OpenTown.Art
                      {
                          ("Broadleaf", (s, far) => Broadleaf(s, far, false)), ("TallTree", (s, far) => Broadleaf(s, far, true)), ("Conifer", Conifer),
                          ("Palm", Palm), ("Shrub", Shrub), ("StreetLamp", StreetLamp), ("Hydrant", Hydrant), ("Bin", Bin), ("Manhole", Manhole),
-                         ("Head", Head), ("Face", Face), ("Eyes", Eyes), ("Irises", Irises), ("Hand", Hand), ("Shoe", Shoe),
                      })
             {
                 (Mesh, ArtSlot[]) Made(bool far)
@@ -179,84 +178,6 @@ namespace OpenTown.Art
             shape.Lathe(V(0, 0, 0), Vector3.up, new[] { (0f, 0.46f), (0.012f, 0.45f), (0.012f, 0.39f), (0.006f, 0.385f), (0.006f, 0f) }, around, Metal);
             if (far) return;
             for (var i = -3; i <= 3; i++) shape.Box(V(i * 0.09f, 0.008f, 0), V(0.03f, 0.008f, 0.62f - Mathf.Abs(i) * 0.08f), 0.002f, Dark, 0);
-        }
-
-        // ---- A person's parts, in the head's, hand's and shin's own space ----
-
-        /// Chin to crown: how far out the skin goes to the side, the front and the back.
-        static readonly (float y, float side, float front, float back)[] skull =
-        {
-            (0.035f, 0.02f, 0.05f, 0.02f), (0.05f, 0.085f, 0.135f, 0.05f), (0.08f, 0.118f, 0.158f, 0.09f), (0.12f, 0.142f, 0.165f, 0.13f), (0.16f, 0.158f, 0.168f, 0.165f),
-            (0.2f, 0.168f, 0.166f, 0.19f), (0.235f, 0.17f, 0.158f, 0.198f), (0.262f, 0.172f, 0.176f, 0.198f), (0.3f, 0.168f, 0.172f, 0.19f), (0.34f, 0.148f, 0.148f, 0.165f),
-            (0.375f, 0.11f, 0.108f, 0.125f), (0.398f, 0.055f, 0.055f, 0.065f), (0.405f, 0.001f, 0.001f, 0.001f),
-        };
-
-        static void Head(Sculpt shape, bool far)
-        {
-            var around = far ? 10 : 20;
-            var rows = skull.Where((_, i) => !far || i % 2 == 0).Select(ring => Enumerable.Range(0, around + 1).Select(i =>
-            {
-                var a = i * Mathf.PI * 2 / around;
-                float c = Mathf.Cos(a), s = Mathf.Sin(a);
-                return V(c * ring.side, ring.y, s * (s > 0 ? ring.front : ring.back));
-            }).ToArray()).ToArray();
-            shape.Skin(rows, (_, _) => Skin, point => V(0, Mathf.Clamp(point.y, 0.14f, 0.28f), 0));
-            // The neck.
-            shape.Lathe(V(0, 0.0f, -0.01f), Vector3.up, new[] { (-0.07f, 0.092f), (0.04f, 0.082f), (0.11f, 0.09f) }, far ? 8 : 16, Skin);
-            if (far) return;
-            // Nose: a bridge, a rounded tip and two wings.
-            shape.Box(V(0, 0.2f, 0.172f), V(0.032f, 0.095f, 0.034f), 0.015f, Skin, 1, Quaternion.Euler(-16, 0, 0));
-            shape.Box(V(0, 0.162f, 0.184f), V(0.046f, 0.034f, 0.044f), 0.017f, Skin, 1);
-            shape.Pair(V(0.024f, 0.157f, 0.172f), V(0.026f, 0.022f, 0.028f), 0.011f, Skin, 1);
-            foreach (var side in new[] { -1f, 1f })
-            {
-                shape.Box(V(side * 0.172f, 0.2f, -0.012f), V(0.028f, 0.085f, 0.05f), 0.013f, Skin, 1, Quaternion.Euler(-12, side * 12, 0));
-                // The lid over each eye.
-                shape.Box(V(side * 0.068f, 0.243f, 0.163f), V(0.066f, 0.016f, 0.02f), 0.008f, Skin, 1);
-            }
-        }
-
-        /// Brows in the hair's colour and lips a little darker than the skin.
-        static void Face(Sculpt shape, bool far)
-        {
-            shape.Pair(V(0.069f, 0.265f, 0.172f), V(0.07f, 0.014f, 0.016f), 0.006f, Accent, far ? 1 : 2);
-            shape.Box(V(0, 0.122f, 0.162f), V(0.075f, 0.014f, 0.018f), 0.007f, Red, 1);
-            shape.Box(V(0, 0.106f, 0.16f), V(0.062f, 0.017f, 0.018f), 0.008f, Red, 1);
-        }
-
-        static void Eyes(Sculpt shape, bool far) => shape.Pair(V(0.068f, 0.222f, 0.15f), V(0.05f, 0.028f, 0.03f), 0.014f, White, 1);
-
-        static void Irises(Sculpt shape, bool far)
-        {
-            shape.Pair(V(0.068f, 0.222f, 0.1645f), V(0.024f, 0.024f, 0.006f), 0.003f, Accent, far ? 0 : 1);
-            shape.Pair(V(0.068f, 0.222f, 0.168f), V(0.01f, 0.01f, 0.003f), 0.001f, Dark, 0);
-        }
-
-        static void Hand(Sculpt shape, bool far)
-        {
-            var steps = 1;
-            shape.Box(V(0, -0.012f, 0), V(0.045f, 0.085f, 0.082f), 0.02f, Skin, steps);
-            if (far)
-            {
-                shape.Box(V(0, -0.072f, 0.002f), V(0.035f, 0.055f, 0.078f), 0.016f, Skin, 1);
-                return;
-            }
-            // Fingers curled a little, and a thumb to the front.
-            for (var finger = 0; finger < 4; finger++)
-            {
-                var z = -0.031f + finger * 0.021f;
-                var long_ = finger is 1 or 2 ? 0.062f : 0.052f;
-                shape.Box(V(0, -0.052f - long_ / 2 + 0.01f, z), V(0.022f, long_, 0.019f), 0.009f, Skin, 1);
-            }
-            shape.Box(V(0, -0.03f, 0.048f), V(0.024f, 0.064f, 0.024f), 0.011f, Skin, 1, Quaternion.Euler(-32, 0, 0));
-        }
-
-        static void Shoe(Sculpt shape, bool far)
-        {
-            var steps = 1;
-            shape.Box(V(0, 0.002f, -0.015f), V(0.122f, 0.085f, 0.15f), 0.04f, Paint, steps);
-            shape.Box(V(0, -0.012f, 0.072f), V(0.118f, 0.058f, 0.135f), 0.029f, Paint, steps);
-            shape.Box(V(0, -0.044f, 0.018f), V(0.13f, 0.026f, 0.275f), 0.012f, Dark, far ? 1 : 2);
         }
     }
 }
