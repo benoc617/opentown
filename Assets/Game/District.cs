@@ -88,7 +88,8 @@ namespace OpenTown
                 };
                 var windows = building.era == "old" ? Walls.Face.Old : building.era == "new" ? Walls.Face.Modern : Walls.Face.Windows;
                 // A landmark's block is put up as any other, then hidden behind its own model.
-                var drawnByHand = Landmarks.Has(building.name);
+                var known = Landmarks.Key(building.name, building.id);
+                var drawnByHand = known != null;
                 var before = town.childCount;
                 // A whole number of storeys, and a parapet's worth of plain wall above the top windows.
                 var storeys = Mathf.Max(1, Mathf.RoundToInt(building.height / Walls.Storey));
@@ -118,7 +119,7 @@ namespace OpenTown
                     // The grounds stay: only what stands on the building's footprint is drawn again by the model.
                     if (part.name is "Block" or "Roof" || part.position.y > 0.1f) foreach (var seen in part.GetComponentsInChildren<Renderer>()) seen.enabled = false;
                 }
-                Landmarks.Show(layout.Moving, at, building.name);
+                Landmarks.Show(layout.Moving, at, known);
             }
             foreach (var site in Map.towers)
             {

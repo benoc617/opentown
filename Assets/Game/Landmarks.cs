@@ -19,8 +19,8 @@ namespace OpenTown
             [ArtSlot.Siding] = new(0.82f, 0.8f, 0.74f),
         };
 
-        /// Each building by its name on the map: its asset, and the slots it paints its own colour. One entry
-        /// a building.
+        /// Each building by its name on the map (or "#" and its number, for one with no name): its asset, and
+        /// the slots it paints its own colour. One entry a building.
         static readonly Dictionary<string, (string asset, Dictionary<ArtSlot, Color> colours)> Known = new()
         {
             ["Cambridge City Hall"] = ("CityHall", new() { [ArtSlot.Stone] = new(0.76f, 0.7f, 0.59f), [ArtSlot.Trim] = new(0.17f, 0.27f, 0.12f) }),
@@ -75,7 +75,9 @@ namespace OpenTown
             }),
         };
 
-        public static bool Has(string name) => Known.ContainsKey(name);
+        /// How a building is listed here, if it is: by its name on the map, or, having none, by "#" and its
+        /// number there.
+        public static string Key(string name, long id) => !string.IsNullOrEmpty(name) && Known.ContainsKey(name) ? name : Known.ContainsKey("#" + id) ? "#" + id : null;
 
         public static void Show(Transform town, Vector3 at, string name)
         {

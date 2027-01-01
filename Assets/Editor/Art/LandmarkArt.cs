@@ -8,7 +8,7 @@ namespace OpenTown.Art
     /// photographs seen as reference only (docs/landmarks.md); nothing from them is in the project.
     public static partial class LandmarkArt
     {
-        /// The map's name for each building, its asset, and what draws it. One line each; a building's own
+        /// The map's name for each building ("#" and its number for one with none), its asset, and what draws it. One line each; a building's own
         /// drawing lives in a file of its own beside this one.
         static readonly (string name, string asset, System.Action<Maker, Vector2[]> make)[] Drawn =
         {
@@ -29,7 +29,7 @@ namespace OpenTown.Art
             var map = District.Load().Map;
             foreach (var (name, asset, make) in Drawn)
             {
-                var building = map.buildings.First(b => b.name == name);
+                var building = map.buildings.First(b => name.StartsWith("#") ? "#" + b.id == name : b.name == name);
                 var outline = Enumerable.Range(0, building.outline.Length / 2).Select(i => new Vector2(building.outline[i * 2], building.outline[i * 2 + 1])).ToArray();
                 (Mesh, ArtSlot[]) Made(bool far)
                 {
