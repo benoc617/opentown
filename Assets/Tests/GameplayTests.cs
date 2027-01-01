@@ -2666,6 +2666,7 @@ namespace OpenTown.Tests
             // Lafayette Square's plaza lies in the fork of the avenue and Columbia Street, with places to sit.
             var plaza = game.Layout.Names.Single(name => name.text == "Lafayette Square").Item1;
             Assert.That(game.Layout.Spots.Count(spot => spot.Label(game.Players[0]) == "Sit" && Vector3.Distance(spot.Position, plaza) < 40), Is.AtLeast(10));
+            Assert.That(Physics.CheckBox(CastleStand.Middle + Vector3.up * 2, Vector3.one * 0.2f), "the white castle stands beside the Central Square Building");
 
             // A one-way residential street is narrow: one lane down the middle, and sidewalks closer in.
             var essex = Enumerable.Range(0, roads.Edges.Count).First(edge => roads.NarrowEdges.Contains(edge) && roads.OneWayEdges.Contains(edge));
