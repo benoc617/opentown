@@ -84,6 +84,7 @@ namespace OpenTown
             if (useKeyboard && TouchPad.Read())
             {
                 controls.Move += TouchPad.Move;
+                controls.Throttle = Mathf.Clamp(controls.Throttle + TouchPad.Throttle, -1, 1);
                 controls.Wind += TouchPad.Wind;
                 controls.Swipe = TouchPad.Look;
                 controls.Jump |= TouchPad.Held(TouchPad.Button.Jump);

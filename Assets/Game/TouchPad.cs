@@ -23,6 +23,17 @@ namespace OpenTown
         /// Set while a panel is open: its rows take the taps, so the buttons are put away.
         public static bool Modal;
         public static Vector2 Move { get; private set; }
+        /// Set while the player is at a vehicle's controls: the stick then steers across and drives up and down
+        /// as two separate things, so full lock and full throttle can be had together.
+        public static bool Driving;
+        /// Accelerate and reverse from the stick while driving.
+        public static float Throttle { get; private set; }
+        /// Where the thumb is from where it landed, in stick radii, for drawing the knob.
+        public static Vector2 Thumb { get; private set; }
+        /// A thumb at rest wanders; nothing is read until it is this far out.
+        const float Dead = 0.12f, SteerCurve = 1.5f;
+
+        static float Past(float value) => Mathf.Abs(value) <= Dead ? 0 : Mathf.Sign(value) * Mathf.Clamp01((Mathf.Abs(value) - Dead) / (1 - Dead));
         /// Degrees to turn the view by this frame.
         public static Vector2 Look { get; private set; }
         /// Where a finger came down this frame away from the buttons, for menus and the map.
@@ -87,7 +98,7 @@ namespace OpenTown
             if (screen == null) return Active = Touching = false;
             if (frame == Time.frameCount) return true;
             frame = Time.frameCount;
-            (Move, Look, Tap, StickOrigin, Pinch, Drag, Wind) = (default, default, null, null, 1, default, 0);
+            (Move, Look, Tap, StickOrigin, Pinch, Drag, Wind, Throttle, Thumb) = (default, default, null, null, 1, default, 0, 0, default);
             var fingers = new List<(int id, Vector2 at, Vector2 slid)>();
             System.Array.Clear(held, 0, held.Length);
             System.Array.Clear(pressed, 0, pressed.Length);
@@ -115,7 +126,15 @@ namespace OpenTown
                 }
                 // A finger that has been winding stays a winding one until it lifts: it must not walk off with the catch.
                 if (role < 0 && (Reeling || circling.ContainsKey(id))) Wind = Mathf.Max(Wind, Circled(id, at) * Winder.TurnsPerCircle / 360);
-                else if (role == Stick) (Move, StickOrigin) = (Vector2.ClampMagnitude((at - start) / StickRadius, 1), start);
+                else if (role == Stick)
+                {
+                    var pushed = (at - start) / StickRadius;
+                    (Thumb, StickOrigin) = (Driving ? new Vector2(Mathf.Clamp(pushed.x, -1, 1), Mathf.Clamp(pushed.y, -1, 1)) : Vector2.ClampMagnitude(pushed, 1), start);
+                    // A gentle start to the steering, so small corrections at speed are small.
+                    var steer = Past(Thumb.x);
+                    if (Driving) (Move, Throttle) = (new Vector2(Mathf.Sign(steer) * Mathf.Pow(Mathf.Abs(steer), SteerCurve), 0), Past(Thumb.y));
+                    else Move = Thumb.normalized * Past(Thumb.magnitude);
+                }
                 else if (role == View) Look += touch.delta.ReadValue() * (LookTurn / Screen.height);
             }
             if (fingers.Count == 1) Drag = fingers[0].slid;

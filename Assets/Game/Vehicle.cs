@@ -304,6 +304,9 @@ namespace OpenTown
                 // Coming off the road at speed, the grass drags it down to what it allows instead of stopping it short.
                 var limit = Mathf.Max(top, Speed - 15 * step);
                 if (input.Jump) Speed = Mathf.MoveTowards(Speed, 0, Braking * Mathf.Lerp(RoughBraking, 1, Grip) * step);
+                // Asking for the other way while still rolling is the brakes, for someone at the wheel.
+                else if (handled && Mathf.Abs(drive) > 0.05f && drive * Speed < 0 && Mathf.Abs(Speed) > 1)
+                    Speed = Mathf.MoveTowards(Speed, 0, Mathf.Abs(drive) * Braking * Mathf.Lerp(RoughBraking, 1, Grip) * step);
                 else if (Mathf.Abs(drive) > 0.05f) Speed += drive * pull * step;
                 else Speed = Mathf.MoveTowards(Speed, 0, 6 * step);
                 Speed = Mathf.Clamp(Speed, -top * 0.35f, limit);

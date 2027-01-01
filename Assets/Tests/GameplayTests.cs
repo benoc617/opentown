@@ -1664,6 +1664,50 @@ namespace OpenTown.Tests
         }
 
         [UnityTest]
+        public IEnumerator AtAWheelATouchscreensStickSteersAndDrivesSeparately()
+        {
+            InputSystem.AddDevice<Touchscreen>();
+            var player = game.Players[0];
+            var car = Parked(VehicleKind.Car);
+            yield return Board(car);
+            var (thumb, radius) = (new Vector2(Screen.width * 0.15f, Screen.height * 0.3f), TouchPad.StickRadius);
+            IEnumerator Push(Vector2 stick, float time)
+            {
+                MoveTouch(1, thumb + stick * radius, queueEventOnly: true);
+                yield return new WaitForSeconds(time);
+            }
+
+            // A thumb resting on the stick does nothing; pushed into a corner it is full lock and full throttle at once.
+            BeginTouch(1, thumb, queueEventOnly: true);
+            yield return null;
+            yield return Push(new Vector2(0.08f, -0.08f), 0.2f);
+            Assert.That((car.Input.Move, car.Input.Throttle, car.Speed), Is.EqualTo((Vector2.zero, 0f, 0f)));
+            yield return Push(new Vector2(1, 1), 0.2f);
+            Assert.That((car.Input.Move, car.Input.Throttle), Is.EqualTo((Vector2.right, 1f)));
+
+            // Pulled back while rolling forward it brakes, harder than the engine alone could slow it.
+            yield return Push(Vector2.up, 1);
+            var rolling = car.Speed;
+            yield return Push(Vector2.down, 0.3f);
+            Assert.That((rolling > 8, rolling - car.Speed > car.Acceleration * 0.3f * 1.3f, car.Speed >= 0), Is.EqualTo((true, true, true)));
+
+            // At speed the Use button asks before throwing the driver out.
+            yield return Push(Vector2.up, 0.5f);
+            Assert.That((player.Riding, player.Prompt, player.Uses), Is.EqualTo((true, "Bail out", Device.Touch)));
+            var use = TouchPad.Area(TouchPad.Button.Use).center;
+            foreach (var (finger, aboard, said) in new[] { (2, true, "Tap again to bail out"), (3, false, "Tap again to bail out") })
+            {
+                BeginTouch(finger, use, queueEventOnly: true);
+                yield return null;
+                EndTouch(finger, use, queueEventOnly: true);
+                yield return null;
+                Assert.That((player.Riding, player.Message), Is.EqualTo((aboard, said)));
+            }
+            EndTouch(1, thumb, queueEventOnly: true);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator ATouchscreenWalksLooksAndPressesButtons()
         {
             var screen = InputSystem.AddDevice<Touchscreen>();

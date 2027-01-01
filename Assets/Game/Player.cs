@@ -284,7 +284,7 @@ namespace OpenTown
                 return;
             }
             // While a panel is open the touch buttons stand down, so a tap on a row isn't taken for one of them.
-            if (this == game.Mine) (TouchPad.Modal, TouchPad.Mapping, TouchPad.Reeling) = (Panel != null, MapOpen, Reeling);
+            if (this == game.Mine) (TouchPad.Modal, TouchPad.Mapping, TouchPad.Reeling, TouchPad.Driving) = (Panel != null, MapOpen, Reeling, Riding);
             var controls = Remote != null ? Remote.Take() : Demo.On && this == game.Mine ? Demo.Play(game, this) : Controls.Read(Pad, this == game.Mine, Winding);
             Notice();
             if (TapsPrompt(controls)) controls.Interact = true;
@@ -534,13 +534,17 @@ namespace OpenTown
         /// A vehicle's name as this player would say it: their own is "your Car".
         string Called(Vehicle vehicle) => vehicle.Owner == this ? $"your {vehicle.Name}" : vehicle.Name;
 
+        const float BailConfirm = 1.5f;
+        float bailBy;
+
         void Ride(Controls controls)
         {
             // While there is something to let go, a pad's triggers drop it and stop being the throttle.
             if (game.Missions.Release(this) is { } release)
             {
                 if (controls.UseLeft || controls.UseRight) release();
-                controls.Throttle = 0;
+                // A touchscreen's throttle is its stick, which drops nothing.
+                if (Uses != Device.Touch) controls.Throttle = 0;
             }
             Vehicle.Input = controls;
             PromptActs = true;
@@ -562,6 +566,13 @@ namespace OpenTown
                 }
             }
             if (!controls.Interact) return;
+            // On a touchscreen the button sits by the brake: at speed it takes a second tap to jump out.
+            if (bailing && Uses == Device.Touch && Time.time > bailBy)
+            {
+                bailBy = Time.time + BailConfirm;
+                Say("Tap again to bail out");
+                return;
+            }
 
             var velocity = Leave().Velocity;
             if (bailing) Hit(Vector3.ProjectOnPlane(velocity, Vector3.up).magnitude * BailDamage, velocity);

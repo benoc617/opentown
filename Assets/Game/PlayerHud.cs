@@ -280,9 +280,14 @@ namespace OpenTown
             {
                 GUI.color = Faded(TouchPad.Held(button) ? Color.yellow : new Color(1, 1, 1, 0.75f));
                 var area = Flip(TouchPad.Area(button));
-                if (button == TouchPad.Button.Jump) GUI.Box(area, "▲", arrow);
+                // At a wheel the buttons say what they do there, and the one that does nothing is put away.
+                var driving = Riding && !Vehicle.Flies;
+                var word = Style(true, (int)unit, TextAnchor.MiddleCenter);
+                if (button == TouchPad.Button.Down && driving) continue;
+                if (button == TouchPad.Button.Jump && driving) GUI.Box(area, "Brake", word);
+                else if (button == TouchPad.Button.Jump) GUI.Box(area, "▲", arrow);
                 else if (button == TouchPad.Button.Down) GUI.Box(area, "▼", arrow);
-                else if (button == TouchPad.Button.Use) GUI.Box(area, "Use", Style(true, (int)unit, TextAnchor.MiddleCenter));
+                else if (button == TouchPad.Button.Use) GUI.Box(area, Riding ? Prompt == "Bail out" ? "Bail\nout" : "Exit" : "Use", word);
                 else
                 {
                     GUI.Box(area, button.ToString() + "\n", label);
@@ -294,7 +299,7 @@ namespace OpenTown
             {
                 var radius = TouchPad.StickRadius;
                 GUI.Box(Flip(new Rect(origin.x - radius, origin.y - radius, radius * 2, radius * 2)), "", label);
-                var knob = origin + TouchPad.Move * radius;
+                var knob = origin + TouchPad.Thumb * radius;
                 GUI.Box(Flip(new Rect(knob.x - unit * 1.5f, knob.y - unit * 1.5f, unit * 3, unit * 3)), "", label);
             }
             GUI.color = Faded(Color.white);
