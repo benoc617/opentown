@@ -289,7 +289,11 @@ namespace OpenTown
             Notice();
             if (TapsPrompt(controls)) controls.Interact = true;
             if (this == game.Mine && !game.MouseHeld) controls = Pressing(controls);
-            if (controls.Menu && Panel == null && Remote == null) Open(Panels.Network(game, this));
+            // The bar's buttons do what they say whatever is on top: the menu's opens the menu or puts away what is
+            // open, and the map's puts it away too, then opens or closes the map below.
+            var free = Panel is not { Stays: true } && !Typing;
+            if (controls.Menu && free && (Panel != null || Remote == null)) Open(Panel == null ? Panels.Network(game, this) : null);
+            else if (controls.Map && free && Panel != null) Open(null);
             Soak();
             if (Panel != null || MapOpen || controls.Map) Interrupt();
             if (Panel != null)

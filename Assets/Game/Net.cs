@@ -719,7 +719,11 @@ namespace OpenTown
             if (Mine.TapsPrompt(input)) input.Interact = true;
             // The menu is this device's own: while it is open nothing goes to the host.
             if (!game.MouseHeld) input = Mine.Pressing(input);
+            // The same rule as at home: the menu's button puts its own panel away, and the map's does too and
+            // still reaches the host, who keeps the map.
+            var free = Mine.Panel is not { Stays: true } && !Mine.Typing;
             if (input.Menu && !Mine.Local) Mine.Open(Panels.Network(game, Mine));
+            else if ((input.Menu || input.Map) && Mine.Local && free) Mine.Open(null);
             if (Mine.Local)
             {
                 Mine.RunPanel(input);

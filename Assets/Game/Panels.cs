@@ -26,6 +26,8 @@ namespace OpenTown
         public int Choice;
         /// The chosen row's label, so the choice stays on it when rows come and go above it.
         public string Held;
+        /// One that has to be answered: the bar's map and menu buttons don't put it away.
+        public bool Stays;
     }
 
     /// Every panel a player can open, each built by one method here.
@@ -54,6 +56,7 @@ namespace OpenTown
             };
             return new Panel
             {
+                Stays = title == "New character",
                 Title = title,
                 Rows = () => new List<Row>
                 {
@@ -240,6 +243,7 @@ namespace OpenTown
             var (set, letter) = (0, 0);
             return new Panel
             {
+                Stays = true,
                 Title = title,
                 Rows = () => new List<Row>
                 {
@@ -408,7 +412,7 @@ namespace OpenTown
         /// A link to another world arrived while playing in this one: the player says whether to go.
         public static Panel Elsewhere(Game game, Player player, string link) => new()
         {
-            Title = "You were sent a link to a world",
+            Title = "You were sent a link to a world", Stays = true,
             Note = Worlds.Parse(Worlds.Expand(link)) is { } door ? $"It is at {door.host}." : null,
             Rows = () => new List<Row>
             {
@@ -423,7 +427,7 @@ namespace OpenTown
             var since = UnityEngine.Time.unscaledTime;
             return new Panel
             {
-                Title = "Game Center",
+                Title = "Game Center", Stays = true,
                 Rows = () => new List<Row>
                 {
                     new() { Label = "Checking who you are" + new string('.', 1 + (int)(UnityEngine.Time.unscaledTime - since) % 3), Hint = "A world knows its players by Game Center. If a sign-in sheet appears, finish it and you'll carry on from here" },
@@ -442,7 +446,7 @@ namespace OpenTown
         /// Shown while a world that sleeps when empty is starting up: how it is going, and what to do if it doesn't.
         public static Panel Waking(Game game, Player player) => new()
         {
-            Title = "Waking the world",
+            Title = "Waking the world", Stays = true,
             Rows = () =>
             {
                 var rows = new List<Row>();
@@ -648,7 +652,7 @@ namespace OpenTown
         {
             return new Panel
             {
-                Title = "Choose a character",
+                Title = "Choose a character", Stays = true,
                 Rows = () =>
                 {
                     var saved = game.Available();
