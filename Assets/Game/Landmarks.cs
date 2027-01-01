@@ -24,6 +24,19 @@ namespace OpenTown
         {
             ["Cambridge City Hall"] = ("CityHall", new() { [ArtSlot.Stone] = new(0.76f, 0.7f, 0.59f), [ArtSlot.Trim] = new(0.17f, 0.27f, 0.12f) }),
             ["Lafayette Square Fire Station"] = ("FireStation", new() { [ArtSlot.Door] = new(0.12f, 0.36f, 0.34f) }),
+            // Dark red brick, brownstone, pale granite, verdigris copper and pale blue-green doors.
+            ["Saint Mary of the Annunciation"] = ("SaintMary", new()
+            {
+                [ArtSlot.Brick] = new(0.44f, 0.15f, 0.12f), [ArtSlot.Brownstone] = new(0.46f, 0.25f, 0.19f), [ArtSlot.Stone] = new(0.74f, 0.72f, 0.68f),
+                [ArtSlot.Slate] = new(0.38f, 0.42f, 0.42f), [ArtSlot.Metal] = new(0.25f, 0.52f, 0.44f), [ArtSlot.Accent] = new(0.46f, 0.76f, 0.64f), [ArtSlot.Door] = new(0.47f, 0.69f, 0.64f),
+            }),
+            // White boards, brown trim, a buff brick storey and dark red doors.
+            ["Saint Paul African Methodist Episcopal Church"] = ("SaintPaul", new()
+            {
+                [ArtSlot.Paint] = new(0.93f, 0.92f, 0.88f), [ArtSlot.Brick] = new(0.7f, 0.53f, 0.33f), [ArtSlot.Brownstone] = new(0.38f, 0.3f, 0.23f),
+                [ArtSlot.Trim] = new(0.27f, 0.17f, 0.12f), [ArtSlot.Slate] = new(0.28f, 0.24f, 0.22f), [ArtSlot.Glass] = new(0.17f, 0.13f, 0.18f),
+                [ArtSlot.Door] = new(0.42f, 0.08f, 0.07f),
+            }),
         };
 
         public static bool Has(string name) => Known.ContainsKey(name);
@@ -37,6 +50,8 @@ namespace OpenTown
             {
                 ArtSlot.Brick => Walls.Of(Of(slot), Walls.Style.Brick, Walls.Face.Plain),
                 ArtSlot.Stone or ArtSlot.Brownstone => Walls.Of(Of(slot), Walls.Style.Stone, Walls.Face.Plain),
+                // Painted boards. The tiling turns UVs counted in metres into bays and storeys.
+                ArtSlot.Paint => Walls.Of(Of(slot), Walls.Style.Siding, Walls.Face.Plain, new Vector2(1 / Walls.Bay, 1 / Walls.Storey)),
                 ArtSlot.Slate => Walls.Ground(Of(slot), Walls.Surface.Shingle, Vector2.one),
                 ArtSlot.Glass => Build.Paint(Of(slot), Finish.Window),
                 ArtSlot.Trim => Build.Paint(Of(slot), Finish.Matte),

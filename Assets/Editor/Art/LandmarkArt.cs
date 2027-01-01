@@ -15,6 +15,8 @@ namespace OpenTown.Art
         {
             ("Cambridge City Hall", "CityHall", CityHall),
             ("Lafayette Square Fire Station", "FireStation", FireStation),
+            ("Saint Mary of the Annunciation", "SaintMary", SaintMary),
+            ("Saint Paul African Methodist Episcopal Church", "SaintPaul", SaintPaul),
         };
 
         public static void All()
