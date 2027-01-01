@@ -437,6 +437,9 @@ namespace OpenTown
         /// larger, and there are fewer things to sort and draw.
         public const float Neighbourhood = 128;
 
+        /// How wide a patch of shadow casters is, and the least height and width a part needs to cast one.
+        public const float Shade = 48, Slight = 0.5f;
+
         /// Turns the town's separate parts into one mesh for each material in each neighbourhood, and takes
         /// the parts' own renderers away. Batching them instead left forty thousand renderers for the engine
         /// to sort every frame, which was most of what the processor did. What can be run into is untouched.
@@ -444,6 +447,7 @@ namespace OpenTown
         public static int Merge(Transform town)
         {
             var groups = new Dictionary<(Material, int, int, UnityEngine.Rendering.ShadowCastingMode, bool, int), List<CombineInstance>>();
+            var shades = new Dictionary<(int, int, int), List<CombineInstance>>();
             var spent = new List<MeshRenderer>();
             var toTown = town.worldToLocalMatrix;
             foreach (var seen in town.GetComponentsInChildren<MeshRenderer>())
@@ -456,12 +460,17 @@ namespace OpenTown
                 var matrix = toTown * seen.transform.localToWorldMatrix;
                 // A mirrored part would come out inside out.
                 if (matrix.determinant < 0) continue;
-                var middle = seen.bounds.center;
+                var (middle, size) = (seen.bounds.center, seen.bounds.size);
                 for (var sub = 0; sub < materials.Length; sub++)
                 {
-                    var key = (materials[sub], Mathf.FloorToInt(middle.x / Neighbourhood), Mathf.FloorToInt(middle.z / Neighbourhood), seen.shadowCastingMode, seen.receiveShadows, seen.gameObject.layer);
+                    var key = (materials[sub], Mathf.FloorToInt(middle.x / Neighbourhood), Mathf.FloorToInt(middle.z / Neighbourhood), UnityEngine.Rendering.ShadowCastingMode.Off, seen.receiveShadows, seen.gameObject.layer);
                     if (!groups.TryGetValue(key, out var parts)) groups[key] = parts = new List<CombineInstance>();
                     parts.Add(new CombineInstance { mesh = mesh, subMeshIndex = sub, transform = matrix });
+                    // What lies flat, or is too slight for its shadow to be missed, casts none.
+                    if (seen.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.Off || size.y < Slight || Mathf.Max(size.x, size.z) < Slight) continue;
+                    var shade = (Mathf.FloorToInt(middle.x / Shade), Mathf.FloorToInt(middle.z / Shade), seen.gameObject.layer);
+                    if (!shades.TryGetValue(shade, out var casters)) shades[shade] = casters = new List<CombineInstance>();
+                    casters.Add(new CombineInstance { mesh = mesh, subMeshIndex = sub, transform = matrix });
                 }
                 spent.Add(seen);
             }
@@ -476,6 +485,19 @@ namespace OpenTown
                 piece.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var renderer = piece.AddComponent<MeshRenderer>();
                 (renderer.sharedMaterial, renderer.shadowCastingMode, renderer.receiveShadows) = (key.Item1, key.Item4, key.Item5);
+            }
+            // Shadows come from one mesh for each smaller patch, whatever it is made of: the pass that draws them
+            // doesn't look at materials, and a patch this size is left out whole once it is beyond their reach.
+            foreach (var (key, parts) in shades)
+            {
+                var mesh = new Mesh { name = "Shade", indexFormat = parts.Sum(part => (long)part.mesh.vertexCount) > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
+                mesh.CombineMeshes(parts.ToArray(), true, true);
+                (mesh.uv, mesh.uv2, mesh.tangents, mesh.colors) = (null, null, null, null);
+                mesh.UploadMeshData(true);
+                var piece = Group(merged, "Shade", key.Item3).gameObject;
+                piece.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = piece.AddComponent<MeshRenderer>();
+                (renderer.sharedMaterial, renderer.shadowCastingMode, renderer.receiveShadows) = (Paint(Color.gray), UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly, false);
             }
             foreach (var seen in spent)
             {

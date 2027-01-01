@@ -373,10 +373,17 @@ namespace OpenTown
         }
 
         /// The map itself is a camera (see MapView); this adds its rim, the compass and, when open, the key guide.
+        static Material still;
+
         void DrawMapFrame(Rect area, float unit, GUIStyle text)
         {
             var pixels = MapFrame;
             var frame = new Rect(pixels.x - area.x, area.yMax - pixels.yMax, pixels.width, pixels.height);
+            if (map.Still != null && Event.current.type == EventType.Repaint)
+            {
+                still ??= new Material(Resources.Load<Shader>("Art/MapStill"));
+                Graphics.DrawTexture(frame, map.Still, still);
+            }
             GUI.color = Faded(new Color(0, 0, 0, 0.8f));
             foreach (var edge in new[]
                      {

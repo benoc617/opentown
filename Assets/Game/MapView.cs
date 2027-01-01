@@ -163,26 +163,71 @@ namespace OpenTown
             return icon;
         }
 
-        public void Destroy() => Object.Destroy(root.gameObject);
+        public void Destroy()
+        {
+            if (still != null) still.Release();
+            Object.Destroy(root.gameObject);
+        }
 
         /// The ground point under a screen position, or null if that isn't on the map.
         public Vector3? WorldAt(Vector2 screen)
         {
-            if (!camera.pixelRect.Contains(screen)) return null;
-            return Vector3.ProjectOnPlane(camera.ScreenToWorldPoint(new Vector3(screen.x, screen.y, CameraHeight)), Vector3.up);
+            var frame = player.MapFrame;
+            if (!frame.Contains(screen)) return null;
+            // Kept as a picture, the camera's own pixels are the picture's, not the screen's.
+            var at = camera.targetTexture == null ? screen : new Vector2((screen.x - frame.x) / frame.width * still.width, (screen.y - frame.y) / frame.height * still.height);
+            return Vector3.ProjectOnPlane(camera.ScreenToWorldPoint(new Vector3(at.x, at.y, CameraHeight)), Vector3.up);
         }
 
-        public Vector2 ScreenAt(Vector3 world) => camera.WorldToScreenPoint(world);
+        public Vector2 ScreenAt(Vector3 world)
+        {
+            Vector2 at = camera.WorldToScreenPoint(world);
+            var frame = player.MapFrame;
+            return camera.targetTexture == null ? at : new Vector2(frame.x + at.x / still.width * frame.width, frame.y + at.y / still.height * frame.height);
+        }
 
         /// Turns the map's own camera on or off.
-        public void Enable(bool on) => camera.enabled = on;
+        public void Enable(bool on)
+        {
+            shown = on;
+            if (!on) camera.enabled = false;
+        }
+
+        /// How often the small map is drawn afresh. It is a second view of the whole town under it, and at
+        /// this rate it reads the same as at sixty a second for a quarter of the work.
+        public const float StillRate = 15;
+        RenderTexture still;
+        float nextStill;
+        bool shown = true;
+
+        /// The small map's last picture, for the HUD to draw; nothing while the map is open, when the camera
+        /// draws straight to the screen every frame.
+        public Texture Still => camera.targetTexture;
 
         public void Refresh()
         {
             var full = player.MapOpen;
             var span = full ? Town.MapSpan / player.MapZoom : MiniSpan;
             var centre = full ? Town.Center + player.MapPan : Vector3.ProjectOnPlane(player.transform.position, Vector3.up);
-            camera.pixelRect = player.MapFrame;
+            var frame = player.MapFrame;
+            if (full)
+            {
+                camera.targetTexture = null;
+                (camera.pixelRect, camera.enabled) = (frame, shown);
+            }
+            else
+            {
+                int wide = Mathf.Max(16, Mathf.RoundToInt(frame.width)), high = Mathf.Max(16, Mathf.RoundToInt(frame.height));
+                if (still == null || still.width != wide || still.height != high)
+                {
+                    if (still != null) still.Release();
+                    (still, nextStill) = (new RenderTexture(wide, high, 16, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear) { name = "Map" }, 0);
+                }
+                camera.targetTexture = still;
+                // On for this frame only when a fresh picture is due.
+                camera.enabled = shown && Time.unscaledTime >= nextStill;
+                if (camera.enabled) nextStill = Time.unscaledTime + 1 / StillRate;
+            }
             camera.orthographicSize = span / 2;
             camera.transform.SetPositionAndRotation(centre + Vector3.up * CameraHeight, Quaternion.Euler(90, player.Yaw, 0));
 
