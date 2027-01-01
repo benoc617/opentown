@@ -60,6 +60,16 @@ namespace OpenTown.Art
             ("Squirrel Brand Building", "NamedSquirrel", NamedSquirrel),
             ("Aletheia Church", "NamedAletheia", NamedAletheia),
             ("Cambridge Brands", "NamedCandyWorks", NamedCandyWorks),
+            ("Saint Peter's Episcopal Church", "NamedSaintPeter", NamedSaintPeter),
+            ("Lombardi Municipal Building", "NamedLombardi", NamedLombardi),
+            ("Charles Montague House", "NamedMontague", NamedMontague),
+            ("YWCA", "NamedYwca", NamedYwca),
+            ("Temple Place", "NamedTemplePlace", NamedTemplePlace),
+            ("Saint Mary Orthodox Church", "NamedSaintMaryOrthodox", NamedSaintMaryOrthodox),
+            ("Christ the King Presbyterian Church", "NamedChristTheKing", NamedChristTheKing),
+            ("Cambridge City Hall Annex", "NamedCityHallAnnex", NamedCityHallAnnex),
+            ("Coffin Building", "NamedCoffin", NamedCoffin),
+            ("Harvard Towers", "NamedHarvardTowers", NamedHarvardTowers),
         };
 
         public static void All()
