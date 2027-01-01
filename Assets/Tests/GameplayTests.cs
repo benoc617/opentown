@@ -852,7 +852,7 @@ namespace OpenTown.Tests
                 held.Add(Held());
             }
             // The third town holds no more than the first did: the meshes a town is built from are freed, as is the town before.
-            Assert.That((game.Tidied, held[2].meshes <= held[0].meshes + 20, held[2].megabytes <= held[0].megabytes + 10, held[0].megabytes < 300), Is.EqualTo((true, true, true, true)),
+            Assert.That((game.Tidied, held[2].meshes <= held[0].meshes + 20, held[2].megabytes <= held[0].megabytes + 10, held[0].megabytes < 450), Is.EqualTo((true, true, true, true)),
                 string.Join("  ", held.Select(one => $"{one.meshes} meshes, {one.megabytes} MB")));
         }
 
@@ -2915,7 +2915,7 @@ namespace OpenTown.Tests
             Assert.That(parks.Select(green => green.name), Is.EqualTo(new[] { "Clement G. Morgan Park", "Sennott Park" }));
             Assert.That(game.Layout.Names.Any(name => name.text == "Lafayette Square Fire Station"));
             // The Port stands on a headland east of the old shore: dry there, and sea to the north of it.
-            Assert.That((OpenTown.Water.Depth(new Vector3(300, 0, -400)), OpenTown.Water.Depth(new Vector3(300, 0, -60)) > 3), Is.EqualTo((0f, true)));
+            Assert.That((OpenTown.Water.Depth(new Vector3(300, 0, -400)), OpenTown.Water.Depth(new Vector3(300, 0, 60)) > 3), Is.EqualTo((0f, true)));
             player.Teleport(new Vector3(park.x, 0, park.z - park.depth / 6), 0);
             yield return null;
             Assert.That(player.Prompt, Is.EqualTo("Shoot a basket"));

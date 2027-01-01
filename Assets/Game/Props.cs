@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace OpenTown
@@ -20,6 +21,61 @@ namespace OpenTown
         }
 
         public static ModelAsset Model(string name) => Resources.Load<ModelAsset>($"Art/Props/{name}");
+
+        /// How wide a patch of gathered props is, and how much of the screen's height it must fill to be drawn
+        /// in detail: about eighty metres off.
+        public const float Patch = 64, DetailedAbove = 0.7f;
+
+        /// Turns the props beside the town into one pair of meshes for each material in each patch: the detailed
+        /// models merged for near, the plain ones for far. Every lamp post was two renderers of its own, and a
+        /// town of streets has thousands of lamp posts.
+        public static void Gather(Transform town)
+        {
+            var beside = town.parent != null ? town.parent.Find("Props") : null;
+            if (beside == null || Unseen) return;
+            var parts = new Dictionary<(int x, int z, bool far, Material material), List<CombineInstance>>();
+            var spent = new List<GameObject>();
+            foreach (Transform prop in beside)
+            {
+                var seen = prop.GetComponentsInChildren<MeshRenderer>();
+                if (seen.Length == 0 || seen.Any(one => one.GetComponent<MeshFilter>().sharedMesh is not { isReadable: true })) continue;
+                var (x, z) = (Mathf.FloorToInt(prop.position.x / Patch), Mathf.FloorToInt(prop.position.z / Patch));
+                // The first renderer is the detailed model and the last the plain one; a prop with only one is both.
+                foreach (var (far, one) in new[] { (false, seen[0]), (true, seen[^1]) })
+                {
+                    var mesh = one.GetComponent<MeshFilter>().sharedMesh;
+                    var materials = one.sharedMaterials;
+                    for (var sub = 0; sub < Mathf.Min(materials.Length, mesh.subMeshCount); sub++)
+                    {
+                        if (!parts.TryGetValue((x, z, far, materials[sub]), out var list)) parts[(x, z, far, materials[sub])] = list = new List<CombineInstance>();
+                        list.Add(new CombineInstance { mesh = mesh, subMeshIndex = sub, transform = beside.worldToLocalMatrix * one.transform.localToWorldMatrix });
+                    }
+                }
+                spent.Add(prop.gameObject);
+            }
+            foreach (var patch in parts.Keys.Select(key => (key.x, key.z)).Distinct().ToList())
+            {
+                var holder = Build.Group(beside, "Patch", beside.gameObject.layer);
+                holder.localPosition = new Vector3((patch.x + 0.5f) * Patch, 0, (patch.z + 0.5f) * Patch);
+                Renderer[] Level(bool far) => parts.Where(entry => (entry.Key.x, entry.Key.z, entry.Key.far) == (patch.x, patch.z, far)).Select(entry =>
+                {
+                    var mesh = new Mesh { name = far ? "Props far" : "Props", indexFormat = entry.Value.Sum(part => (long)part.mesh.vertexCount) > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
+                    mesh.CombineMeshes(entry.Value.ToArray(), true, true);
+                    mesh.UploadMeshData(true);
+                    var piece = Build.Group(holder, mesh.name, beside.gameObject.layer).gameObject;
+                    // The merged mesh is laid out in the props group's own space, whatever the patch's middle.
+                    piece.transform.position = beside.position;
+                    piece.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    var renderer = piece.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = entry.Key.material;
+                    return (Renderer)renderer;
+                }).ToArray();
+                var group = holder.gameObject.AddComponent<LODGroup>();
+                group.SetLODs(new[] { new LOD(DetailedAbove, Level(false)), new LOD(0, Level(true)) });
+                (group.localReferencePoint, group.size) = (Vector3.up * 3, Patch);
+            }
+            foreach (var prop in spent) Object.Destroy(prop);
+        }
 
         /// Where a model asked for under the town really goes: beside it. Everything under the town is merged
         /// into a few big meshes, which copies a lamp post's every vertex once for each of fourteen hundred

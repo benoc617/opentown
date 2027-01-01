@@ -39,7 +39,7 @@ namespace OpenTown
             var sea = Build.Group(layout.Moving, "Sea").gameObject.AddComponent<Sea>();
             sea.game = layout.Moving.GetComponentInParent<Game>();
             // Within a cast of the beach, spaced along the shore.
-            for (var z = -120f; z <= Town.North - 60; z += 60) sea.Stock(new Vector3(Town.Shore + 9, Town.WaterLevel, z), 0);
+            for (var z = Town.HeadNorth + 30; z <= Town.North - 60; z += 60) sea.Stock(new Vector3(Town.Shore + 9, Town.WaterLevel, z), 0);
             // Fish away from the sea too: off the river docks and in the lake.
             foreach (var spot in Water.FishingSpots()) sea.Stock(spot, OpenTown.Water.Lake.Contains(new Vector2(spot.x, spot.z)) ? 2 : 1);
             return sea;

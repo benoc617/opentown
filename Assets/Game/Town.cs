@@ -15,9 +15,10 @@ namespace OpenTown
         /// The world's west edge, beyond the river, and its east edge, out at sea.
         public const float WestEdge = -420, East = 570, Width = East - WestEdge;
         public static readonly Vector3 Center = new((East + WestEdge) / 2, 0, (North + South) / 2);
-        /// South of the marina the land runs on east as a headland, which The Port stands on. The sea lies north
+        /// South of the marina the land runs on east as a headland: The Port, and north of it the blocks that
+        /// join the grid to Hampshire Street. The sea lies north
         /// and east of it, shelving over the same distance as off the main shore.
-        public const float HeadEast = 520, HeadNorth = -140, Beach = HalfSize - Shore;
+        public const float HeadEast = 520, HeadNorth = -30, Beach = HalfSize - Shore;
 
         /// How far a point at sea is from the nearest land; zero or less on land.
         public static float Offshore(Vector3 point)
@@ -206,6 +207,8 @@ namespace OpenTown
                 if (center != ParkCenter && center != HomesCenter && center != StoreCenter) Block(center);
             }
             West.Create(town, layout, Block);
+            // Four more blocks on the ground east of the grid's corner, along the streets that run out to Hampshire Street.
+            foreach (var east in new[] { 200f, 272, 328, 407 }) Block(new Vector3(east, 0, -90));
 
             // Four homes share one block, each facing the nearer street.
             for (var home = 0; home < Game.MaxPlayers; home++)
@@ -292,6 +295,7 @@ namespace OpenTown
             // "-batched" (OPENTOWN_BATCHED=1 on a device) keeps the old way, to measure one against the other.
             if (Batched) StaticBatchingUtility.Combine(town.gameObject);
             else if (!Props.Unseen) Build.Merge(town);
+            Props.Gather(town);
             return layout;
         }
 

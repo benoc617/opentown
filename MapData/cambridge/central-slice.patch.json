@@ -829,6 +829,50 @@
     513,
     336
    ]
+  },
+  "grid_beacon": {
+   "existing": 21,
+   "xz": [
+    120,
+    -60
+   ]
+  },
+  "link_antrim_cambridge": {
+   "xz": [
+    240,
+    -120
+   ]
+  },
+  "link_springfield_cambridge": {
+   "xz": [
+    360,
+    -120
+   ]
+  },
+  "link_hampshire_cambridge": {
+   "xz": [
+    455,
+    -120
+   ],
+   "signal": true
+  },
+  "link_antrim_beacon": {
+   "xz": [
+    240,
+    -60
+   ]
+  },
+  "link_springfield_beacon": {
+   "xz": [
+    360,
+    -60
+   ]
+  },
+  "link_hampshire_beacon": {
+   "xz": [
+    455,
+    -60
+   ]
   }
  },
  "roads": [
@@ -2051,6 +2095,56 @@
    "sidney",
    "blanche_massachusetts_state",
    "Massachusetts Avenue"
+  ],
+  [
+   "grid_broadway",
+   "link_antrim_cambridge",
+   "Cambridge Street"
+  ],
+  [
+   "link_antrim_cambridge",
+   "link_springfield_cambridge",
+   "Cambridge Street"
+  ],
+  [
+   "link_springfield_cambridge",
+   "link_hampshire_cambridge",
+   "Cambridge Street"
+  ],
+  [
+   "grid_beacon",
+   "link_antrim_beacon",
+   "Beacon Street"
+  ],
+  [
+   "link_antrim_beacon",
+   "link_springfield_beacon",
+   "Beacon Street"
+  ],
+  [
+   "link_springfield_beacon",
+   "link_hampshire_beacon",
+   "Beacon Street"
+  ],
+  [
+   "link_antrim_cambridge",
+   "link_antrim_beacon",
+   "Antrim Street"
+  ],
+  [
+   "link_springfield_cambridge",
+   "link_springfield_beacon",
+   "Springfield Street"
+  ],
+  [
+   "link_hampshire_cambridge",
+   "link_hampshire_beacon",
+   "Hampshire Street"
+  ],
+  [
+   "link_hampshire_cambridge",
+   "hampshire_inman_springfield",
+   "Hampshire Street"
   ]
  ],
  "alley": {

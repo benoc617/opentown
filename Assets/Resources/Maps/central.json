@@ -992,6 +992,62 @@
    "signal": false,
    "ax": 0,
    "az": 1
+  },
+  {
+   "existing": 21,
+   "x": 120,
+   "z": -60,
+   "signal": false,
+   "ax": 0,
+   "az": 1
+  },
+  {
+   "existing": -1,
+   "x": 240,
+   "z": -120,
+   "signal": false,
+   "ax": 0,
+   "az": 1
+  },
+  {
+   "existing": -1,
+   "x": 360,
+   "z": -120,
+   "signal": false,
+   "ax": 0,
+   "az": 1
+  },
+  {
+   "existing": -1,
+   "x": 455,
+   "z": -120,
+   "signal": true,
+   "ax": 0,
+   "az": 1
+  },
+  {
+   "existing": -1,
+   "x": 240,
+   "z": -60,
+   "signal": false,
+   "ax": 0,
+   "az": 1
+  },
+  {
+   "existing": -1,
+   "x": 360,
+   "z": -60,
+   "signal": false,
+   "ax": 0,
+   "az": 1
+  },
+  {
+   "existing": -1,
+   "x": 455,
+   "z": -60,
+   "signal": false,
+   "ax": 0,
+   "az": 1
   }
  ],
  "roads": [
@@ -2462,6 +2518,76 @@
    "a": 12,
    "b": 58,
    "name": "Massachusetts Avenue",
+   "oneWay": false,
+   "narrow": false
+  },
+  {
+   "a": 39,
+   "b": 124,
+   "name": "Cambridge Street",
+   "oneWay": false,
+   "narrow": false
+  },
+  {
+   "a": 124,
+   "b": 125,
+   "name": "Cambridge Street",
+   "oneWay": false,
+   "narrow": false
+  },
+  {
+   "a": 125,
+   "b": 126,
+   "name": "Cambridge Street",
+   "oneWay": false,
+   "narrow": false
+  },
+  {
+   "a": 123,
+   "b": 127,
+   "name": "Beacon Street",
+   "oneWay": false,
+   "narrow": false
+  },
+  {
+   "a": 127,
+   "b": 128,
+   "name": "Beacon Street",
+   "oneWay": false,
+   "narrow": false
+  },
+  {
+   "a": 128,
+   "b": 129,
+   "name": "Beacon Street",
+   "oneWay": false,
+   "narrow": false
+  },
+  {
+   "a": 124,
+   "b": 127,
+   "name": "Antrim Street",
+   "oneWay": false,
+   "narrow": false
+  },
+  {
+   "a": 125,
+   "b": 128,
+   "name": "Springfield Street",
+   "oneWay": false,
+   "narrow": false
+  },
+  {
+   "a": 126,
+   "b": 129,
+   "name": "Hampshire Street",
+   "oneWay": false,
+   "narrow": false
+  },
+  {
+   "a": 126,
+   "b": 96,
+   "name": "Hampshire Street",
    "oneWay": false,
    "narrow": false
   }
