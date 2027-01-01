@@ -60,7 +60,9 @@ namespace OpenTown
             if (button >= Button.Bag)
             {
                 var box = Player.BarBox(button, Screen.width, false);
-                return new Rect(box.x, Screen.height - box.yMax, box.width, box.height);
+                // A finger aimed at a button by the screen's edge lands past the button as often as on it, so
+                // each one's touch runs up to the top edge, and the last one's out to the side.
+                return Rect.MinMaxRect(box.x, Screen.height - box.yMax, button == Button.Menu ? Screen.width : box.xMax, Screen.height);
             }
             var unit = Unit;
             var (across, up) = button switch
